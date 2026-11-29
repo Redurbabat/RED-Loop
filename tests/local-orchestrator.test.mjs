@@ -68,3 +68,25 @@ test('HTTP requires bearer, rejects cross-origin and serves dashboard',async()=>
  assert.equal(res.status,201);assert.equal((await res.json()).job.state,'paused');
  }finally{await new Promise(r=>server.close(r));s.close();}
 });
+
+test('pause/resume preserves active task and never selects it twice',()=>{
+ const s=new Store(':memory:');try{
+ let d=s.create(input),id=d.job.id;d=s.action(id,{revision:0,action:'start'});d=s.next(id,{revision:1});
+ const active=d.tasks.find(t=>t.state==='active');
+ d=s.action(id,{revision:2,action:'pause'});assert.equal(d.prompt,undefined);
+ d=s.action(id,{revision:3,action:'start'});assert.equal(d.tasks.find(t=>t.state==='active').id,active.id);
+ assert.match(d.prompt,/first/);assert.throws(()=>s.next(id,{revision:4}));
+ }finally{s.close();}
+});
+test('local MCP defaults read-only and requires explicit confirmation for enabled writes',async()=>{
+ const {adapter}=await import('../local/mcp.mjs');
+ const calls=[];const request=async(...args)=>{calls.push(args);return {ok:true};};
+ const call=(h,id,method,params)=>h({jsonrpc:'2.0',id,method,params});
+ const setup=async h=>{await call(h,1,'initialize',{protocolVersion:'2025-11-25'});await h({jsonrpc:'2.0',method:'notifications/initialized'});};
+ const ro=adapter({request});await setup(ro);
+ const list=await call(ro,2,'tools/list');assert.equal(list.result.tools.length,3);
+ const denied=await call(ro,3,'tools/call',{name:'loop_create_job',arguments:{confirmed:true}});assert.equal(denied.result.isError,true);assert.equal(calls.length,0);
+ const rw=adapter({request,writeEnabled:true});await setup(rw);
+ const missing=await call(rw,4,'tools/call',{name:'loop_register_chat',arguments:{title:'A',url:'https://chatgpt.com/c/12345678'}});assert.equal(missing.result.isError,true);
+ const ok=await call(rw,5,'tools/call',{name:'loop_register_chat',arguments:{confirmed:true,title:'A',url:'https://chatgpt.com/c/12345678'}});assert.equal(ok.result.isError,undefined);assert.equal(calls.length,1);
+});

@@ -17,7 +17,9 @@
     "release:status": "node scripts/release-auto.mjs --status",
     "release:deploy": "npm run release:auto && npm run deploy",
     "deploy": "npm run build && wrangler deploy",
-    "dry-run": "npm run build && wrangler deploy --dry-run"
+    "dry-run": "npm run build && wrangler deploy --dry-run",
+    "local:server": "node local/server.mjs",
+    "local:mcp": "node local/mcp.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

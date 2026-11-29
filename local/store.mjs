@@ -80,7 +80,8 @@ export class Store {
     const tasks = this.db.prepare('SELECT * FROM tasks WHERE job_id=? ORDER BY priority DESC,rowid').all(id).map(rowTask);
     const chat = job.chat_id ? this.db.prepare('SELECT * FROM chats WHERE id=?').get(job.chat_id) : null;
     const events = this.db.prepare('SELECT * FROM events WHERE job_id=? ORDER BY id DESC LIMIT 100').all(id);
-    return {job,tasks,chat,events};
+    const active=tasks.find(t=>t.state==='active');
+    return {job,tasks,chat,events,...(active&&job.state==='ready'?{prompt:continuation(job,active),delivery:'manual_confirmation_required'}:{})};
   }
   create(input) {
     object(input);
@@ -138,9 +139,8 @@ export class Store {
       const {job,tasks} = this.check(id,input.revision);
       if (!['start','pause','stop'].includes(input.action)) fail(400,'Aktion ungültig.');
       if (input.action === 'start' && tasks.some(t=>t.state==='blocked')) fail(409,'Blockierte Aufgabe zuerst klären.');
-      if (input.action === 'start') {
-        this.db.prepare("UPDATE tasks SET state='pending' WHERE job_id=? AND state='active'").run(id);
-      }
+      if (input.action === 'start' && job.state !== 'paused') fail(409,'Nur pausierte Aufträge können gestartet werden.');
+      if (input.action === 'pause' && job.state !== 'ready') fail(409,'Nur laufende Aufträge können pausiert werden.');
       const state = {start:'ready',pause:'paused',stop:'stopped'}[input.action];
       this.bump(id,state);
       this.event(id,input.action,'Benutzeraktion: '+input.action);
@@ -170,7 +170,7 @@ export class Store {
       if (!task) fail(404,'Aufgabe nicht gefunden.');
       const action = input.action;
       const allowed = {report:['active'],block:['active','review'],reopen:['blocked','review','active'],approve:['review']};
-      if (!allowed[action]?.includes(task.state)) fail(409,'Ungültiger Aufgabenübergang.');
+      if (!Object.hasOwn(allowed,action) || !allowed[action].includes(task.state)) fail(409,'Ungültiger Aufgabenübergang.');
       if (action==='report' && detail.job.state!=='ready') fail(409,'Auftrag ist pausiert.');
       const note = clean(input.note,'Nachweis / Begründung',4000);
       const next = {report:'review',block:'blocked',reopen:'pending',approve:'done'}[action];

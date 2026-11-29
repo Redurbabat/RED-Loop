@@ -14,15 +14,15 @@ async function refresh(){
  $('jobs').replaceChildren(...jobs.map(j=>{const a=el('article');a.append(el('h3',j.title),el('p',j.state+' · '+j.done+'/'+j.total),button('Öffnen',()=>detail(j.id)));return a;}));
 }
 async function detail(id){
- selected=id;const d=await api('jobs/'+id);render(d);
+ selected=id;const d=await api('jobs/'+id);if(selected===id)render(d);
 }
 function render(d){
  const {job,tasks,chat}=d,root=$('detail');root.replaceChildren(el('h2',job.title),el('p',job.state+' · '+job.repository+' @ '+job.branch),el('p',job.goal));
  if(chat){const a=el('a','Chat im Browser öffnen');a.href=chat.url;a.target='_blank';a.rel='noopener noreferrer';root.append(a);}
- const mutate=async(path,body)=>{const result=await api('jobs/'+job.id+'/'+path,{...body,revision:job.revision});render(result);await refresh();};
+ const mutate=async(path,body)=>{const result=await api('jobs/'+job.id+'/'+path,{...body,revision:job.revision});if(selected===job.id)render(result);await refresh();};
  if(!['completed','stopped'].includes(job.state)){
-   for(const action of ['start','pause','stop'])root.append(button(action,()=>mutate('action',{action})));
-   root.append(button('Nächste Aufgabe vorbereiten',()=>mutate('next',{})));
+   for(const action of [...(job.state==='paused'?['start']:job.state==='ready'?['pause']:[]),'stop'])root.append(button(({start:'Starten',pause:'Pausieren',stop:'Stoppen'})[action],()=>mutate('action',{action})));
+   if(job.state==='ready'&&!tasks.some(t=>['active','review','blocked'].includes(t.state)))root.append(button('Nächste Aufgabe vorbereiten',()=>mutate('next',{})));
  }
  root.append(button('GitHub prüfen',()=>mutate('github',{})));
  if(d.prompt){root.append(el('h3','Vorbereitete Nachricht – manuell senden'),el('pre',d.prompt));root.append(button('Kopieren',()=>navigator.clipboard.writeText(d.prompt)));}
@@ -34,7 +34,7 @@ function render(d){
    const options={active:['report','block','reopen'],review:['approve','block','reopen'],blocked:['reopen']}[t.state]??[];
    const input=el('textarea');input.setAttribute('aria-label','Nachweis oder Begründung');input.maxLength=4000;
    if(options.length)card.append(input);
-   for(const action of options)card.append(button(action,()=>mutate('tasks/'+t.id,{action,note:input.value})));
+   for(const action of options.filter(a=>a!=='report'||job.state==='ready'))card.append(button(({report:'Bericht speichern',block:'Blocker melden',reopen:'Neu öffnen',approve:'Manuell freigeben'})[action],()=>mutate('tasks/'+t.id,{action,note:input.value})));
   }
   root.append(card);
  }
