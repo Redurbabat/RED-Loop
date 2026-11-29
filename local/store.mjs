@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -42,6 +42,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), task_key TEXT NOT NULL, title TEXT NOT NULL, acceptance TEXT NOT NULL, priority INTEGER NOT NULL, dependencies TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', report TEXT, approval TEXT, UNIQUE(job_id,task_key));
       CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT REFERENCES jobs(id), kind TEXT NOT NULL, detail TEXT NOT NULL, created TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS job_requests(request_id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL, job_id TEXT NOT NULL REFERENCES jobs(id));
       CREATE INDEX IF NOT EXISTS tasks_job ON tasks(job_id);
       CREATE INDEX IF NOT EXISTS events_job ON events(job_id,id);
     `);
@@ -122,12 +123,20 @@ export class Store {
       visiting.delete(key); visited.add(key);
     }
     for (const t of tasks) visit(t.key);
+    const requestId=input.requestId??null;
+    if(requestId!==null&&(typeof requestId!=='string'||!/^[-A-Za-z0-9_]{8,100}$/.test(requestId)))fail(400,'Ungültige Auftragsanforderungs-ID.');
+    const payloadHash=createHash('sha256').update(JSON.stringify({title,goal,repository,branch,pr,chat,tasks})).digest('hex');
     return this.tx(() => {
+      if(requestId){
+        const prior=this.db.prepare('SELECT * FROM job_requests WHERE request_id=?').get(requestId);
+        if(prior){if(prior.payload_hash!==payloadHash)fail(409,'Auftragsanforderungs-ID wurde bereits anders verwendet.');return this.get(prior.job_id);}
+      }
       if (this.db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n >= 100) fail(409,'Auftragslimit erreicht.');
       const id = randomUUID(), stamp = now();
       this.db.prepare('INSERT INTO jobs(id,chat_id,title,goal,repository,branch,pr,state,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,chat,title,goal,repository,branch,pr,'paused',stamp,stamp);
       const insert = this.db.prepare('INSERT INTO tasks(id,job_id,task_key,title,acceptance,priority,dependencies) VALUES(?,?,?,?,?,?,?)');
       for (const t of tasks) insert.run(randomUUID(),id,t.key,t.title,t.acceptance,t.priority,JSON.stringify(t.dependencies));
+      if(requestId)this.db.prepare('INSERT INTO job_requests VALUES(?,?,?)').run(requestId,payloadHash,id);
       this.event(id,'created','Auftrag angelegt; wartet auf Startfreigabe.');
       return this.get(id);
     });
@@ -146,6 +155,7 @@ export class Store {
       if (!['start','pause','stop'].includes(input.action)) fail(400,'Aktion ungültig.');
       if (input.action === 'start' && tasks.some(t=>t.state==='blocked')) fail(409,'Blockierte Aufgabe zuerst klären.');
       if (input.action === 'start' && job.state !== 'paused') fail(409,'Nur pausierte Aufträge können gestartet werden.');
+      if(input.action==='start'&&this.db.prepare("SELECT id FROM jobs WHERE id<>? AND lower(repository)=lower(?) AND branch=? AND state='ready' LIMIT 1").get(id,job.repository,job.branch))fail(409,'Ein anderer Auftrag bearbeitet bereits diesen Repository-Branch.');
       if (input.action === 'pause' && job.state !== 'ready') fail(409,'Nur laufende Aufträge können pausiert werden.');
       const state = {start:'ready',pause:'paused',stop:'stopped'}[input.action];
       this.bump(id,state);

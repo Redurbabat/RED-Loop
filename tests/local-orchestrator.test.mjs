@@ -110,3 +110,20 @@ test('inbox contains review and completion events',()=>{
  d=s.task(id,t.id,{revision:3,action:'approve',note:'accepted'});assert.equal(s.inbox()[0].kind,'job_completed');
  }finally{s.close();}
 });
+
+test('job creation retries are idempotent and conflicting requests rejected',()=>{
+ const s=new Store(':memory:');try{
+ const request={...input,requestId:'request-123'};
+ const a=s.create(request),b=s.create(request);assert.equal(a.job.id,b.job.id);assert.equal(s.jobs().length,1);
+ assert.throws(()=>s.create({...request,title:'Changed'}));
+ }finally{s.close();}
+});
+test('only one ready job per repository branch',()=>{
+ const s=new Store(':memory:');try{
+ const a=s.create(input),b=s.create({...input,repository:'OWNER/REPO'});
+ const first=s.action(a.job.id,{revision:0,action:'start'});
+ assert.throws(()=>s.action(b.job.id,{revision:0,action:'start'}));
+ s.action(a.job.id,{revision:first.job.revision,action:'pause'});
+ assert.equal(s.action(b.job.id,{revision:0,action:'start'}).job.state,'ready');
+ }finally{s.close();}
+});
