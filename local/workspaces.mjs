@@ -1,6 +1,7 @@
 import {mkdirSync,realpathSync,lstatSync,existsSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,basename,dirname} from 'node:path';
 import {LoopError} from './store.mjs';
+import {directoryIdentity,sameDirectory} from './path-identity.mjs';
 
 const fail=(status,message)=>{throw new LoopError(status,message);};
 export function makeWorkspaces(store,{repositories,directory}={}) {
@@ -9,20 +10,21 @@ export function makeWorkspaces(store,{repositories,directory}={}) {
   if(lstatSync(directory).isSymbolicLink()||!lstatSync(directory).isDirectory())throw Error('Real private workspace root required.');
   if(process.platform!=='win32'&&(lstatSync(directory).mode&0o077))throw Error('Workspace root must be private (0700).');
   const root=realpathSync(directory),db=store.db;
+  const rootIdentity=directoryIdentity(root);
   db.exec('CREATE TABLE IF NOT EXISTS loop_workspaces(run_id TEXT PRIMARY KEY REFERENCES loop_runs(id),repository TEXT NOT NULL,path TEXT UNIQUE NOT NULL,branch TEXT UNIQUE NOT NULL,base_commit TEXT NOT NULL,state TEXT NOT NULL,created TEXT NOT NULL);');
   const record=id=>db.prepare('SELECT * FROM loop_workspaces WHERE run_id=?').get(id)??fail(404,'Arbeitsumgebung nicht gefunden.');
   function safeRoot() {
-    if(realpathSync(directory)!==root||lstatSync(directory).isSymbolicLink())fail(409,'Arbeitsverzeichnis wurde verändert.');
+    if(directoryIdentity(directory)!==rootIdentity)fail(409,'Arbeitsverzeichnis wurde verändert.');
   }
   function observe(w) {
     safeRoot();
-    if(w.path!==join(root,w.run_id)||!existsSync(w.path)||lstatSync(w.path).isSymbolicLink()||realpathSync(w.path)!==w.path)fail(409,'Isolierter Arbeitspfad nicht prüfbar.');
+    if(basename(w.path)!==w.run_id||!sameDirectory(dirname(w.path),root)||!existsSync(w.path)||lstatSync(w.path).isSymbolicLink())fail(409,'Isolierter Arbeitspfad nicht prüfbar.');
     const git=args=>repositories.git(w.repository,['-C',w.path,...args]).trim();
     const common=git(['rev-parse','--path-format=absolute','--git-common-dir']);
     const registered=repositories.git(w.repository,['rev-parse','--path-format=absolute','--git-common-dir']).trim();
     const branch=git(['symbolic-ref','--short','HEAD']);
     const commit=git(['rev-parse','--verify','HEAD^{commit}']);
-    if(common!==registered||branch!==w.branch||!/^codex\/loop-[0-9a-f-]{36}$/.test(branch)||!/^[a-f0-9]{40}$/.test(commit))fail(409,'Worktree-Zuordnung oder Branch verändert.');
+    if(!sameDirectory(common,registered)||branch!==w.branch||!/^codex\/loop-[0-9a-f-]{36}$/.test(branch)||!/^[a-f0-9]{40}$/.test(commit))fail(409,'Worktree-Zuordnung oder Branch verändert.');
     const untracked=git(['ls-files','--others','--exclude-standard']).split(/\r?\n/).filter(Boolean);
     return {commit,branch,trackedChanges:git(['status','--porcelain=v1','--untracked-files=no']),untrackedFiles:untracked.slice(0,100),untrackedTruncated:untracked.length>100,observedAt:new Date().toISOString()};
   }

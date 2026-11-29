@@ -32,10 +32,11 @@ Cloudflare runs at the exact SHA, inspect failures, and fix causes without
 disabling tests. Preserve passing baseline and unrelated PRs.
 
 The initial queue foundation passed 25 new automation tests at `bc77b9d`.
-The current manager/MCP/worktree slice passes 273 Node tests (73 local), including
+The manager/MCP/worktree slice passed 273 Node tests (74 local), including
 the additional shared-provider hold test. Coding executors and ongoing manager
 supervision must now connect these interfaces. Keep the following requirements
-as acceptance constraints:
+as acceptance constraints. A new physical-directory-identity regression brings
+the suite to 274/75 local; verify the Windows CI correction after `55ee023`:
 
 1. Versioned SQLite agent registry and durable queue using existing project/job
    identifiers; idempotent assignment, priority/dependency selection, atomic

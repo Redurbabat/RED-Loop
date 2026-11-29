@@ -13,6 +13,7 @@ import {makeCodexPlanner,makeClaudePlanner,sdkEnvironment} from '../local/sdk-pl
 import {makeRepositories} from '../local/repositories.mjs';
 import {makeChatSessions} from '../local/chat-sessions.mjs';
 import {makeModelCapacity,activeModelRequests} from '../local/model-capacity.mjs';
+import {directoryIdentity,sameDirectory} from '../local/path-identity.mjs';
 
 const snapshot={repository:'owner/project',branch:'main',commit:'a'.repeat(40),trackedClean:true,changes:[]};
 const plan={summary:'Implement and verify the requested change.',tasks:[{key:'implementation',title:'Implement fixture',acceptance:'Run the actual fixture test and record commit.',role:'backend',priority:10,dependencies:[]},{key:'test',title:'Review fixture',acceptance:'Verify committed diff independently.',role:'testing',priority:20,dependencies:['implementation']}]};
@@ -22,6 +23,19 @@ function setup(options={}) {
   const manager=makeManager(store,{inspectRepository:()=>snapshot,...options});
   return {store,manager};
 }
+
+test('directory identity accepts drive spelling aliases while rejecting different physical directories',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'loop-path-id-')),a=join(dir,'first'),b=join(dir,'second');
+  try{
+    mkdirSync(a);mkdirSync(b);assert.notEqual(directoryIdentity(a),directoryIdentity(b));
+    assert.equal(sameDirectory(a,a),true);assert.equal(sameDirectory(a,b),false);
+    assert.equal(sameDirectory(a,join(dir,'missing')),false);
+    if(process.platform==='win32'){
+      const alias=(a[0]===a[0].toUpperCase()?a[0].toLowerCase():a[0].toUpperCase())+a.slice(1);
+      assert.notEqual(alias,a);assert.equal(sameDirectory(a,alias),true);
+    }
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
 
 test('all five manager modes plan separately, persist review, and apply one paused job',async()=>{
   for(const mode of ['manual','codex','claude','codex_claude_review','claude_codex_review']){

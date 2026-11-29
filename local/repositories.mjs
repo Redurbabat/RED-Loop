@@ -3,6 +3,7 @@ import {realpathSync, lstatSync, mkdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {sdkEnvironment} from './sdk-planners.mjs';
 import {LoopError} from './store.mjs';
+import {directoryIdentity,sameDirectory} from './path-identity.mjs';
 
 const fail = message => {throw new LoopError(409,message);};
 // Owner-managed registry, never model-supplied filesystem paths. Git config can
@@ -17,7 +18,7 @@ export function makeRepositories({repositories, privateDirectory, gitExecutable 
     if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)||typeof path!=='string'||/[\r\n\x00]/.test(path))throw Error('Invalid repository mapping.');
     const checkout=realpathSync(path);
     if(lstatSync(path).isSymbolicLink()||!lstatSync(join(checkout,'.git')).isDirectory()||lstatSync(join(checkout,'.git')).isSymbolicLink())throw Error('Register a full trusted checkout, not a symlink or linked worktree.');
-    return [slug,checkout];
+    return [slug,{path:checkout,identity:directoryIdentity(checkout)}];
   }));
   const environment = {...sdkEnvironment(),GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_LFS_SKIP_SMUDGE:'1',GIT_NO_LAZY_FETCH:'1'};
   const baseArgs = ['-c','core.hooksPath='+hooks,'-c','core.fsmonitor=false','-c','core.untrackedCache=false','-c','submodule.recurse=false','-c','protocol.file.allow=never','-c','credential.helper=','-c','credential.interactive=false','-c','core.pager=cat'];
@@ -27,9 +28,10 @@ export function makeRepositories({repositories, privateDirectory, gitExecutable 
     return r.stdout;
   }
   function checkout(slug) {
-    const path=registry.get(slug);if(!path)throw new LoopError(404,'Repository nicht freigegeben.');
-    if(realpathSync(path)!==path||lstatSync(path).isSymbolicLink()||lstatSync(join(path,'.git')).isSymbolicLink())fail('Repository-Pfad geändert.');
-    if(realpathSync(invoke(path,['rev-parse','--show-toplevel']).trim())!==path)fail('Git-Arbeitsverzeichnis stimmt nicht mit der Freigabe überein.');
+    const entry=registry.get(slug);if(!entry)throw new LoopError(404,'Repository nicht freigegeben.');
+    const path=entry.path;
+    if(directoryIdentity(path)!==entry.identity||lstatSync(join(path,'.git')).isSymbolicLink())fail('Repository-Pfad geändert.');
+    if(!sameDirectory(invoke(path,['rev-parse','--show-toplevel']).trim(),path))fail('Git-Arbeitsverzeichnis stimmt nicht mit der Freigabe überein.');
     return path;
   }
   function safeOptions(path) {

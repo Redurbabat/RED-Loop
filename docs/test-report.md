@@ -134,7 +134,7 @@ watchdog recovery, bounded host-verified continuation, context archive, timeout
 despite ignored abort and reader/reporter execution denial. These use controlled
 executors; no live account quota or physical-device result is claimed.
 
-Manager/SDK/worktree slice: all **273 Node tests passed** on Windows (73 local
+Manager/SDK/worktree slice: all **273 Node tests passed** on Windows (74 local
 tests). This includes the five actual Git-worktree tests, twelve manager/Git/
 capacity tests, two official SDK client/server subprocess tests, 26 automation
 tests and the 29 preserved local tests. Static checks and both existing local
@@ -160,3 +160,18 @@ planning directory. The twelve affected manager tests passed after this hardenin
 The actual pinned Codex CLI 0.172.0 accepted the generated profile in a
 configuration-only `features list` probe (exit 0); no model request was made.
 This validates parsing, not live sandbox/model acceptance.
+
+### Windows runner path-identity regression
+
+The first remote run for `55ee023` passed Linux local tests and Cloudflare
+Preview, but [Windows local CI](https://github.com/Redurbabat/RED-Loop/actions/runs/46274399364)
+failed five repository/worktree checks. The actual failure was the repository
+root comparison. A local probe reproduced that `realpathSync` retains `C:` vs
+`c:` spelling while both paths have the same volume/file identifier.
+
+The follow-up compares stable device/inode directory identity, checks the saved
+root identity and rejects symlinks, unavailable identities or distinct physical
+directories. It does not lowercase entire paths or disable scope checks. A new
+regression tests drive aliases and separate directories. The suite now has 274
+Node tests (75 local); the following remote run must verify the Windows fix.
+All eighteen affected manager/worktree tests passed locally after the fix.
