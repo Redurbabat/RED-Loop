@@ -1,6 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {LoopError} from './store.mjs';
-import {activeModelRequests,providerScope,providerHeld} from './model-capacity.mjs';
+import {activeModelRequests,activeProviderRequests,providerScope,providerHeld} from './model-capacity.mjs';
 
 export const agentRoles = ['architecture','backend','frontend','ios','android','windows','linux','database','security','mcp','api','performance','ui_ux','testing','documentation','review','integration','release'];
 export const managerModes = ['manual','codex','claude','codex_claude_review','claude_codex_review'];
@@ -208,16 +208,16 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
         return api.get(id);
       });
     },
-    claim(provider, workerId, supportedModes = ['manual']) {
+    claim(provider, workerId, supportedModes = ['manual'],{codingOnly=false}={}) {
       text(provider, 300, 'Anbieter'); text(workerId, 100, 'Worker');
       if (!Array.isArray(supportedModes) || supportedModes.some(m => !managerModes.includes(m))) fail(400, 'Manager-Fähigkeiten ungültig.');
       reconcile();
       return store.tx(() => {
         if (providerHeld(db,provider)) return null;
-        const running = db.prepare("SELECT provider FROM loop_runs WHERE state='running'").all();
-        if (activeModelRequests(db) >= maxConcurrent || running.filter(r => providerScope(r.provider) === providerScope(provider)).length >= providerConcurrency) return null;
+        if (activeModelRequests(db) >= maxConcurrent || activeProviderRequests(db,provider) >= providerConcurrency) return null;
         const rows = db.prepare("SELECT r.* FROM loop_runs r JOIN tasks t ON t.id=r.task_id JOIN jobs j ON j.id=r.job_id JOIN loop_agents a ON a.id=r.agent_id WHERE r.state='queued' AND r.provider=? AND j.state='ready' AND a.state='ready' AND t.state='queued' AND NOT EXISTS(SELECT 1 FROM loop_runs busy WHERE busy.agent_id=r.agent_id AND busy.state='running') ORDER BY t.priority DESC,r.created,r.id").all(provider);
         for (const r of rows) {
+          if(codingOnly&&!db.prepare('SELECT run_id FROM loop_coding_policies WHERE run_id=?').get(r.id))continue;
           const {tasks} = store.get(r.job_id), t = tasks.find(t => t.id === r.task_id), p = policy(r.job_id);
           if (store.get(r.job_id).job.state !== 'ready' || t.state !== 'queued') continue;
           if (!supportedModes.includes(p.managerMode)) continue;

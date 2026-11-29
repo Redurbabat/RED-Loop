@@ -200,3 +200,38 @@ The Windows host's actual native sandbox probe refused to execute because its
 runtime provisioning service is unavailable. No fallback/service installation
 was attempted. Configuration parsing and RPC acceptance are not proof of live
 model execution or a working OS sandbox on this host.
+
+At `31f309f`, Windows/Linux local CI, iOS simulator/archive, Android, Cloudflare
+Preview and GitGuardian passed. The web job passed all unit/integration tests,
+but its browser stage reported 252 passed, 14 pre-existing skips and one failure:
+the canvas keyboard test compared `scrollY` 42 with 43 after asynchronous PNG
+capture. The engine already cancels both ArrowRight and Home native defaults.
+The follow-up waits for fonts and observes `defaultPrevented` on the actual
+browser-generated key events, preserving image-change, focus and paused-state
+assertions. This directly verifies native scroll suppression without conflating
+it with unrelated responsive scroll anchoring; it adds the same explicit check
+for Home. Remote follow-up evidence remains required.
+
+### Controlled coding source edits
+
+The Windows full Node suite passed **288/288** (89 local), with no skips. Nine
+new cases use actual Git worktrees, source files, durable SQLite and loopback
+HTTP with controlled SDK replies. They cover waiting for immutable exact-file
+authority, changes isolated from main, actual SDK ID records, replay prevention,
+late pause/cancellation fences, preservation of concurrent owner edits, malformed
+and unauthorized outputs, recognizable credentials, partial-write uncertainty,
+path traversal/Windows devices/streams, directory junctions and hardlinks,
+provider-wide limits and owner/reader/reporter separation.
+
+After the final shared SDK-manager/coder capacity and hold changes, all 39
+affected manager/automation cases plus the expanded coding capacity regression
+passed separately. Four actual Chromium browser checks passed, including both
+preserved local dashboard cases, the corrected real-key canvas assertion and
+bookmark persistence. No repository test was executed by the coding engine;
+its host observation correctly records an empty test list. No live SDK model,
+Git commit/push/PR by a worker, or unrestricted shell result is claimed.
+
+Docker CLI is installed on the Windows laptop, but its Linux-engine pipe is
+unavailable (`docker version` cannot connect). This is an observed unavailable
+runtime, not successful container isolation. Docker was not started/installed
+or used as an unsafe fallback.

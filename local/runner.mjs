@@ -5,7 +5,7 @@ import {freemem} from 'node:os';
 // observed commits/tests/progress; raw model output is stored for owner review.
 export function makeRunner({automation, provider, execute, verify = async () => null,
   concurrency = 2, timeoutMs = 90000, minFreeMemoryBytes = 512 * 1024 * 1024,
-  availableMemory = freemem, intervalMs = 1000, workerId = randomUUID(), supportedModes = ['manual']}) {
+  availableMemory = freemem, intervalMs = 1000, workerId = randomUUID(), supportedModes = ['manual'],codingOnly=false}) {
   if (typeof provider !== 'string' || !provider || typeof execute !== 'function') throw Error('Explicit provider and executor required.');
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 16 || !Number.isSafeInteger(timeoutMs) || timeoutMs < 10 || timeoutMs > 300000 || !Number.isSafeInteger(intervalMs) || intervalMs < 10 || intervalMs > 60000 || !Number.isSafeInteger(minFreeMemoryBytes) || minFreeMemoryBytes < 0) throw Error('Invalid runner limits.');
   const active = new Map();
@@ -38,7 +38,7 @@ export function makeRunner({automation, provider, execute, verify = async () => 
       }
       if (availableMemory() < minFreeMemoryBytes) return;
       while (!stopped && active.size < concurrency) {
-        const claim = automation.claim(provider, workerId, supportedModes);
+        const claim = automation.claim(provider, workerId, supportedModes,{codingOnly});
         if (!claim) break;
         const controller = new AbortController(), entry = {claim, controller, promise:null};
         active.set(claim.id, entry);
@@ -64,5 +64,14 @@ export function makeRunner({automation, provider, execute, verify = async () => 
       await Promise.allSettled(entries.map(e => e.promise));
     },
     async drain() { await Promise.allSettled([...active.values()].map(e => e.promise)); }
+  };
+}
+
+export function makeRunnerGroup(workers) {
+  return {
+    status:()=>({enabled:workers.some(w=>w.status().enabled),workers:workers.map(w=>w.status())}),
+    start(){for(const w of workers)w.start();},
+    async stop(){await Promise.allSettled(workers.map(w=>w.stop()));},
+    async drain(){await Promise.allSettled(workers.map(w=>w.drain()));}
   };
 }

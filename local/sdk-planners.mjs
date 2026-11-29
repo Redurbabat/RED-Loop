@@ -15,7 +15,8 @@ function providerError(error) {
 }
 const validModel = model => typeof model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(model);
 
-export async function makeCodexPlanner({model, workingDirectory, CodexClass, environment = sdkEnvironment(),readConfiguration=readCodexConfig} = {}) {
+export async function makeCodexPlanner({model, workingDirectory, CodexClass, environment = sdkEnvironment(),readConfiguration=readCodexConfig,threadSource='red-loop-manager'} = {}) {
+  if(!['red-loop-manager','red-loop-coder'].includes(threadSource))throw Error('Supported SDK client role required.');
   if (!validModel(model) || typeof workingDirectory !== 'string') throw Error('Explicit Codex model and isolated planning directory required.');
   const Codex = CodexClass ?? (await import('@openai/codex-sdk')).Codex;
   const filesystem='{'+Object.entries({':root':'deny',[workingDirectory]:'read'}).map(([path,access])=>JSON.stringify(path)+'='+JSON.stringify(access)).join(',')+'}';
@@ -30,7 +31,7 @@ export async function makeCodexPlanner({model, workingDirectory, CodexClass, env
     // as cwd. Manager cannot modify code or inherit the project's MCP config.
     // Do not pass a legacy --sandbox preset: it would replace the stricter
     // named profile with root-readable permissions, exposing private files.
-    const thread = codex.startThread({model,workingDirectory,skipGitRepoCheck:true,approvalPolicy:'never',webSearchMode:'disabled',additionalDirectories:[],threadSource:'red-loop-manager'});
+    const thread = codex.startThread({model,workingDirectory,skipGitRepoCheck:true,approvalPolicy:'never',webSearchMode:'disabled',additionalDirectories:[],threadSource});
     try {
       const result = await thread.run(prompt,{outputSchema:schema,signal});
       if (!result.finalResponse || result.finalResponse.length > 64000 || !result.usage) throw Error('No completed planner output');

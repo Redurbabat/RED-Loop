@@ -9,6 +9,11 @@ isolated worktree creation are now implemented and locally tested. See
 
 Immediate remaining P2 work:
 
+The optional [controlled source-edit lane](docs/coding-source-edits.md) now
+connects tool-free SDK generation to real authorized worktree changes and
+durable effect/session records. It always stops at owner review. Finish its
+local/remote acceptance before relying on this new lane.
+
 - Connect optional **coding** SDK executors to saved worktrees using an enforced
   OS sandbox and a stripped environment; keep manager toolsets read-only.
   Claude's sandbox must fail closed on unsupported Windows hosts; do not fall

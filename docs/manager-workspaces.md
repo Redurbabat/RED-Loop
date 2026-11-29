@@ -1,8 +1,10 @@
 # Manager planning, repository registry and isolated worktrees
 
 This slice connects official SDK planning to the durable core and prepares actual
-Git worktrees. It does not yet run coding tools, execute repository test commands,
-commit/push worker results or create worker PRs. The original account-bound plan
+Git worktrees. An optional [structured coding lane](coding-source-edits.md) now
+applies host-validated source edits using separate tool-free coding workers.
+It does not execute repository test commands, commit/push worker results or
+create worker PRs. The original account-bound plan
 provider, model discovery and managed-chat tools remain available.
 
 ## Private configuration

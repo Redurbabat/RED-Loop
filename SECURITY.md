@@ -50,3 +50,12 @@ and implicit fetching. Conditional includes/separate worktree config require a
 clean separately registered clone. Worktree UUID/path/branch/base are persisted
 and checked; untracked files also prevent declaring interrupted initial setup
 unchanged. There is no automatic reset/delete/merge or worker push in this slice.
+
+Optional structured coding workers never expose model terminal/filesystem tools.
+They receive exact owner-selected source snapshots; host code alone validates
+and applies bounded UTF-8 edits in verified private worktrees. The immutable
+file scope, repeated hashes, regular-file/no-link checks, credential backstop,
+generation fence and durable effect ledger are detailed in
+[coding-source-edits.md](docs/coding-source-edits.md). These application checks
+do not replace a process sandbox for future terminal/tests. No model-produced
+test result is accepted as host evidence, and this lane cannot publish code.

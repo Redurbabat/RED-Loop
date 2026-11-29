@@ -11,12 +11,13 @@ import {initHandoffs,handoffs} from './chat-handoff.mjs';
 import {makeChatSessions,makeChatProvider} from './chat-sessions.mjs';
 import {makePlanProvider} from './chatgpt-plan-provider.mjs';
 import {makeAutomation, providerKey} from './automation.mjs';
-import {makeRunner} from './runner.mjs';
+import {makeRunner,makeRunnerGroup} from './runner.mjs';
 import {makeManager} from './manager.mjs';
 import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
 import {loadRepositories} from './repositories.mjs';
 import {makeModelCapacity} from './model-capacity.mjs';
 import {makeWorkspaces} from './workspaces.mjs';
+import {makeCodingEngine} from './coding.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -49,7 +50,7 @@ async function read(req) {
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
 const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css']]);
-export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null}) {
+export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null,coding=null}) {
   if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
   const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];
   if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
@@ -73,7 +74,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       if(!role)throw new LoopError(401,'Anmeldung erforderlich.');
       const body=req.method==='POST'?await read(req):undefined;
       if(!allow(role,req.method,path.pathname,body))throw new LoopError(403,'Diese Berechtigung erlaubt die Aktion nicht.');
-      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false},automation:{...automation.status(),runner:runner?.status()??{enabled:false},provider:providerKey(chatProvider)},manager:manager.status()});
+      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false},automation:{...automation.status(),runner:runner?.status()??{enabled:false},provider:providerKey(chatProvider)},manager:manager.status(),coding:coding?.status()??{enabled:false}});
       if(path.pathname==='/api/v1/manager-plans') {
         if(req.method==='GET')return json(res,200,{plans:manager.list()});
         if(req.method==='POST')return json(res,201,await manager.create(body));
@@ -96,6 +97,12 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
         if(req.method==='POST') return json(res,200,automation.controlAgent(agentMatch[1],body));
       }
       if(req.method==='GET'&&path.pathname==='/api/v1/runs') return json(res,200,{runs:automation.runs()});
+      const codingMatch=path.pathname.match(/^\/api\/v1\/runs\/([0-9a-f-]{36})\/coding$/i);
+      if(codingMatch){
+        if(!coding)throw new LoopError(503,'Coding-Dateibearbeitung nicht konfiguriert.');
+        if(req.method==='GET')return json(res,200,coding.get(codingMatch[1]));
+        if(req.method==='POST')return json(res,201,coding.configure(codingMatch[1],body));
+      }
       const workspaceMatch=path.pathname.match(/^\/api\/v1\/runs\/([0-9a-f-]{36})\/workspace(?:\/(reconcile))?$/i);
       if(workspaceMatch) {
         if(!workspaces)throw new LoopError(503,'Isolierte Arbeitsumgebungen nicht konfiguriert.');
@@ -193,7 +200,7 @@ export async function main() {
   const chatProvider=planModel?makePlanProvider({model:planModel}):process.env.RED_LOOP_CHAT_MODEL?makeChatProvider({model:process.env.RED_LOOP_CHAT_MODEL}):null;
   const automation=makeAutomation(store,{maxConcurrent:Number(process.env.RED_LOOP_MAX_CONCURRENT??2),providerConcurrency:Number(process.env.RED_LOOP_PROVIDER_CONCURRENT??1)});
   if(process.env.RED_LOOP_AUTOMATION==='1'&&!chatProvider)throw Error('Automation benötigt einen ausdrücklich konfigurierten Anbieter.');
-  const runner=process.env.RED_LOOP_AUTOMATION==='1'?makeRunner({automation,provider:providerKey(chatProvider),execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})}):null;
+  const workers=process.env.RED_LOOP_AUTOMATION==='1'?[makeRunner({automation,provider:providerKey(chatProvider),execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})})]:[];
   const providers={};
   const privateDirectory=resolve('red-loop-local-data');
   if(process.env.RED_LOOP_CODEX_MANAGER_MODEL||process.env.RED_LOOP_CLAUDE_MANAGER_MODEL) {
@@ -205,7 +212,17 @@ export async function main() {
   const repositories=process.env.RED_LOOP_REPOSITORIES_FILE?loadRepositories(process.env.RED_LOOP_REPOSITORIES_FILE,privateDirectory):null;
   const manager=makeManager(store,{providers,maxConcurrent:automation.status().maxConcurrent,inspectRepository:repositories?slug=>repositories.inspect(slug):undefined});
   const workspaces=repositories?makeWorkspaces(store,{repositories,directory:resolve(privateDirectory,'worktrees')}):null;
-  const server=makeServer({store,token,advisor,chatProvider,automation,runner,manager,workspaces,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
+  const codingProviders={};
+  if(process.env.RED_LOOP_CODEX_CODING_MODEL||process.env.RED_LOOP_CLAUDE_CODING_MODEL){
+    if(!workspaces)throw Error('Coding benötigt eine freigegebene Repository-Zuordnung.');
+    const workingDirectory=mkdtempSync(resolve(privateDirectory,'coder-'));
+    if(process.env.RED_LOOP_CODEX_CODING_MODEL){const model=process.env.RED_LOOP_CODEX_CODING_MODEL;codingProviders['codex:'+model]=await makeCodexPlanner({model,workingDirectory,threadSource:'red-loop-coder'});}
+    if(process.env.RED_LOOP_CLAUDE_CODING_MODEL){const model=process.env.RED_LOOP_CLAUDE_CODING_MODEL;codingProviders['claude:'+model]=await makeClaudePlanner({model,workingDirectory,maxBudgetUsd:Number(process.env.RED_LOOP_CLAUDE_CODING_BUDGET_USD)});}
+  }
+  const coding=workspaces?makeCodingEngine(store,{automation,workspaces,providers:codingProviders}):null;
+  for(const provider of Object.keys(codingProviders))workers.push(makeRunner({automation,provider,codingOnly:true,execute:(claim,signal)=>coding.execute(claim,signal),verify:claim=>coding.observe(claim.id)}));
+  const runner=workers.length?makeRunnerGroup(workers):null;
+  const server=makeServer({store,token,advisor,chatProvider,automation,runner,manager,workspaces,coding,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
   server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();runner?.start();});
   let closing=false;
   const shutdown=()=>{if(closing)return;closing=true;monitor?.stop();const stopping=runner?.stop();server.close(async()=>{await stopping;await monitor?.drain();store.close();});};
