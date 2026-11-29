@@ -124,3 +124,12 @@ Restricted sandbox execution first blocked HTTP tests and Python processes;
 authorized execution distinguished those restrictions from the actual inactive
 Windows `python3` Store alias. No tests were skipped or weakened.
 
+P1 queue foundation: all 253 Node tests pass on Windows, including 25 new
+automation tests and 29 preserved local orchestrator tests. The two existing
+local dashboard Playwright Chromium scenarios passed (actual browser, 28.9s).
+Static checks passed with the new local modules and workflow YAML. New tests
+exercise a real abruptly exiting child process, two SQLite connections, durable
+account-wide limits across model names, queued-pause identity, independent
+watchdog recovery, bounded host-verified continuation, context archive, timeout
+despite ignored abort and reader/reporter execution denial. These use controlled
+executors; no live account quota or physical-device result is claimed.

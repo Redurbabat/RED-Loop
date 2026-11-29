@@ -1,8 +1,15 @@
 # GitHub Actions: diagnosis and recovery
 
-Status as of **29 November 2026**: GitHub Actions recovered; Cloudflare Preview configuration correction pending remote verification. Historical tracking issue: [#9](https://github.com/Redurbabat/RED-Loop/issues/9).
+Status as of **29 November 2026**: GitHub Actions recovered; Cloudflare Preview configuration correction verified at `d4e10ec`. Historical tracking issue: [#9](https://github.com/Redurbabat/RED-Loop/issues/9).
 
 ## Current evidence
+
+P0 commit `d4e10ec42d954e32abf0cbb38cddabdf4025c43a` passed
+[full validation](https://github.com/Redurbabat/RED-Loop/actions/runs/46267299584),
+[local Windows/Linux](https://github.com/Redurbabat/RED-Loop/actions/runs/46267299501),
+[Android](https://github.com/Redurbabat/RED-Loop/actions/runs/46267299488) and
+[Workers Preview](https://dash.cloudflare.com/56cd8e4d7cd66574a2d4c05a8a642afe/workers/services/view/red-loop/production/previews/feat-local-orchestrator-v2/builds/0e78afe3-421b-4250-9470-bc2a6c5f9e38).
+This verifies the actual preview configuration fix; production was not deployed.
 
 Baseline `55db0c0e4f7131853ba18bbc6c6adfbf5347d3cc` has passing [full validation](https://github.com/Redurbabat/RED-Loop/actions/runs/46265640471) with successful named steps for web/browser, Windows and iOS simulator/archive. [Local server Windows/Linux](https://github.com/Redurbabat/RED-Loop/actions/runs/46265640525) and [Android](https://github.com/Redurbabat/RED-Loop/actions/runs/46265640433) also passed. The old missing-runner diagnosis below is historical, not an active source failure.
 

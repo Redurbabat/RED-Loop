@@ -10,6 +10,8 @@ import { makeLocalAdvisor } from './ollama.mjs';
 import {initHandoffs,handoffs} from './chat-handoff.mjs';
 import {makeChatSessions,makeChatProvider} from './chat-sessions.mjs';
 import {makePlanProvider} from './chatgpt-plan-provider.mjs';
+import {makeAutomation, providerKey} from './automation.mjs';
+import {makeRunner} from './runner.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -27,7 +29,7 @@ function roleOf(req,{token,readToken,reportToken}) {
 }
 function allow(role,method,path,body){
   if(role==='owner')return true;
-  if(method==='GET')return /^\/api\/v1\/(status|events|chats|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
+  if(method==='GET')return /^\/api\/v1\/(status|events|chats|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36})?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
   if(role!=='reporter'||method!=='POST')return false;
   if(path==='/api/v1/chats'||path==='/api/v1/jobs'||path==='/api/v1/chat-actions'||path==='/api/v1/local-chats')return true;
   if(/^\/api\/v1\/local-chats\/[0-9a-f-]{36}\/(send|action)$/i.test(path))return true;
@@ -42,7 +44,7 @@ async function read(req) {
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
 const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css']]);
-export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null}) {
+export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null}) {
   if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
   const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];
   if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
@@ -65,7 +67,23 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       if(!role)throw new LoopError(401,'Anmeldung erforderlich.');
       const body=req.method==='POST'?await read(req):undefined;
       if(!allow(role,req.method,path.pathname,body))throw new LoopError(403,'Diese Berechtigung erlaubt die Aktion nicht.');
-      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false}});
+      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false},automation:{...automation.status(),runner:runner?.status()??{enabled:false},provider:providerKey(chatProvider)}});
+      if(path.pathname==='/api/v1/agents') {
+        if(req.method==='GET') return json(res,200,{agents:automation.agents()});
+        if(req.method==='POST') return json(res,201,automation.register(body));
+      }
+      const agentMatch=path.pathname.match(/^\/api\/v1\/agents\/([0-9a-f-]{36})$/i);
+      if(agentMatch) {
+        if(req.method==='GET') return json(res,200,automation.agent(agentMatch[1]));
+        if(req.method==='POST') return json(res,200,automation.controlAgent(agentMatch[1],body));
+      }
+      if(req.method==='GET'&&path.pathname==='/api/v1/runs') return json(res,200,{runs:automation.runs()});
+      const runMatch=path.pathname.match(/^\/api\/v1\/runs\/([0-9a-f-]{36})$/i);
+      if(runMatch) {
+        if(req.method==='GET') return json(res,200,automation.get(runMatch[1]));
+        if(req.method==='POST') return json(res,200,automation.resolve(runMatch[1],body));
+      }
+      if(req.method==='POST'&&path.pathname==='/api/v1/providers/release') return json(res,200,automation.releaseProvider(body));
       if(req.method==='GET'&&path.pathname==='/api/v1/events') return json(res,200,{events:store.inbox()});
       if(path.pathname==='/api/v1/local-chats'){
         if(req.method==='GET')return json(res,200,{chats:localChats.list()});
@@ -99,7 +117,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
         if(req.method==='GET') return json(res,200,{jobs:store.jobs()});
         if(req.method==='POST') return json(res,201,store.create(body));
       }
-      const m=path.pathname.match(/^\/api\/v1\/jobs\/([0-9a-f-]{36})(?:\/(action|next|github|suggest)|\/tasks\/([0-9a-f-]{36}))?$/i);
+      const m=path.pathname.match(/^\/api\/v1\/jobs\/([0-9a-f-]{36})(?:\/(action|next|github|suggest|automation|enqueue)|\/tasks\/([0-9a-f-]{36}))?$/i);
       if(m) {
         const [,id,action,taskId]=m;
         if(req.method==='GET'&&!action&&!taskId) return json(res,200,store.get(id));
@@ -107,6 +125,8 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
           if(taskId) return json(res,200,store.task(id,taskId,body));
           if(action==='action') return json(res,200,store.action(id,body));
           if(action==='next') return json(res,200,store.next(id,body));
+          if(action==='automation') return json(res,200,automation.configure(id,body));
+          if(action==='enqueue') return json(res,201,automation.enqueue(id,body));
           if(action==='suggest'){
             if(!advisor)throw new LoopError(503,'Lokale KI nicht konfiguriert.');
             const detail=store.get(id);
@@ -144,10 +164,13 @@ export function main() {
   const planModel=process.env.RED_LOOP_CHATGPT_PLAN_MODEL;
   if(planModel&&process.env.RED_LOOP_CHAT_MODEL)throw Error('Nur einen Chat-Anbieter aktivieren.');
   const chatProvider=planModel?makePlanProvider({model:planModel}):process.env.RED_LOOP_CHAT_MODEL?makeChatProvider({model:process.env.RED_LOOP_CHAT_MODEL}):null;
-  const server=makeServer({store,token,advisor,chatProvider,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
-  server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();});
+  const automation=makeAutomation(store,{maxConcurrent:Number(process.env.RED_LOOP_MAX_CONCURRENT??2),providerConcurrency:Number(process.env.RED_LOOP_PROVIDER_CONCURRENT??1)});
+  if(process.env.RED_LOOP_AUTOMATION==='1'&&!chatProvider)throw Error('Automation benötigt einen ausdrücklich konfigurierten Anbieter.');
+  const runner=process.env.RED_LOOP_AUTOMATION==='1'?makeRunner({automation,provider:providerKey(chatProvider),execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})}):null;
+  const server=makeServer({store,token,advisor,chatProvider,automation,runner,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
+  server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();runner?.start();});
   let closing=false;
-  const shutdown=()=>{if(closing)return;closing=true;monitor?.stop();server.close(async()=>{await monitor?.drain();store.close();});};
+  const shutdown=()=>{if(closing)return;closing=true;monitor?.stop();const stopping=runner?.stop();server.close(async()=>{await stopping;await monitor?.drain();store.close();});};
   process.once('SIGINT',shutdown); process.once('SIGTERM',shutdown);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) main();

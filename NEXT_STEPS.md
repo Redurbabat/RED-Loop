@@ -4,7 +4,10 @@ Follow MASTER_PLAN.md priorities. After P0 push, observe resulting GitHub and
 Cloudflare runs at the exact SHA, inspect failures, and fix causes without
 disabling tests. Preserve passing baseline and unrelated PRs.
 
-P1 implementation requirements:
+P1 queue/runner/watchdog/context foundations are implemented and pass 25 new
+automation tests (54 local / 253 total). Remaining P1 manager/provider work and
+P2 isolation must now connect these tested interfaces. Keep the following
+requirements as acceptance constraints:
 
 1. Versioned SQLite agent registry and durable queue using existing project/job
    identifiers; idempotent assignment, priority/dependency selection, atomic

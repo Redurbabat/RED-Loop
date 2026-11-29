@@ -1,0 +1,39 @@
+import {freemem, totalmem, uptime, cpus} from 'node:os';
+import {statfsSync, lstatSync} from 'node:fs';
+import {resolve, dirname} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {Store} from './store.mjs';
+import {makeAutomation} from './automation.mjs';
+
+export function inspectHost({store, automation, directory = '.', memory = freemem, disk = statfsSync}) {
+  const recovery = automation.reconcile();
+  const integrity = store.db.prepare('PRAGMA quick_check').all().every(row => Object.values(row)[0] === 'ok');
+  let storage = null;
+  try { const s = disk(directory); storage = {totalBytes:s.blocks*s.bsize, availableBytes:s.bavail*s.bsize}; } catch { /* Unsupported/missing volume is explicit. */ }
+  return {service:'red-loop-watchdog', observedAt:new Date().toISOString(), integrity,
+    recovery, memory:{availableBytes:memory(), totalBytes:totalmem()}, storage,
+    uptimeSeconds:uptime(), cpuCount:cpus().length, automation:automation.status(),
+    externalChecks:{network:'not_observed', githubCI:'see_project_evidence', backup:'not_observed'}};
+}
+
+export function main() {
+  if (process.argv.slice(2).some(a => a !== '--once')) throw Error('Usage: node local/watchdog.mjs [--once]');
+  const file = resolve(process.env.RED_LOOP_LOCAL_DB ?? 'red-loop-local-data/loop.sqlite');
+  // Watchdog must never create a fresh empty database when the service is down.
+  if (!lstatSync(file).isFile() || lstatSync(file).isSymbolicLink()) throw Error('Existing regular database required.');
+  const store = new Store(file), automation = makeAutomation(store);
+  const inspect = () => {
+    try {
+      const report = inspectHost({store, automation, directory:dirname(file)});
+      // Diagnostics are intentionally generic: no tasks, chats or credentials.
+      console.log(JSON.stringify(report));
+      if (!report.integrity) process.exitCode = 1;
+    } catch { console.error('Watchdog inspection failed.'); process.exitCode = 1; }
+  };
+  inspect();
+  if (process.argv.includes('--once')) { store.close(); return; }
+  const timer = setInterval(inspect, 10000);
+  const close = () => {clearInterval(timer); store.close();};
+  process.once('SIGINT', close); process.once('SIGTERM', close);
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();

@@ -59,12 +59,12 @@ export class Store {
   }
   chats() { return this.db.prepare('SELECT * FROM chats ORDER BY created DESC').all(); }
   inbox() {
-    return this.db.prepare("SELECT e.id,e.job_id,e.kind,e.detail,e.created,j.title AS job_title FROM events e JOIN jobs j ON j.id=e.job_id WHERE e.kind IN ('task_block','task_report','job_completed') ORDER BY e.id DESC LIMIT 100").all();
+    return this.db.prepare("SELECT e.id,e.job_id,e.kind,e.detail,e.created,j.title AS job_title FROM events e JOIN jobs j ON j.id=e.job_id WHERE e.kind IN ('task_block','task_report','job_completed') OR e.kind LIKE 'automation_%' ORDER BY e.id DESC LIMIT 100").all();
   }
   pauseAll() {
     return this.tx(()=>{
       const ready=this.db.prepare("SELECT id FROM jobs WHERE state='ready'").all();
-      for(const {id} of ready){this.bump(id,'paused');this.event(id,'pause','Benutzeraktion: alle pausieren');}
+      for(const {id} of ready){this.bump(id,'paused');this.executionControl?.(id,'pause');this.event(id,'pause','Benutzeraktion: alle pausieren');}
       return {paused:ready.length,jobs:this.jobs()};
     });
   }
@@ -166,6 +166,7 @@ export class Store {
       if (input.action === 'pause' && job.state !== 'ready') fail(409,'Nur laufende Aufträge können pausiert werden.');
       const state = {start:'ready',pause:'paused',stop:'stopped'}[input.action];
       this.bump(id,state);
+      this.executionControl?.(id,input.action);
       this.event(id,input.action,'Benutzeraktion: '+input.action);
       return this.get(id);
     });
@@ -175,7 +176,7 @@ export class Store {
     return this.tx(() => {
       const detail = this.check(id,input.revision);
       if (detail.job.state !== 'ready') fail(409,'Auftrag ist nicht bereit.');
-      if (detail.tasks.some(t => t.state === 'active' || t.state === 'review' || t.state === 'blocked')) fail(409,'Aktive Aufgabe, Prüfung oder Blocker zuerst abschliessen.');
+      if (detail.tasks.some(t => ['queued','active','review','blocked'].includes(t.state))) fail(409,'Warteschlange, aktive Aufgabe, Prüfung oder Blocker zuerst abschliessen.');
       const done = new Set(detail.tasks.filter(t => t.state==='done').map(t=>t.task_key));
       const task = detail.tasks.find(t => t.state==='pending' && t.dependencies.every(d=>done.has(d)));
       if (!task) fail(409,'Keine ausführbare Aufgabe.');
@@ -202,6 +203,7 @@ export class Store {
       const tasks = this.get(id).tasks;
       const state = tasks.every(t=>t.state==='done')?'completed':tasks.some(t=>t.state==='blocked')?'blocked':action==='reopen'?'paused':detail.job.state;
       this.bump(id,state);
+      this.executionControl?.(id,action,taskId);
       this.event(id,'task_'+action,task.task_key);
       if(state==='completed') this.event(id,'job_completed','Alle Aufgaben wurden manuell freigegeben.');
       return this.get(id);
