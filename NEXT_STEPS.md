@@ -1,13 +1,41 @@
 # Next steps
 
+Latest implemented slices: P0 fixed and all remote checks passed at `d4e10ec`;
+queue/watchdog/context at `bc77b9d` passed full remote Windows/Linux/web/iOS/
+Android plus Cloudflare Preview. Five manager planning modes, official MCP
+stdio, shared request capacity/provider holds, safe registry inspection and real
+isolated worktree creation are now implemented and locally tested. See
+[manager/workspace setup](docs/manager-workspaces.md).
+
+Immediate remaining P2 work:
+
+- Connect optional **coding** SDK executors to saved worktrees using an enforced
+  OS sandbox and a stripped environment; keep manager toolsets read-only.
+  Claude's sandbox must fail closed on unsupported Windows hosts; do not fall
+  back to an unrestricted shell.
+- Persist actual SDK session IDs per logical session, feed structured rollover
+  context, and observe SDK completion/cancellation/usage-limit events. Verify
+  account identity before resuming; do not infer shared accounts from model names.
+- Run explicitly approved verification commands inside isolation; collect actual
+  exit codes, changed files, commit ancestry and exact GitHub CI/PR evidence.
+  Then add controlled commit/push/PR creation on generated branches, with secret
+  scanning and separate merge/release approval.
+- Let the manager staff/supervise the applied plan through a bounded owner
+  execution policy and use independent evidence for further assignments. Current
+  plan application deliberately creates paused jobs; it is not an end-to-end
+  coding manager yet.
+- Observe CI for the next pushed SHA and fix any Linux/Windows failures. Preserve
+  the passing original account/model/MCP paths and the untouched original checkout.
+
 Follow MASTER_PLAN.md priorities. After P0 push, observe resulting GitHub and
 Cloudflare runs at the exact SHA, inspect failures, and fix causes without
 disabling tests. Preserve passing baseline and unrelated PRs.
 
-P1 queue/runner/watchdog/context foundations are implemented and pass 25 new
-automation tests (54 local / 253 total). Remaining P1 manager/provider work and
-P2 isolation must now connect these tested interfaces. Keep the following
-requirements as acceptance constraints:
+The initial queue foundation passed 25 new automation tests at `bc77b9d`.
+The current manager/MCP/worktree slice passes 273 Node tests (73 local), including
+the additional shared-provider hold test. Coding executors and ongoing manager
+supervision must now connect these interfaces. Keep the following requirements
+as acceptance constraints:
 
 1. Versioned SQLite agent registry and durable queue using existing project/job
    identifiers; idempotent assignment, priority/dependency selection, atomic

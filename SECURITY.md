@@ -37,3 +37,16 @@ access must be tested before claiming secure remote operation.
 Security bugs: report privately to the repository owner. Do not publish private
 database contents, authorization headers, environment files or reproduction
 credentials in GitHub issues.
+
+The official MCP stdio SDK validates tool schemas and retains the independent
+reader/reporter boundary; it does not grant owner plan/worktree/limit-release
+actions to AI clients. SDK planner processes receive an allowlisted environment,
+isolated empty cwd and read-only/no-tool configuration. Actual coding-process
+sandbox and live SDK account acceptance are still required before operational
+coding use. Repository registration is an owner-controlled private file.
+
+Git preparation disables hooks, fsmonitor, credential helpers, executable filters
+and implicit fetching. Conditional includes/separate worktree config require a
+clean separately registered clone. Worktree UUID/path/branch/base are persisted
+and checked; untracked files also prevent declaring interrupted initial setup
+unchanged. There is no automatic reset/delete/merge or worker push in this slice.

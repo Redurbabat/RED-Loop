@@ -5,6 +5,10 @@ this manual foundation. See [automation setup, API and boundaries](automation.md
 Automatic execution is separately opt-in and never grants coding or merge
 authority to a text-only model response.
 
+Official manager planning, repository registration, actual isolated worktrees
+and the official MCP SDK transport are documented in
+[manager-workspaces.md](manager-workspaces.md). Remote OAuth is still separate.
+
 An isolated local Node.js 22.16+ service. Existing browser extension, Android/iOS, Cloudflare and cloud-job behavior are unchanged. No automatic message sending, browser scraping, credential extraction, remote control of normal ChatGPT conversations or automatic merging is added.
 
 ## Start on Windows or Linux

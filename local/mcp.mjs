@@ -1,5 +1,4 @@
 // Local stdio MCP adapter. It does not expose a remote ChatGPT transport.
-import { createInterface } from 'node:readline';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -8,6 +7,12 @@ const id={type:'string',pattern:'^[0-9a-f-]{36}$'};
 const rev={type:'integer',minimum:0};
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 const defs=[
+ {name:'loop_server_status',description:'Read observed local server, queue, manager and provider-hold status.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
+ {name:'loop_list_agents',description:'List persistent RED LOOP agents and their configured roles.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
+ {name:'loop_get_agent',description:'Read a registered RED LOOP agent by durable ID.',inputSchema:schema({agentId:id},['agentId']),annotations:{readOnlyHint:true}},
+ {name:'loop_get_progress',description:'Read actual stored task states and observed GitHub evidence; model reports do not certify completion.',inputSchema:schema({jobId:id},['jobId']),annotations:{readOnlyHint:true}},
+ {name:'loop_get_logs',description:'Read bounded project audit events; contains private project data.',inputSchema:schema({jobId:id},['jobId']),annotations:{readOnlyHint:true}},
+ {name:'loop_get_notifications',description:'Read persisted local notification inbox. Does not claim push delivery.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:'loop_list_local_chats',description:'List independent RED LOOP managed sessions, not ChatGPT account conversations.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:'loop_get_local_chat',description:'Read a local session and its model replies.',inputSchema:schema({chatId:id},['chatId']),annotations:{readOnlyHint:true}},
  {name:'loop_create_local_chat',description:'Create an independent RED LOOP chat with the owner-configured model provider (Ollama or authorized ChatGPT plan). No ChatGPT account conversation is created.',inputSchema:schema({confirmed:{const:true},requestId:str,title:str},['confirmed','requestId','title']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
@@ -28,10 +33,11 @@ const defs=[
  {name:'loop_report_blocker',description:'Record a blocker to pause work and request user review.',inputSchema:schema({jobId:id,taskId:id,revision:rev,note:{type:'string',minLength:1,maxLength:4000}},['jobId','taskId','revision','note']),annotations:{readOnlyHint:false,destructiveHint:false}}
 ];
 const validId=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/.test(x);
-export function adapter({request,writeEnabled=false}){
+export function adapter({request:sendRequest,writeEnabled=false}){
  const tools=defs.filter(t=>writeEnabled||t.annotations.readOnlyHint);
  let initialized=false;
- return async msg=>{
+ return async (msg,signal)=>{
+  const request=(path,body)=>sendRequest(path,body,signal);
   if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'Invalid request'}};
   const respond=(result,error)=>Object.hasOwn(msg,'id')?{jsonrpc:'2.0',id:msg.id,...(error?{error}:{result})}:null;
   if(msg.method==='initialize'){
@@ -49,6 +55,12 @@ export function adapter({request,writeEnabled=false}){
    if(!tools.some(t=>t.name===name)||!a||typeof a!=='object'||Array.isArray(a))throw Error('Unknown tool or invalid arguments');
    let result;
    switch(name){
+    case 'loop_server_status':result=await request('status');break;
+    case 'loop_list_agents':result=await request('agents');break;
+    case 'loop_get_agent':if(!validId(a.agentId))throw Error('Invalid agent ID');result=await request('agents/'+a.agentId);break;
+    case 'loop_get_progress':if(!validId(a.jobId))throw Error('Invalid job ID');result=await request('jobs/'+a.jobId);break;
+    case 'loop_get_logs':if(!validId(a.jobId))throw Error('Invalid job ID');result={events:(await request('jobs/'+a.jobId)).events};break;
+    case 'loop_get_notifications':result=await request('events');break;
     case 'loop_list_local_chats':result=await request('local-chats');break;
     case 'loop_get_local_chat':if(!validId(a.chatId))throw Error('Invalid local chat ID');result=await request('local-chats/'+a.chatId);break;
     case 'loop_create_local_chat':if(a.confirmed!==true)throw Error('Explicit user approval required');result=await request('local-chats',{confirmed:true,requestId:a.requestId,title:a.title});break;
@@ -76,23 +88,31 @@ export function adapter({request,writeEnabled=false}){
   }catch(e){return respond({isError:true,content:[{type:'text',text:e.message||'Tool failed'}]});}
  };
 }
-export function main(){
+export async function mcpFactory({request,writeEnabled=false}) {
+ const {McpServer,fromJsonSchema}=await import('@modelcontextprotocol/server');
+ return ()=>{
+  const handler=adapter({request,writeEnabled});
+  void handler({jsonrpc:'2.0',method:'notifications/initialized'});
+  const server=new McpServer({name:'red-loop-local',version:'1.1.0'});
+  for(const tool of defs.filter(t=>writeEnabled||t.annotations.readOnlyHint)) {
+   server.registerTool(tool.name,{description:tool.description,inputSchema:fromJsonSchema(tool.inputSchema),annotations:tool.annotations},async(args,ctx)=>{
+    const response=await handler({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:tool.name,arguments:args}},ctx.signal);
+    return response.result;
+   });
+  }
+  return server;
+ };
+}
+export async function main(){
  const writeEnabled=process.env.RED_LOOP_MCP_WRITE==='1';
  const token=writeEnabled?process.env.RED_LOOP_REPORT_TOKEN:process.env.RED_LOOP_READ_TOKEN,port=Number(process.env.RED_LOOP_LOCAL_PORT??8790);
  if(!token||token.length<32||!Number.isInteger(port)||port<1024||port>65535)throw Error('Local token/port missing or invalid');
- const handler=adapter({writeEnabled,request:async(path,body)=>{
-  const response=await fetch('http://127.0.0.1:'+port+'/api/v1/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(path.endsWith('/send')?110000:20000)});
+ const factory=await mcpFactory({writeEnabled,request:async(path,body,signal)=>{
+  const timeout=AbortSignal.timeout(path.endsWith('/send')?110000:20000);
+  const response=await fetch('http://127.0.0.1:'+port+'/api/v1/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout});
   const value=await response.json();if(!response.ok)throw Error(value.error??'Local API failed');return value;
  }});
- const rl=createInterface({input:process.stdin,crlfDelay:Infinity});
- let queue=Promise.resolve();
- rl.on('line',line=>{
-  queue=queue.then(async()=>{
-   let result;
-   try{if(Buffer.byteLength(line)>1024*1024)throw Error();result=await handler(JSON.parse(line));}
-   catch{result={jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}};}
-   if(result)process.stdout.write(JSON.stringify(result)+'\n');
-  });
- });
+ const {serveStdio,StdioServerTransport}=await import('@modelcontextprotocol/server/stdio');
+ return serveStdio(factory,{transport:new StdioServerTransport(process.stdin,process.stdout,{maxBufferSize:1024*1024}),onerror:()=>console.error('MCP transport error.')});
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main();
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error('MCP startup failed.');process.exitCode=1;});

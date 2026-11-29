@@ -295,7 +295,7 @@ test('HTTP reader/reporter cannot authorize agents, runs, policies or provider r
   try{
     assert.equal((await request('agents',reader)).status,200);
     assert.equal((await request('runs',reporter)).status,200);
-    for(const credential of [reader,reporter])for(const path of ['agents','providers/release','jobs/'+f.id+'/automation','jobs/'+f.id+'/enqueue'])assert.equal((await request(path,credential,{confirmed:true})).status,403);
+    for(const credential of [reader,reporter])for(const path of ['agents','providers/release','manager-plans','manager-providers/release','jobs/'+f.id+'/automation','jobs/'+f.id+'/enqueue'])assert.equal((await request(path,credential,{confirmed:true})).status,403);
     const created=await request('agents',token,{confirmed:true,requestId:randomUUID(),name:'API agent',role:'security',provider});
     assert.equal(created.status,201);
     assert.equal((await request('status',reader)).status,200);
@@ -308,4 +308,18 @@ test('provider identity is account-bound; forged plan identity and unsafe config
   assert.throws(()=>f.automation.configure(f.id,{confirmed:true,revision:f.store.get(f.id).job.revision,provider,maxTurns:Infinity}),/ungültig/);
   assert.throws(()=>f.automation.register({confirmed:true,requestId:randomUUID(),name:'Unsafe',role:'root',provider}),/rolle/);
   assert.throws(()=>makeAutomation(f.store,{maxConcurrent:0}),/Parallelität/);
+}));
+
+test('a real plan-provider limit in managed chat also fences the same account queue',()=>withFixture(async f=>{
+  const {makeChatSessions}=await import('../local/chat-sessions.mjs');
+  const identity='d'.repeat(64),key='chatgpt_plan:'+identity+':model-one';let calls=0;
+  f.automation.configure(f.id,{confirmed:true,revision:f.store.get(f.id).job.revision,provider:key});
+  const a=f.automation.register({confirmed:true,requestId:randomUUID(),name:'Plan agent',role:'backend',provider:key});
+  f.enqueue(0,a);
+  const chats=makeChatSessions(f.store,{kind:'chatgpt_plan',identity,model:'model-one',reply:async()=>{calls++;throw new LoopError(429,'Actual provider fixture limit');}});
+  const first=chats.create({confirmed:true,requestId:randomUUID(),title:'First'}),second=chats.create({confirmed:true,requestId:randomUUID(),title:'Second'});
+  assert.equal((await chats.send(first.id,{confirmed:true,requestId:randomUUID(),message:'Test'})).turn.failure_code,'usage_limit');
+  await assert.rejects(chats.send(second.id,{confirmed:true,requestId:randomUUID(),message:'No bypass'}),e=>e.status===429);
+  assert.equal(calls,1);assert.equal(f.automation.claim(key,'worker'),null);
+  f.automation.releaseProvider({confirmed:true,provider:key});assert.ok(f.automation.claim(key,'worker'));
 }));

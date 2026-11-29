@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Store, LoopError } from './store.mjs';
 import { observeGithub } from './github.mjs';
@@ -12,6 +12,11 @@ import {makeChatSessions,makeChatProvider} from './chat-sessions.mjs';
 import {makePlanProvider} from './chatgpt-plan-provider.mjs';
 import {makeAutomation, providerKey} from './automation.mjs';
 import {makeRunner} from './runner.mjs';
+import {makeManager} from './manager.mjs';
+import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
+import {loadRepositories} from './repositories.mjs';
+import {makeModelCapacity} from './model-capacity.mjs';
+import {makeWorkspaces} from './workspaces.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -29,7 +34,7 @@ function roleOf(req,{token,readToken,reportToken}) {
 }
 function allow(role,method,path,body){
   if(role==='owner')return true;
-  if(method==='GET')return /^\/api\/v1\/(status|events|chats|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36})?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
+  if(method==='GET')return /^\/api\/v1\/(status|events|chats|manager-plans(?:\/[0-9a-f-]{36}(?:\/report)?)?|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36}(?:\/workspace)?)?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
   if(role!=='reporter'||method!=='POST')return false;
   if(path==='/api/v1/chats'||path==='/api/v1/jobs'||path==='/api/v1/chat-actions'||path==='/api/v1/local-chats')return true;
   if(/^\/api\/v1\/local-chats\/[0-9a-f-]{36}\/(send|action)$/i.test(path))return true;
@@ -44,11 +49,12 @@ async function read(req) {
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
 const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css']]);
-export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null}) {
+export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null}) {
   if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
   const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];
   if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
-  initHandoffs(store.db);const chatActions=handoffs(store),localChats=makeChatSessions(store,chatProvider);
+  initHandoffs(store.db);const chatActions=handoffs(store),localChats=makeChatSessions(store,chatProvider,{maxConcurrent:automation.status().maxConcurrent});
+  const capacity=makeModelCapacity(store,automation.status().maxConcurrent);
   return createServer(async(req,res)=>{
     try {
       const host=req.headers.host??'';
@@ -67,7 +73,19 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       if(!role)throw new LoopError(401,'Anmeldung erforderlich.');
       const body=req.method==='POST'?await read(req):undefined;
       if(!allow(role,req.method,path.pathname,body))throw new LoopError(403,'Diese Berechtigung erlaubt die Aktion nicht.');
-      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false},automation:{...automation.status(),runner:runner?.status()??{enabled:false},provider:providerKey(chatProvider)}});
+      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false},automation:{...automation.status(),runner:runner?.status()??{enabled:false},provider:providerKey(chatProvider)},manager:manager.status()});
+      if(path.pathname==='/api/v1/manager-plans') {
+        if(req.method==='GET')return json(res,200,{plans:manager.list()});
+        if(req.method==='POST')return json(res,201,await manager.create(body));
+      }
+      const planMatch=path.pathname.match(/^\/api\/v1\/manager-plans\/([0-9a-f-]{36})(?:\/(apply|action|report))?$/i);
+      if(planMatch) {
+        if(req.method==='GET'&&!planMatch[2])return json(res,200,manager.get(planMatch[1]));
+        if(req.method==='GET'&&planMatch[2]==='report')return json(res,200,manager.report(planMatch[1]));
+        if(req.method==='POST'&&planMatch[2]==='apply')return json(res,200,manager.apply(planMatch[1],body));
+        if(req.method==='POST'&&planMatch[2]==='action')return json(res,200,manager.control(planMatch[1],body));
+      }
+      if(req.method==='POST'&&path.pathname==='/api/v1/manager-providers/release')return json(res,200,manager.release(body));
       if(path.pathname==='/api/v1/agents') {
         if(req.method==='GET') return json(res,200,{agents:automation.agents()});
         if(req.method==='POST') return json(res,201,automation.register(body));
@@ -78,6 +96,12 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
         if(req.method==='POST') return json(res,200,automation.controlAgent(agentMatch[1],body));
       }
       if(req.method==='GET'&&path.pathname==='/api/v1/runs') return json(res,200,{runs:automation.runs()});
+      const workspaceMatch=path.pathname.match(/^\/api\/v1\/runs\/([0-9a-f-]{36})\/workspace(?:\/(reconcile))?$/i);
+      if(workspaceMatch) {
+        if(!workspaces)throw new LoopError(503,'Isolierte Arbeitsumgebungen nicht konfiguriert.');
+        if(req.method==='GET'&&!workspaceMatch[2])return json(res,200,workspaces.get(workspaceMatch[1]));
+        if(req.method==='POST')return json(res,workspaceMatch[2]?200:201,workspaceMatch[2]?workspaces.reconcile(workspaceMatch[1],body):workspaces.create(workspaceMatch[1],body));
+      }
       const runMatch=path.pathname.match(/^\/api\/v1\/runs\/([0-9a-f-]{36})$/i);
       if(runMatch) {
         if(req.method==='GET') return json(res,200,automation.get(runMatch[1]));
@@ -131,9 +155,12 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
             if(!advisor)throw new LoopError(503,'Lokale KI nicht konfiguriert.');
             const detail=store.get(id);
             if(body.confirmed!==true||body.revision!==detail.job.revision)throw new LoopError(409,'Bestätigung oder aktuelle Revision fehlt.');
-            const suggestion=await advisor.suggest(detail);
-            if(store.get(id).job.revision!==detail.job.revision)throw new LoopError(409,'Auftrag während der Analyse geändert.');
-            return json(res,200,suggestion);
+            const reservation=capacity.reserve('local_advisor');
+            try {
+              const suggestion=await advisor.suggest(detail);
+              if(store.get(id).job.revision!==detail.job.revision)throw new LoopError(409,'Auftrag während der Analyse geändert.');
+              return json(res,200,suggestion);
+            }finally{capacity.release(reservation);}
           }
           if(action==='github') {
             const {job}=store.get(id);
@@ -149,7 +176,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
     } catch(e) { if(!res.headersSent) json(res,e instanceof LoopError?e.status:500,{error:e instanceof LoopError?e.message:'Interner Fehler.'}); }
   });
 }
-export function main() {
+export async function main() {
   const port=Number(process.env.RED_LOOP_LOCAL_PORT??8790);
   if(!Number.isInteger(port)||port<1024||port>65535) throw Error('Ungültiger Port.');
   const token=process.env.RED_LOOP_LOCAL_TOKEN;
@@ -167,10 +194,21 @@ export function main() {
   const automation=makeAutomation(store,{maxConcurrent:Number(process.env.RED_LOOP_MAX_CONCURRENT??2),providerConcurrency:Number(process.env.RED_LOOP_PROVIDER_CONCURRENT??1)});
   if(process.env.RED_LOOP_AUTOMATION==='1'&&!chatProvider)throw Error('Automation benötigt einen ausdrücklich konfigurierten Anbieter.');
   const runner=process.env.RED_LOOP_AUTOMATION==='1'?makeRunner({automation,provider:providerKey(chatProvider),execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})}):null;
-  const server=makeServer({store,token,advisor,chatProvider,automation,runner,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
+  const providers={};
+  const privateDirectory=resolve('red-loop-local-data');
+  if(process.env.RED_LOOP_CODEX_MANAGER_MODEL||process.env.RED_LOOP_CLAUDE_MANAGER_MODEL) {
+    mkdirSync(privateDirectory,{recursive:true,mode:0o700});
+    const workingDirectory=mkdtempSync(resolve(privateDirectory,'manager-'));
+    if(process.env.RED_LOOP_CODEX_MANAGER_MODEL)providers.codex=await makeCodexPlanner({model:process.env.RED_LOOP_CODEX_MANAGER_MODEL,workingDirectory});
+    if(process.env.RED_LOOP_CLAUDE_MANAGER_MODEL)providers.claude=await makeClaudePlanner({model:process.env.RED_LOOP_CLAUDE_MANAGER_MODEL,workingDirectory,maxBudgetUsd:Number(process.env.RED_LOOP_CLAUDE_MANAGER_BUDGET_USD)});
+  }
+  const repositories=process.env.RED_LOOP_REPOSITORIES_FILE?loadRepositories(process.env.RED_LOOP_REPOSITORIES_FILE,privateDirectory):null;
+  const manager=makeManager(store,{providers,maxConcurrent:automation.status().maxConcurrent,inspectRepository:repositories?slug=>repositories.inspect(slug):undefined});
+  const workspaces=repositories?makeWorkspaces(store,{repositories,directory:resolve(privateDirectory,'worktrees')}):null;
+  const server=makeServer({store,token,advisor,chatProvider,automation,runner,manager,workspaces,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
   server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();runner?.start();});
   let closing=false;
   const shutdown=()=>{if(closing)return;closing=true;monitor?.stop();const stopping=runner?.stop();server.close(async()=>{await stopping;await monitor?.drain();store.close();});};
   process.once('SIGINT',shutdown); process.once('SIGTERM',shutdown);
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) main();
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) main().catch(()=>{console.error('RED LOOP konnte nicht sicher gestartet werden; private Konfiguration prüfen.');process.exitCode=1;});

@@ -49,9 +49,18 @@ export class Store {
   }
   close() { this.db.close(); }
   tx(fn) {
-    this.db.exec('BEGIN IMMEDIATE');
-    try { const result = fn(); this.db.exec('COMMIT'); return result; }
-    catch (e) { this.db.exec('ROLLBACK'); throw e; }
+    const depth=this.txDepth??0,savepoint='loop_tx_'+depth;
+    this.db.exec(depth?'SAVEPOINT '+savepoint:'BEGIN IMMEDIATE');
+    this.txDepth=depth+1;
+    try {
+      const result=fn();
+      if(result&&typeof result.then==='function')throw Error('SQLite transactions must be synchronous.');
+      this.db.exec(depth?'RELEASE SAVEPOINT '+savepoint:'COMMIT');return result;
+    } catch(e) {
+      if(depth){this.db.exec('ROLLBACK TO SAVEPOINT '+savepoint);this.db.exec('RELEASE SAVEPOINT '+savepoint);}
+      else this.db.exec('ROLLBACK');
+      throw e;
+    } finally {this.txDepth=depth;}
   }
   event(job, kind, detail) {
     this.db.prepare('INSERT INTO events(job_id,kind,detail,created) VALUES(?,?,?,?)').run(job,kind,detail,now());

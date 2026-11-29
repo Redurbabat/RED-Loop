@@ -1,5 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {LoopError} from './store.mjs';
+import {activeModelRequests,providerScope,providerHeld} from './model-capacity.mjs';
 
 export const agentRoles = ['architecture','backend','frontend','ios','android','windows','linux','database','security','mcp','api','performance','ui_ux','testing','documentation','review','integration','release'];
 export const managerModes = ['manual','codex','claude','codex_claude_review','claude_codex_review'];
@@ -16,7 +17,6 @@ const text = (value, max, label) => {
 const json = value => value ? JSON.parse(value) : null;
 const liveStates = "'queued','running','paused','uncertain','review'";
 // A model switch must not bypass an account-wide provider hold.
-const providerScope = value => /^(chatgpt_plan|codex|claude):[a-f0-9]{64}:/.test(value) ? value.split(':').slice(0,2).join(':') : value;
 export function providerKey(provider) {
   if (!provider) return null;
   if (provider.kind === 'chatgpt_plan' && !/^[a-f0-9]{64}$/.test(provider.identity ?? '')) throw Error('Verified provider identity required.');
@@ -213,9 +213,9 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
       if (!Array.isArray(supportedModes) || supportedModes.some(m => !managerModes.includes(m))) fail(400, 'Manager-Fähigkeiten ungültig.');
       reconcile();
       return store.tx(() => {
-        if (db.prepare('SELECT provider FROM loop_provider_holds WHERE provider=?').get(providerScope(provider))) return null;
+        if (providerHeld(db,provider)) return null;
         const running = db.prepare("SELECT provider FROM loop_runs WHERE state='running'").all();
-        if (running.length >= maxConcurrent || running.filter(r => providerScope(r.provider) === providerScope(provider)).length >= providerConcurrency) return null;
+        if (activeModelRequests(db) >= maxConcurrent || running.filter(r => providerScope(r.provider) === providerScope(provider)).length >= providerConcurrency) return null;
         const rows = db.prepare("SELECT r.* FROM loop_runs r JOIN tasks t ON t.id=r.task_id JOIN jobs j ON j.id=r.job_id JOIN loop_agents a ON a.id=r.agent_id WHERE r.state='queued' AND r.provider=? AND j.state='ready' AND a.state='ready' AND t.state='queued' AND NOT EXISTS(SELECT 1 FROM loop_runs busy WHERE busy.agent_id=r.agent_id AND busy.state='running') ORDER BY t.priority DESC,r.created,r.id").all(provider);
         for (const r of rows) {
           const {tasks} = store.get(r.job_id), t = tasks.find(t => t.id === r.task_id), p = policy(r.job_id);

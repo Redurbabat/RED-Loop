@@ -2,14 +2,16 @@
 
 1. P0 Cloudflare preview is fixed and its actual build passed at `d4e10ec`.
    Production remains unchanged; further commits require their own CI evidence.
-2. Durable queue/runner, watchdog, bounded continuation and context archive are
-   implemented; model-driven manager and actual coding execution remain open.
-   Default executor produces text for owner review, never certified code work.
-3. Existing MCP is a custom local stdio adapter. Official SDK transport, remote
-   OAuth/scopes/revocation and real `@RED LOOP` registration remain open.
-4. No isolated coding-agent process/worktree execution yet. RED LOOP session
-   rollover is tested with controlled executors; actual Codex/Claude session
-   rollover still needs its provider adapters and live acceptance.
+2. Queue/runner/watchdog/context, five manager planning modes and real isolated
+   worktree creation are implemented. Coding process execution, actual test/
+   commit/push/PR supervision remain open. Default executor is text-only.
+3. Local stdio now uses the official SDK with actual client/subprocess tests.
+   Remote OAuth/scopes/revocation, file engine and real `@RED LOOP` registration
+   remain open; local success does not prove remote ChatGPT integration.
+4. RED LOOP context rollover is tested with controlled executors. Actual coding
+   SDK session rollover, OS process sandbox acceptance and live model calls
+   through the new planners still require validation. Manager SDK account IDs
+   are not independently bound to the existing plan-provider account identity.
 5. Native iOS app talks to existing cloud jobs, not this local orchestration API.
    Real Apple signing/provisioning and physical iPhone acceptance are external
    requirements; CI unsigned archives are not installable signed releases.

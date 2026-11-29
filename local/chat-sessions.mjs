@@ -1,5 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {LoopError} from './store.mjs';
+import {activeModelRequests,providerScope,providerHeld} from './model-capacity.mjs';
 
 const fail=(status,message)=>{throw new LoopError(status,message);};
 const text=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max?value.trim():fail(400,'Ungültige Chat-Daten.');
@@ -18,8 +19,10 @@ export function makeChatProvider({model,fetcher=fetch}){
   return answer;
  }};
 }
-export function makeChatSessions(store,provider=null){
+export function makeChatSessions(store,provider=null,{maxConcurrent=2}={}){
+ if(!Number.isSafeInteger(maxConcurrent)||maxConcurrent<1||maxConcurrent>16)throw Error('Invalid model concurrency.');
  const db=store.db,active=new Map();
+ db.exec('CREATE TABLE IF NOT EXISTS loop_provider_holds(provider TEXT PRIMARY KEY,reason TEXT NOT NULL,created INTEGER NOT NULL);');
  const providerKind=provider?.kind??'ollama_local';
  const providerKey=providerKind==='chatgpt_plan'?'chatgpt_plan:'+provider.identity:'ollama_local';
  if(providerKind==='chatgpt_plan'&&!/^[a-f0-9]{64}$/.test(provider.identity??''))throw Error('Verifizierte Kontoidentität erforderlich.');
@@ -53,7 +56,8 @@ export function makeChatSessions(store,provider=null){
     const old=db.prepare('SELECT id,payload_hash FROM local_chat_turns WHERE session_id=? AND request_id=?').get(id,request);
     if(old){if(old.payload_hash!==hash)fail(409,'Anfrage-ID bereits anders verwendet.');return {id:old.id,existing:true};}
     if(s.state!=='ready'||s.model!==provider.model||db.prepare('SELECT provider_key FROM local_chat_sessions WHERE id=?').get(id).provider_key!==providerKey)fail(409,'Chat pausiert, Anbieter, Konto oder Modell geändert.');
-    if(active.size>=2||active.has(id)||db.prepare("SELECT id FROM local_chat_turns WHERE session_id=? AND state='running'").get(id))fail(409,'Lokale KI beschäftigt.');
+    if(providerHeld(db,providerKey))fail(429,'Anbieter wegen Nutzungslimit pausiert; Owner-Freigabe erforderlich.');
+    if(active.size>=2||activeModelRequests(db)>=maxConcurrent||active.has(id)||db.prepare("SELECT id FROM local_chat_turns WHERE session_id=? AND state='running'").get(id))fail(409,'Lokale KI beschäftigt.');
     if(db.prepare('SELECT COUNT(*) AS n FROM local_chat_turns WHERE session_id=?').get(id).n>=20)fail(409,'Chat-Limit erreicht.');
     const history=db.prepare("SELECT prompt,answer FROM local_chat_turns WHERE session_id=? AND state='completed' ORDER BY rowid").all(id);
     const messages=history.flatMap(t=>[{role:'user',content:t.prompt},{role:'assistant',content:t.answer}]);
@@ -74,7 +78,10 @@ export function makeChatSessions(store,provider=null){
      const code=error instanceof LoopError&&error.status===429?'usage_limit':controller.signal.aborted?'cancelled':'provider_error';
      store.tx(()=>{
        const changed=db.prepare("UPDATE local_chat_turns SET state='interrupted',failure_code=?,updated=? WHERE id=? AND state='running'").run(code,now(),turn.id).changes;
-       if(changed&&code==='usage_limit')db.prepare("UPDATE local_chat_sessions SET state='paused',updated=? WHERE id=?").run(now(),id);
+       if(changed&&code==='usage_limit'){
+         db.prepare("UPDATE local_chat_sessions SET state='paused',updated=? WHERE id=?").run(now(),id);
+         db.prepare('INSERT INTO loop_provider_holds VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET reason=excluded.reason,created=excluded.created').run(providerScope(providerKey),code,Date.now());
+       }
      });
    }
    finally{active.delete(id);}

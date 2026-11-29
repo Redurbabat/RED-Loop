@@ -133,3 +133,30 @@ account-wide limits across model names, queued-pause identity, independent
 watchdog recovery, bounded host-verified continuation, context archive, timeout
 despite ignored abort and reader/reporter execution denial. These use controlled
 executors; no live account quota or physical-device result is claimed.
+
+Manager/SDK/worktree slice: all **273 Node tests passed** on Windows (73 local
+tests). This includes the five actual Git-worktree tests, twelve manager/Git/
+capacity tests, two official SDK client/server subprocess tests, 26 automation
+tests and the 29 preserved local tests. Static checks and both existing local
+dashboard Chromium tests passed. `npm audit --omit=dev` reported zero known
+vulnerabilities in the installed production dependency graph.
+
+Actual Git tests verify distinct worktrees/branches, unchanged main/source files,
+no duplicate creation, explicit partial-creation reconciliation, base-SHA and
+authorization checks, and refusal of conditional Git includes. A separate test
+configures an executable filter/fsmonitor fixture and proves repository inspection
+does not execute it. Manager SDK responses are controlled fixtures; no live
+Codex/Claude planning/model, coding tool execution or physical host result is
+claimed. The next remote CI run must validate this slice's exact commit.
+
+Previous foundation `bc77b9d1931efa56739dae566fc8de81cc290054` passed
+[full web/Windows/iOS CI](https://github.com/Redurbabat/RED-Loop/actions/runs/46268707283),
+[local Windows/Linux](https://github.com/Redurbabat/RED-Loop/actions/runs/46268707164),
+[Android](https://github.com/Redurbabat/RED-Loop/actions/runs/46268707125) and
+the Cloudflare Preview check. These results are separate from new-slice CI.
+
+The final Codex manager profile additionally denies root reads outside its empty
+planning directory. The twelve affected manager tests passed after this hardening.
+The actual pinned Codex CLI 0.172.0 accepted the generated profile in a
+configuration-only `features list` probe (exit 0); no model request was made.
+This validates parsing, not live sandbox/model acceptance.
