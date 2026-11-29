@@ -142,3 +142,26 @@ test('MCP registration requires stable request ID and passes it to local server'
  const accepted=await call(4,'tools/call',{name:'loop_create_job',arguments:{...input,confirmed:true,requestId:'request-123'}});
  assert.equal(accepted.result.isError,undefined);assert.equal(calls[0][1].requestId,'request-123');assert.equal('confirmed' in calls[0][1],false);
 });
+
+test('server enforces scoped credentials, even outside MCP adapter',async()=>{
+ const {makeServer}=await import('../local/server.mjs');
+ const s=new Store(':memory:'),owner='o'.repeat(48),reader='r'.repeat(48),reporter='w'.repeat(48);
+ const server=makeServer({store:s,token:owner,readToken:reader,reportToken:reporter});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port+'/api/v1/';
+ const req=(token,path,body)=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ try{
+  assert.equal((await req(reader,'jobs')).status,200);
+  assert.equal((await req(reader,'jobs',input)).status,403);
+  const created=await req(reporter,'jobs',{...input,requestId:'scope-test-123'});
+  assert.equal(created.status,201);const d=await created.json(),id=d.job.id;
+  assert.equal((await req(reporter,'jobs/'+id+'/action',{action:'start',revision:0})).status,403);
+  assert.equal((await req(owner,'jobs/'+id+'/action',{action:'start',revision:0})).status,200);
+  const next=await (await req(owner,'jobs/'+id+'/next',{revision:1})).json();
+  const t=next.tasks.find(x=>x.state==='active');
+  assert.equal((await req(reporter,'jobs/'+id+'/tasks/'+t.id,{action:'report',revision:2,note:'Observed'})).status,200);
+  assert.equal((await req(reporter,'jobs/'+id+'/tasks/'+t.id,{action:'approve',revision:3,note:'No'})).status,403);
+  assert.equal((await req(owner,'jobs/'+id+'/tasks/'+t.id,{action:'approve',revision:3,note:'Reviewed'})).status,200);
+ }finally{await new Promise(resolve=>server.close(resolve));s.close();}
+ assert.throws(()=>makeServer({store:s,token:owner,readToken:owner}));
+});

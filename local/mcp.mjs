@@ -51,9 +51,10 @@ export function adapter({request,writeEnabled=false}){
  };
 }
 export function main(){
- const token=process.env.RED_LOOP_LOCAL_TOKEN,port=Number(process.env.RED_LOOP_LOCAL_PORT??8790);
+ const writeEnabled=process.env.RED_LOOP_MCP_WRITE==='1';
+ const token=writeEnabled?process.env.RED_LOOP_REPORT_TOKEN:process.env.RED_LOOP_READ_TOKEN,port=Number(process.env.RED_LOOP_LOCAL_PORT??8790);
  if(!token||token.length<32||!Number.isInteger(port)||port<1024||port>65535)throw Error('Local token/port missing or invalid');
- const handler=adapter({writeEnabled:process.env.RED_LOOP_MCP_WRITE==='1',request:async(path,body)=>{
+ const handler=adapter({writeEnabled,request:async(path,body)=>{
   const response=await fetch('http://127.0.0.1:'+port+'/api/v1/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(20000)});
   const value=await response.json();if(!response.ok)throw Error(value.error??'Local API failed');return value;
  }});

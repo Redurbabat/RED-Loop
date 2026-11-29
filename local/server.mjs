@@ -9,9 +9,24 @@ import { makeMonitor } from './monitor.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
+const validToken=token=>typeof token==='string'&&token.length>=32&&token.length<=512&&!/[\r\n]/.test(token);
 function authorized(req, token) {
+  if(!validToken(token))return false;
   const a=Buffer.from(req.headers.authorization??''),b=Buffer.from('Bearer '+token);
   return a.length===b.length&&timingSafeEqual(a,b);
+}
+function roleOf(req,{token,readToken,reportToken}) {
+  if(authorized(req,token))return 'owner';
+  if(authorized(req,reportToken))return 'reporter';
+  if(authorized(req,readToken))return 'reader';
+  return null;
+}
+function allow(role,method,path,body){
+  if(role==='owner')return true;
+  if(method==='GET')return /^\/api\/v1\/(status|events|chats|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
+  if(role!=='reporter'||method!=='POST')return false;
+  if(path==='/api/v1/chats'||path==='/api/v1/jobs')return true;
+  return /^\/api\/v1\/jobs\/[0-9a-f-]{36}\/tasks\/[0-9a-f-]{36}$/i.test(path)&&['report','block'].includes(body?.action);
 }
 async function read(req) {
   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']??'')) throw new LoopError(415,'JSON erforderlich.');
@@ -22,8 +37,10 @@ async function read(req) {
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
 const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css']]);
-export function makeServer({store,token,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null}) {
-  if(typeof token!=='string'||token.length<32||token.length>512||/[\r\n]/.test(token)) throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
+export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null}) {
+  if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
+  const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];
+  if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
   return createServer(async(req,res)=>{
     try {
       const host=req.headers.host??'';
@@ -38,23 +55,25 @@ export function makeServer({store,token,githubToken,fetcher,allowedHosts=[],allo
         res.writeHead(200,{...headers,'content-type':type+'; charset=utf-8'});
         res.end(readFileSync(new URL('./'+name,import.meta.url))); return;
       }
-      if(!authorized(req,token)) throw new LoopError(401,'Anmeldung erforderlich.');
-      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false}});
+      const role=roleOf(req,{token,readToken,reportToken});
+      if(!role)throw new LoopError(401,'Anmeldung erforderlich.');
+      const body=req.method==='POST'?await read(req):undefined;
+      if(!allow(role,req.method,path.pathname,body))throw new LoopError(403,'Diese Berechtigung erlaubt die Aktion nicht.');
+      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false}});
       if(req.method==='GET'&&path.pathname==='/api/v1/events') return json(res,200,{events:store.inbox()});
       if(path.pathname==='/api/v1/chats') {
         if(req.method==='GET') return json(res,200,{chats:store.chats()});
-        if(req.method==='POST') return json(res,201,store.registerChat(await read(req)));
+        if(req.method==='POST') return json(res,201,store.registerChat(body));
       }
       if(path.pathname==='/api/v1/jobs') {
         if(req.method==='GET') return json(res,200,{jobs:store.jobs()});
-        if(req.method==='POST') return json(res,201,store.create(await read(req)));
+        if(req.method==='POST') return json(res,201,store.create(body));
       }
       const m=path.pathname.match(/^\/api\/v1\/jobs\/([0-9a-f-]{36})(?:\/(action|next|github)|\/tasks\/([0-9a-f-]{36}))?$/i);
       if(m) {
         const [,id,action,taskId]=m;
         if(req.method==='GET'&&!action&&!taskId) return json(res,200,store.get(id));
         if(req.method==='POST') {
-          const body=await read(req);
           if(taskId) return json(res,200,store.task(id,taskId,body));
           if(action==='action') return json(res,200,store.action(id,body));
           if(action==='next') return json(res,200,store.next(id,body));
@@ -83,7 +102,7 @@ export function main() {
   const interval=Number(process.env.RED_LOOP_GITHUB_POLL_SECONDS??0);
   if(!Number.isInteger(interval)||interval<0)throw Error('Ungültiges GitHub-Intervall.');
   const monitor=interval?makeMonitor({store,token:githubToken,intervalSeconds:interval,activeChecks}):null;
-  const server=makeServer({store,token,githubToken,allowedHosts,activeChecks,monitor});
+  const server=makeServer({store,token,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
   server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();});
   let closing=false;
   const shutdown=()=>{if(closing)return;closing=true;monitor?.stop();server.close(async()=>{await monitor?.drain();store.close();});};
