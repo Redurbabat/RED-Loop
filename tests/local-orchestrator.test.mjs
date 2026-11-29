@@ -362,3 +362,22 @@ test('official plan OAuth generates PKCE, validates state and verifies signed id
  assert.throws(()=>verifyIdentity(jwt,[jwk],'oaiapp_test','wrong'));
  assert.throws(()=>verifyIdentity(jwt,[jwk],'oaiapp_test',a.nonce,()=>Date.now()+200000));
 });
+
+test('mini-PC health probe uses a scoped reader and real loopback endpoint',async()=>{
+ const {checkHost}=await import('../local/deploy/health.mjs');
+ const s=new Store(':memory:');
+ const owner='o'.repeat(40),reader='r'.repeat(40);
+ const server=makeServer({store:s,token:owner,readToken:reader});
+ try{
+  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
+  const port=server.address().port;
+  const status=await checkHost({port,token:reader});
+  assert.equal(status.reachable,true);
+  assert.equal(status.role,'reader');
+  assert.equal(status.modelConfigured,false);
+  assert.equal(JSON.stringify(status).includes(reader),false);
+  await assert.rejects(checkHost({port,token:owner}),/scope/);
+  await assert.rejects(checkHost({port,token:'x'.repeat(40)}),/401/);
+  await assert.rejects(checkHost({port:0,token:reader}),/port/);
+ }finally{await new Promise(ok=>server.close(ok));s.close();}
+});
