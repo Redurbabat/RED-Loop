@@ -60,3 +60,9 @@ RED ID pilot PR #34 is separate and provides identity:read only. It cannot autho
 ## Scoped MCP credentials
 
 The owner token is reserved for the private dashboard and manual approvals. Generate independent random RED_LOOP_READ_TOKEN and RED_LOOP_REPORT_TOKEN values (each at least 32 characters); configure them on the server and only the appropriate value in the MCP client environment. The local MCP adapter uses the read token by default and the reporter token only when RED_LOOP_MCP_WRITE=1. The server enforces these privileges independently of tool descriptions: a reader cannot write; a reporter can register paused jobs/chats and report or block active tasks but cannot start, select, approve, reopen, stop or check GitHub. Never provide the owner token to an AI client. This is a single-owner scoped local interface, not remote OAuth.
+
+## Optional local AI and verified backup
+
+Set RED_LOOP_OLLAMA_MODEL to an already installed local model (for example qwen3:4b). The server contacts only the fixed loopback Ollama endpoint on port 11434, on explicit owner confirmation. It sends the task goal and at most 30 open task titles/states/priorities; never chat links, credentials or repository file contents. Model output is unverified advice, not execution or approval. One request at a time, 90-second timeout, bounded context and response. Default off. Actual model availability and performance require a host test.
+
+For a consistent SQLite snapshot while the server runs: npm run local:backup -- path/to/private-backup.sqlite . The command checks database integrity, refuses an existing destination and publishes only after validation. Store backups in a protected, preferably encrypted directory outside the repository. The file is not encrypted by this command. To restore, stop the server, preserve the original DB and WAL separately, point RED_LOOP_LOCAL_DB to a copy of the verified snapshot and test before resuming. Never overwrite a live SQLite file.

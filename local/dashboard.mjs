@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id);
+let advisorEnabled=false;
 let token='',selected=null,epoch=0,inboxSeen=null,notificationOptIn=false,refreshTimer=null,knownJobs=[],jobRequest=null,creating=false;
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 function button(text,fn){const b=el('button',text);b.type='button';b.onclick=()=>run(fn);return b;}
@@ -10,6 +11,7 @@ async function api(path,body){
 async function run(fn){try{await fn();$('status').textContent='Bereit.';}catch(e){$('status').textContent=e.message;}}
 async function refreshInbox(){
  const [{events},status]=await Promise.all([api('events'),api('status')]);
+ advisorEnabled=status.localAdvisor?.enabled===true;
  const m=status.monitor;
  $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden'+(m.lastError?' · letzte Prüfung fehlgeschlagen':''):'GitHub-Monitor deaktiviert.';
  const labels={task_block:'Rückfrage / Blocker',task_report:'Prüfung erforderlich',job_completed:'Auftrag abgeschlossen'};
@@ -46,6 +48,15 @@ function render(d){
    if(job.state==='ready'&&!tasks.some(t=>['active','review','blocked'].includes(t.state)))root.append(button('Nächste Aufgabe vorbereiten',()=>mutate('next',{})));
  }
  root.append(button('GitHub prüfen',()=>mutate('github',{})));
+ if(advisorEnabled)root.append(button('Lokale KI: offene Aufgaben analysieren',async()=>{
+  if(!confirm('Auftragsziel und bis zu 30 offene Aufgabentitel an dein lokales Ollama-Modell übergeben? Keine Aktion wird ausgeführt.'))return;
+  const suggestion=await api('jobs/'+job.id+'/suggest',{confirmed:true,revision:job.revision});
+  if(selected!==job.id)return;
+  const card=el('article');card.append(el('h3','Lokaler KI-Vorschlag (nicht geprüft)'),el('p',suggestion.summary));
+  for(const item of suggestion.suggestions)card.append(el('p',item));
+  if(suggestion.truncated)card.append(el('small','Nur die ersten 30 offenen Aufgaben wurden betrachtet.'));
+  root.append(card);
+ }));
  if(d.prompt){root.append(el('h3','Vorbereitete Nachricht – manuell senden'),el('pre',d.prompt));root.append(button('Kopieren',()=>navigator.clipboard.writeText(d.prompt)));}
  if(job.github)root.append(el('h3','GitHub-Nachweis (keine Aufgabenfreigabe)'),el('pre',JSON.stringify(job.github,null,2)));
  for(const t of tasks){
@@ -60,7 +71,7 @@ function render(d){
   root.append(card);
  }
 }
-$('connect').onclick=()=>run(async()=>{const nextToken=$('token').value;if(token)$('disconnect').onclick();epoch++;token=nextToken;$('token').value='';await api('status');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
+$('connect').onclick=()=>run(async()=>{const nextToken=$('token').value;if(token)$('disconnect').onclick();epoch++;token=nextToken;$('token').value='';const status=await api('status');if(status.role!=='owner')throw Error('Für das Dashboard ist der Owner-Token erforderlich.');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
 $('disconnect').onclick=()=>{epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
 $('notifications').onclick=()=>run(async()=>{if(!globalThis.Notification)throw Error('Browser-Hinweise sind hier nicht verfügbar.');notificationOptIn=(await Notification.requestPermission())==='granted';if(!notificationOptIn)throw Error('Browser-Hinweise wurden nicht erlaubt.');});
 $('refresh').onclick=()=>run(async()=>{await refresh();await refreshInbox();if(selected)await detail(selected);});

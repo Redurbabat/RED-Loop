@@ -165,3 +165,29 @@ test('server enforces scoped credentials, even outside MCP adapter',async()=>{
  }finally{await new Promise(resolve=>server.close(resolve));s.close();}
  assert.throws(()=>makeServer({store:s,token:owner,readToken:owner}));
 });
+
+test('local advisor sends bounded data only and has no execution side effects',async()=>{
+ const {makeLocalAdvisor}=await import('../local/ollama.mjs');
+ const s=new Store(':memory:');try{
+ const chat=s.registerChat({title:'Private',url:'https://chatgpt.com/c/12345678'});
+ const d=s.create({...input,chatId:chat.id});
+ const advisor=makeLocalAdvisor({model:'qwen3:4b',fetcher:async(url,options)=>{
+  assert.equal(url,'http://127.0.0.1:11434/api/chat');assert.equal(options.redirect,'error');
+  assert.ok(!options.body.includes(chat.url));assert.ok(!options.body.includes('Authorization'));
+  return Response.json({message:{content:JSON.stringify({summary:'Open',suggestions:['Review A']})}});
+ }});
+ const result=await advisor.suggest(d);assert.equal(result.source,'local_model_unverified');assert.deepEqual(result.suggestions,['Review A']);
+ assert.equal(s.get(d.job.id).job.revision,0);
+ }finally{s.close();}
+});
+test('verified backup captures committed state without overwrite',async()=>{
+ const {backupDatabase}=await import('../local/backup.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'red-loop-backup-test-'));
+ const path=join(dir,'source.sqlite'),dest=join(dir,'backup.sqlite');const s=new Store(path);
+ try{
+ const d=s.create(input);
+ backupDatabase(path,dest);
+ const restored=new Store(dest);try{assert.equal(restored.get(d.job.id).tasks.length,2);}finally{restored.close();}
+ assert.throws(()=>backupDatabase(path,dest));
+ }finally{s.close();rmSync(dir,{recursive:true,force:true});}
+});
