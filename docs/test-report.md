@@ -256,3 +256,11 @@ passed for exact filename case on Windows, preventing portable case-colliding
 Git entries. The final complete Windows Node suite passed **292/292** (93 local)
 with zero skips, and final static checks passed. Remote follow-up for the new
 commit slice remains pending.
+
+A follow-up adds an **actual abrupt subprocess exit** immediately after Git's
+reference update. The parent reopens the persisted `commit_ready` receipt,
+verifies that the branch points to the saved commit, refuses replay and explicitly
+reconciles the index. This test passed on Windows (56.7 seconds), with main still
+at the original SHA and exactly one new commit. It adds one case: 293 total /
+94 local. The prior complete 292-test suite and this additional case were run;
+a complete 293-test local rerun is not claimed.

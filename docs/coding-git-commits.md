@@ -58,6 +58,9 @@ block reconciliation. The operation aligns only the index, preserves source
 files and records an audit event. If the reference never moved or differs from
 the saved commit, inspect the workspace manually; the API does not invent
 success, reset work or replay the ambiguous action.
+Acceptance includes an actually exiting child process after `update-ref`, leaving
+the `commit_ready` receipt durable for the independently observing parent. The
+explicit reconciliation preserves exactly one commit and the original main SHA.
 
 Keep these workspaces private to the service. An unrelated same-user Git
 process racing branch/index changes is outside the supported execution policy.

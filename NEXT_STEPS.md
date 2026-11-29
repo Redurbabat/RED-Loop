@@ -21,6 +21,15 @@ after an interrupted reference update. It does not publish or approve a task.
   OS sandbox and a stripped environment; keep manager toolsets read-only.
   Claude's sandbox must fail closed on unsupported Windows hosts; do not fall
   back to an unrestricted shell.
+  For verification, prefer a separately configured local Linux container worker:
+  copy only exact authorized source files to a private read-only snapshot; pin a
+  preloaded image by digest, disable pulling/network/capabilities/privilege gain,
+  enforce nonroot UID and CPU/RAM/PID/time/output limits, and never mount Git,
+  service state or the Docker socket into the container. Persist container
+  identity/labels before start, stop only verified owned containers on timeout,
+  and connect independent watchdog cleanup after a host-process crash. Run a
+  real Linux CI container fixture before claiming sandbox acceptance. The
+  Windows Docker daemon is currently unavailable; do not silently run locally.
 - Persist actual SDK session IDs per logical session, feed structured rollover
   context, and observe SDK completion/cancellation/usage-limit events. Verify
   account identity before resuming; do not infer shared accounts from model names.

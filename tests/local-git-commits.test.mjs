@@ -7,6 +7,9 @@ import {codingFixture,editResponse} from './helpers/local-coding-fixture.mjs';
 import {makeGitCommits} from '../local/git-commits.mjs';
 import {makeServer} from '../local/server.mjs';
 import {Store} from '../local/store.mjs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {sdkEnvironment} from '../local/sdk-planners.mjs';
 
 async function prepared(options={}){
   const f=codingFixture({plan:editResponse});
@@ -71,4 +74,16 @@ test('commit HTTP endpoints require owner scope and do not approve the coding ta
     assert.equal((await fetch(url,{headers:{authorization:'Bearer '+reader}})).status,403);
     assert.equal(f.store.get(f.run.job_id).tasks[0].state,'review');assert.equal(f.store.get(f.run.job_id).tasks[0].approval,null);
   }finally{await new Promise(resolve=>server.close(resolve));f.close();}
+});
+
+test('actual abruptly exiting subprocess leaves a durable commit_ready receipt that can be reconciled after restart',async()=>{
+  const f=await prepared();
+  try{
+    const body=f.body();
+    const child=spawnSync(process.execPath,[fileURLToPath(new URL('./helpers/local-git-crash.mjs',import.meta.url))],{env:sdkEnvironment(),input:JSON.stringify({db:f.db,checkout:f.checkout,directory:f.directory,runId:f.run.id,body}),encoding:'utf8',windowsHide:true,timeout:60000,maxBuffer:64*1024});
+    assert.equal(child.status,77,child.error?.message??child.stderr);
+    const saved=f.commits.get(f.run.id);assert.equal(saved.state,'commit_ready');assert.equal(saved.observedHead,saved.commit_sha);
+    assert.throws(()=>f.commits.create(f.run.id,body),/abgleichen/);
+    const adopted=f.commits.reconcile(f.run.id,{confirmed:true});assert.equal(adopted.state,'applied');assert.equal(adopted.commit_sha,saved.commit_sha);assert.equal(f.git('rev-list','--count',f.workspace.branch),'2');assert.equal(f.git('rev-parse','main'),f.base);
+  }finally{f.close();}
 });
