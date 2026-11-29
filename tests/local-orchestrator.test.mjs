@@ -127,3 +127,18 @@ test('only one ready job per repository branch',()=>{
  assert.equal(s.action(b.job.id,{revision:0,action:'start'}).job.state,'ready');
  }finally{s.close();}
 });
+
+test('MCP registration requires stable request ID and passes it to local server',async()=>{
+ const {adapter}=await import('../local/mcp.mjs');
+ const calls=[];const h=adapter({writeEnabled:true,request:async(...args)=>{calls.push(args);return {ok:true};}});
+ const call=(id,method,params)=>h({jsonrpc:'2.0',id,method,params});
+ await call(1,'initialize',{protocolVersion:'2025-11-25'});await h({jsonrpc:'2.0',method:'notifications/initialized'});
+ const defs=(await call(2,'tools/list')).result.tools;
+ const schema=defs.find(x=>x.name==='loop_create_job').inputSchema;
+ assert.equal(schema.properties.requestId.pattern,'^[-A-Za-z0-9_]{8,100}$');
+ assert.ok(schema.required.includes('requestId'));
+ const rejected=await call(3,'tools/call',{name:'loop_create_job',arguments:{...input,confirmed:true}});
+ assert.equal(rejected.result.isError,true);assert.equal(calls.length,0);
+ const accepted=await call(4,'tools/call',{name:'loop_create_job',arguments:{...input,confirmed:true,requestId:'request-123'}});
+ assert.equal(accepted.result.isError,undefined);assert.equal(calls[0][1].requestId,'request-123');assert.equal('confirmed' in calls[0][1],false);
+});
