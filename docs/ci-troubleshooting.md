@@ -1,8 +1,18 @@
 # GitHub Actions: diagnosis and recovery
 
-Status: **blocked by infrastructure / not yet diagnosed** (8 November 2026). Tracking issue: [#9](https://github.com/Redurbabat/RED-Loop/issues/9).
+Status as of **29 November 2026**: GitHub Actions recovered; Cloudflare Preview configuration correction pending remote verification. Historical tracking issue: [#9](https://github.com/Redurbabat/RED-Loop/issues/9).
 
-## Evidence
+## Current evidence
+
+Baseline `55db0c0e4f7131853ba18bbc6c6adfbf5347d3cc` has passing [full validation](https://github.com/Redurbabat/RED-Loop/actions/runs/46265640471) with successful named steps for web/browser, Windows and iOS simulator/archive. [Local server Windows/Linux](https://github.com/Redurbabat/RED-Loop/actions/runs/46265640525) and [Android](https://github.com/Redurbabat/RED-Loop/actions/runs/46265640433) also passed. The old missing-runner diagnosis below is historical, not an active source failure.
+
+The actual [Cloudflare preview build](https://dash.cloudflare.com/56cd8e4d7cd66574a2d4c05a8a642afe/workers/services/view/red-loop/production/builds/89371bac-69af-4bfa-a45b-1e1b937874ea) was inspected in the signed-in dashboard. `npx wrangler preview` exits because `wrangler.toml` has no `previews` block. Build command is unset, so a clean checkout also needs an asset build. The correction adds `[build] command = "npm run build"`, preview `JOBS` and `AI` bindings. The existing migration stays top-level; there is no `script_name` pointing at production. No production deployment was requested or performed.
+
+[Cloudflare Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/) and [resource isolation](https://developers.cloudflare.com/workers/previews/resources/) document this placement. Preview URLs are public; no owner credentials or production secrets are added. Cloud job operations still require a separately configured preview token. A dry run validates packaging, not remote deployment or live authentication. Additional account-side errors remain possible and require the next build's actual logs.
+
+Local Windows baseline: `node --test tests/local-orchestrator.test.mjs` passed 29/29. The restricted execution sandbox initially blocked five loopback/subprocess tests; the same unchanged tests passed with authorized local network access. Do not change assertions to accommodate sandbox denial.
+
+## Historical evidence (8 November 2026)
 
 RED Loop's `RED Loop validation` workflow has repeatedly reported `failure` for **both** its GitHub-hosted `web` (Ubuntu) and `ios` (macOS) jobs. In the connected GitHub API, the returned job records contained **no step details** and **no logs URL**; downloading job logs returned `404 BlobNotFound`. A retry of the failed jobs was accepted and immediately failed in the same way.
 

@@ -3,13 +3,17 @@ on:
   pull_request:
     paths:
       - 'local/**'
-      - 'tests/local-orchestrator.test.mjs'
+      - 'tests/local-*.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/local-orchestrator.yml'
   push:
     branches: [main]
     paths:
       - 'local/**'
-      - 'tests/local-orchestrator.test.mjs'
+      - 'tests/local-*.test.mjs'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/local-orchestrator.yml'
 permissions:
   contents: read
@@ -24,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/local-orchestrator.test.mjs
+      - run: node --test tests/local-*.test.mjs
       - run: node --check local/dashboard.mjs
       - name: Validate Linux host installer syntax
         if: runner.os == 'Linux'

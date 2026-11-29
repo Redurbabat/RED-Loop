@@ -106,3 +106,21 @@ Screenshots under `docs/previews/` are captured from the actual web dashboard by
 - Provide signing through Codemagic secure settings for an installable iPhone/TestFlight build.
 - Execute physical Safari/iPhone checks, including extension activation, Website Access, VoiceOver, rotation, focus/visibility stops and a non-sensitive live conversation with limit 1.
 - The user authorized main publication on 7 November 2026; current native 0.4.0 still needs the user-started Codemagic build/signing and physical-device acceptance.
+# Master mission baseline — 29 November 2026
+
+At PR #35 baseline `55db0c0`, actual GitHub named steps passed for web/browser,
+Windows, iOS simulator/archive, local Windows/Linux and Android (links in
+[CI diagnostics](ci-troubleshooting.md)). On the Windows development laptop,
+all 228 Node tests passed, including 29 local server tests using loopback HTTP
+and an actual stdio child process with a controlled provider. No live model
+request or credential migration was performed for these tests.
+
+P0 changes: build succeeded; static check succeeded after repairing Python 3
+discovery for Windows; Wrangler 4.158.0 deployment dry run succeeded with
+JOBS/AI/ASSETS bindings. No production deployment occurred. Cloudflare preview
+still requires observed remote build evidence for the resulting commit.
+
+Restricted sandbox execution first blocked HTTP tests and Python processes;
+authorized execution distinguished those restrictions from the actual inactive
+Windows `python3` Store alias. No tests were skipped or weakened.
+

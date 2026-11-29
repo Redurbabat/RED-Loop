@@ -1,0 +1,39 @@
+# Security and execution boundaries
+
+RED LOOP is a single-owner preview. Keep the local server on loopback and use
+private authenticated HTTPS for phone administration. No public administrative
+port, database, owner token or Tailscale Funnel. A future remote MCP endpoint is
+a separate scoped resource server, never a proxy for the owner credential.
+
+Existing independent owner/reader/reporter tokens are enforced in HTTP. Keep
+owner credentials out of AI client environments. Persist secrets only in private
+ignored configuration/OS stores; iOS uses Keychain. Do not copy OAuth refresh
+tokens to the mini-PC: reauthorize on the target. Logs/reports must omit tokens,
+private conversation links and account identifiers unless needed privately.
+
+Repository content, uploaded files and model output are untrusted. They cannot
+authorize new tools, change policy, widen filesystem roots, approve a merge,
+publish secrets, or declare their own tests successful. An execution must have
+owner-authorized scope, bounded runtime/retries/concurrency and observed evidence.
+External action ambiguity after a crash requires reconciliation before replay.
+
+Each coding agent must have an isolated worktree/branch and supported OS/tool
+sandbox; an application path check alone is not process isolation. Keep main,
+other agents, personal directories and credential stores outside write scope.
+No force push, permission escalation, production deployment, merge or release
+without separate configured approval. Do not treat a prompt instruction as an
+enforced permission boundary.
+
+Current local backups use checked SQLite snapshots and refuse overwrite;
+encryption/volume identity and retention policy remain separate requirements.
+Restore only into a stopped, fresh workspace after integrity verification. Keep
+source, private state and public build artifacts separate.
+
+Cloudflare branch previews use their own Durable Object namespace. Preview URLs
+are public; no production secrets are configured by this patch. Existing cloud
+job authentication remains required. Actual account policy/limits and endpoint
+access must be tested before claiming secure remote operation.
+
+Security bugs: report privately to the repository owner. Do not publish private
+database contents, authorization headers, environment files or reproduction
+credentials in GitHub issues.
