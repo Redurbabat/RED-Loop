@@ -406,3 +406,22 @@ test('mini-PC migration restores a verified snapshot into a fresh private direct
   assert.throws(()=>restoreSnapshot(invalid,fresh));assert.equal(existsSync(fresh),false);
  }finally{s?.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('mini-PC scheduled backups are verified, bounded and never overwritten or deleted',async()=>{
+ const {scheduledBackup}=await import('../local/deploy/scheduled-backup.mjs');
+ const {mkdirSync,readdirSync,existsSync}=await import('node:fs');
+ const dir=mkdtempSync(join(tmpdir(),'red-loop-scheduled-'));
+ const source=join(dir,'loop.sqlite'),directory=join(dir,'backups');
+ let s;
+ try{
+  mkdirSync(directory,{mode:0o700});
+  s=new Store(source);const job=s.create(input).job;
+  const opts={source,directory,maximum:2,now:new Date('2026-01-01T00:00:00Z')};
+  const first=scheduledBackup(opts);assert.equal(existsSync(first),true);
+  assert.throws(()=>scheduledBackup(opts),/exist/i);
+  const second=scheduledBackup({...opts,now:new Date('2026-01-02T00:00:00Z')});
+  assert.throws(()=>scheduledBackup({...opts,now:new Date('2026-01-03T00:00:00Z')}),/limit/);
+  assert.equal(readdirSync(directory).length,2);
+  const restored=new Store(second);try{assert.equal(restored.get(job.id).job.title,job.title);}finally{restored.close();}
+ }finally{s?.close();rmSync(dir,{recursive:true,force:true});}
+});
