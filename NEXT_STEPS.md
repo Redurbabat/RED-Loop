@@ -4,9 +4,11 @@ Latest fully observed remote success: `aff0b05` (Windows/Linux, full browser/web
 iOS simulator/archive, Android, Cloudflare Preview and GitGuardian). Windows is
 mandatory per the owner's latest clarification. [Container verification](docs/container-verification.md)
 now has native Windows Desktop named-pipe/path support, eight controlled-runtime
-tests, shared source/hash evidence and independent cleanup. Finish real Windows
-Desktop acceptance and Linux CI follow-up; Linux results cannot replace Windows
-host or native Windows-tool acceptance.
+tests, shared source/hash evidence and independent cleanup. Final full Windows
+suite 301/301 and all three real Windows Desktop scenarios pass. At `562e943`,
+both Windows/Linux local CI pass, including real Linux containers 3/3. Follow the
+remaining web/iOS checks for that SHA. Native Windows-tool execution and Windows
+boot/login acceptance remain distinct; Linux guest results cannot replace them.
 
 Latest implemented slices: P0 fixed and all remote checks passed at `d4e10ec`;
 queue/watchdog/context at `bc77b9d` passed full remote Windows/Linux/web/iOS/

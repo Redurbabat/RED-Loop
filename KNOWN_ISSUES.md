@@ -5,12 +5,12 @@
 2. Queue/runner/watchdog/context, five manager planning modes and real isolated
    worktree creation are implemented. Optional controlled source-edit coding
    passes local acceptance; an owner-only local Git commit operation also has
-   actual fixture acceptance. Arbitrary coding process execution, actual test
-   execution and push/PR supervision remain open. The original default executor
+   actual fixture acceptance. Autonomous manager staffing, native build-tool
+   isolation and push/PR supervision remain open. The original default executor
    is text-only.
    Container verification now supports a native Windows controller via local
    Docker Desktop named pipe, plus Linux Unix sockets. Three actual Windows
-   Desktop acceptance scenarios pass; Linux CI follow-up remains pending. The guest is a Linux
+   Desktop scenarios and the complete real Linux container CI pass. The guest is a Linux
    Node image; native Windows/iOS build-tool execution is a separate remaining
    capability, not proved by Linux guest tests.
 3. Local stdio now uses the official SDK with actual client/subprocess tests.

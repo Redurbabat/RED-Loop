@@ -312,3 +312,13 @@ across the full and targeted follow-up runs; a single new complete 3-case rerun
 is not claimed. Kernel seccomp/capability/privilege/cgroup and network assertions
 were executed inside the actual Desktop guest. The current complete Node suite
 (now 301 cases / 102 local) is running; Linux CI follow-up remains pending.
+
+The final complete Windows Node suite subsequently passed **301/301** (102 local,
+zero skips, 237.9s). Final static checks and all 47 affected regressions passed.
+Exact Windows runtime correction `562e943` passed
+[both Windows/Linux local CI](https://github.com/Redurbabat/RED-Loop/actions/runs/46297789749).
+The completed Linux job's actual container step reports **3/3 passed**, zero
+skips, 14.1s, including an observed-live timeout kill and a separate watchdog
+after abrupt host exit. These supplement the directly executed Windows Desktop
+evidence; they do not substitute for it. Web/browser, iOS and other checks for
+the same SHA are recorded separately when their terminal results are observed.

@@ -20,3 +20,11 @@ pre-existing snapshot; it is not incorporated into this local service.
 
 See INTEGRATIONS.md for references excluded from runtime or source reuse,
 including amux's Commons Clause restriction and Cockpit's component licenses.
+
+Optional container verification uses the separately installed Docker Engine or
+Docker Desktop and a separately preloaded official Node image. No Docker runtime,
+Desktop binary or image contents are vendored in this repository. Their own
+licenses/subscription terms and bundled component notices apply; review them
+before distributing a derived image or installer. Runtime API calls cannot pull
+images or accept license/subscription terms. The CI/laptop acceptance records
+the actual immutable image digest, not a claim that a mutable tag is a release.

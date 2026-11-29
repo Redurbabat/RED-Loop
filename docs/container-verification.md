@@ -153,6 +153,10 @@ The corrected direct-exit/observed-live-timeout case passed in its targeted
 follow-up. All three scenarios therefore have Windows-host evidence; see
 [test-report.md](test-report.md) for the exact execution scope. Native Windows
 build-tool execution and Windows boot/login acceptance remain separate work.
+At `562e943`, the complete Linux CI container step also passed 3/3 without skips;
+both Windows/Linux unit jobs passed. The Windows laptop's final full Node suite
+passed 301/301. Keep Docker Desktop in the configured engine mode while work is
+active; a daemon outage/change needs explicit recovery, never a command replay.
 
 Primary references: [Docker Engine API](https://docs.docker.com/reference/api/engine/version/v1.45/),
 [Docker container isolation/resources](https://docs.docker.com/engine/containers/run/),
