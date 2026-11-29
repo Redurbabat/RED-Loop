@@ -26,3 +26,6 @@ jobs:
           node-version: '22'
       - run: node --test tests/local-orchestrator.test.mjs
       - run: node --check local/dashboard.mjs
+      - name: Validate Linux host installer syntax
+        if: runner.os == 'Linux'
+        run: bash -n local/deploy/install-linux.sh
