@@ -49,3 +49,8 @@ export async function listPlanModels({access=makeProfileAccess(),fetcher=fetch}=
  const result=await response.json();
  return (Array.isArray(result.models)?result.models:[]).filter(m=>m.visibility==='list'&&typeof m.slug==='string'&&typeof m.display_name==='string').map(m=>({slug:m.slug,name:m.display_name}));
 }
+
+if(process.argv[1]&&import.meta.url===(await import('node:url')).pathToFileURL((await import('node:path')).resolve(process.argv[1])).href){
+ try{for(const m of await listPlanModels())console.log(m.slug+' — '+m.name);}
+ catch{console.error('Modellliste nicht verfügbar; ChatGPT-Plan-Anmeldung prüfen.');process.exitCode=1;}
+}

@@ -8,7 +8,7 @@ const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('h
 const now=()=>new Date().toISOString();
 export function makeChatProvider({model,fetcher=fetch}){
  if(typeof model!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(model)||/cloud/i.test(model))throw Error('Ein lokal installiertes Ollama-Modell ist erforderlich.');
- return {model,async reply(messages,signal){
+ return {kind:'ollama_local',model,async reply(messages,signal){
   const response=await fetcher('http://127.0.0.1:11434/api/chat',{method:'POST',redirect:'error',signal,headers:{'content-type':'application/json'},body:JSON.stringify({model,messages,stream:false,options:{num_ctx:8192,num_predict:1024}})});
   if(!response.ok||!response.body)fail(502,'Lokale KI nicht verfügbar.');
   const reader=response.body.getReader();let count=0;const chunks=[];
@@ -20,23 +20,28 @@ export function makeChatProvider({model,fetcher=fetch}){
 }
 export function makeChatSessions(store,provider=null){
  const db=store.db,active=new Map();
+ const providerKind=provider?.kind??'ollama_local';
+ const providerKey=providerKind==='chatgpt_plan'?'chatgpt_plan:'+provider.identity:'ollama_local';
+ if(providerKind==='chatgpt_plan'&&!/^[a-f0-9]{64}$/.test(provider.identity??''))throw Error('Verifizierte Kontoidentität erforderlich.');
  db.exec("CREATE TABLE IF NOT EXISTS local_chat_sessions(id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, payload_hash TEXT NOT NULL,title TEXT NOT NULL,model TEXT NOT NULL,state TEXT NOT NULL,created TEXT NOT NULL,updated TEXT NOT NULL); CREATE TABLE IF NOT EXISTS local_chat_turns(id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES local_chat_sessions(id),request_id TEXT NOT NULL,payload_hash TEXT NOT NULL,prompt TEXT NOT NULL,answer TEXT,state TEXT NOT NULL,created TEXT NOT NULL,updated TEXT NOT NULL,UNIQUE(session_id,request_id));");
+ if(!db.prepare("PRAGMA table_info(local_chat_sessions)").all().some(c=>c.name==='provider_key'))db.exec("ALTER TABLE local_chat_sessions ADD COLUMN provider_key TEXT NOT NULL DEFAULT 'ollama_local'");
+ if(!db.prepare("PRAGMA table_info(local_chat_turns)").all().some(c=>c.name==='failure_code'))db.exec("ALTER TABLE local_chat_turns ADD COLUMN failure_code TEXT");
  // A previous process may have crashed while a model call was in progress. Never replay it.
  db.prepare("UPDATE local_chat_turns SET state='interrupted',updated=? WHERE state='running'").run(now());
  const enabled=()=>{if(!provider)fail(503,'Lokale Chat-Ausführung ist nicht aktiviert.');};
- const row=id=>{const r=db.prepare('SELECT * FROM local_chat_sessions WHERE id=?').get(id);if(!r)fail(404,'Lokaler Chat nicht gefunden.');const {payload_hash,...value}=r;return value;};
- const get=id=>({...row(id),provider:'ollama_local',turns:db.prepare('SELECT id,request_id,prompt,answer,state,created,updated FROM local_chat_turns WHERE session_id=? ORDER BY rowid').all(id)});
- const result=(sessionId,turnId)=>{const s=get(sessionId);return {sessionId,turn:s.turns.find(t=>t.id===turnId),provider:'ollama_local',model:s.model};};
- return {enabled:!!provider,model:provider?.model??null,get,list:()=>db.prepare('SELECT id FROM local_chat_sessions ORDER BY updated DESC LIMIT 50').all().map(r=>row(r.id)),
+ const row=id=>{const r=db.prepare('SELECT * FROM local_chat_sessions WHERE id=?').get(id);if(!r)fail(404,'Lokaler Chat nicht gefunden.');const {payload_hash,provider_key,...value}=r;return {...value,provider:provider_key.startsWith('chatgpt_plan:')?'chatgpt_plan':'ollama_local'};};
+ const get=id=>({...row(id),turns:db.prepare('SELECT id,request_id,prompt,answer,state,failure_code,created,updated FROM local_chat_turns WHERE session_id=? ORDER BY rowid').all(id)});
+ const result=(sessionId,turnId)=>{const s=get(sessionId);return {sessionId,turn:s.turns.find(t=>t.id===turnId),provider:s.provider,model:s.model};};
+ return {enabled:!!provider,provider:provider?providerKind:null,model:provider?.model??null,get,list:()=>db.prepare('SELECT id FROM local_chat_sessions ORDER BY updated DESC LIMIT 50').all().map(r=>row(r.id)),
   create(body){
    enabled();if(body?.confirmed!==true)fail(400,'Bestätigung erforderlich.');
-   const title=text(body.title,200),request=reqId(body.requestId),hash=digest({title,model:provider.model});
+   const title=text(body.title,200),request=reqId(body.requestId),hash=digest(providerKind==='ollama_local'?{title,model:provider.model}:{title,model:provider.model,providerKey});
    return store.tx(()=>{
     const old=db.prepare('SELECT id,payload_hash FROM local_chat_sessions WHERE request_id=?').get(request);
     if(old){if(old.payload_hash!==hash)fail(409,'Anfrage-ID bereits anders verwendet.');return get(old.id);}
     if(db.prepare('SELECT COUNT(*) AS n FROM local_chat_sessions').get().n>=50)fail(409,'Lokales Chat-Limit erreicht.');
     const id=randomUUID(),t=now();
-    db.prepare("INSERT INTO local_chat_sessions VALUES(?,?,?,?,?,'ready',?,?)").run(id,request,hash,title,provider.model,t,t);
+    db.prepare("INSERT INTO local_chat_sessions(id,request_id,payload_hash,title,model,state,created,updated,provider_key) VALUES(?,?,?,?,?,'ready',?,?,?)").run(id,request,hash,title,provider.model,t,t,providerKey);
     return get(id);
    });
   },
@@ -47,7 +52,7 @@ export function makeChatSessions(store,provider=null){
     const s=row(id);
     const old=db.prepare('SELECT id,payload_hash FROM local_chat_turns WHERE session_id=? AND request_id=?').get(id,request);
     if(old){if(old.payload_hash!==hash)fail(409,'Anfrage-ID bereits anders verwendet.');return {id:old.id,existing:true};}
-    if(s.state!=='ready'||s.model!==provider.model)fail(409,'Chat pausiert oder Modell geändert.');
+    if(s.state!=='ready'||s.model!==provider.model||db.prepare('SELECT provider_key FROM local_chat_sessions WHERE id=?').get(id).provider_key!==providerKey)fail(409,'Chat pausiert, Anbieter, Konto oder Modell geändert.');
     if(active.size>=2||active.has(id)||db.prepare("SELECT id FROM local_chat_turns WHERE session_id=? AND state='running'").get(id))fail(409,'Lokale KI beschäftigt.');
     if(db.prepare('SELECT COUNT(*) AS n FROM local_chat_turns WHERE session_id=?').get(id).n>=20)fail(409,'Chat-Limit erreicht.');
     const history=db.prepare("SELECT prompt,answer FROM local_chat_turns WHERE session_id=? AND state='completed' ORDER BY rowid").all(id);
@@ -65,7 +70,13 @@ export function makeChatSessions(store,provider=null){
     const answer=await provider.reply(turn.messages,AbortSignal.any([controller.signal,AbortSignal.timeout(90000)]));
     if(!controller.signal.aborted&&typeof answer==='string'&&answer.trim()&&answer.length<=16000)db.prepare("UPDATE local_chat_turns SET state='completed',answer=?,updated=? WHERE id=? AND state='running'").run(answer,now(),turn.id);
     else db.prepare("UPDATE local_chat_turns SET state='interrupted',updated=? WHERE id=? AND state='running'").run(now(),turn.id);
-   }catch{db.prepare("UPDATE local_chat_turns SET state='interrupted',updated=? WHERE id=? AND state='running'").run(now(),turn.id);}
+   }catch(error){
+     const code=error instanceof LoopError&&error.status===429?'usage_limit':controller.signal.aborted?'cancelled':'provider_error';
+     store.tx(()=>{
+       const changed=db.prepare("UPDATE local_chat_turns SET state='interrupted',failure_code=?,updated=? WHERE id=? AND state='running'").run(code,now(),turn.id).changes;
+       if(changed&&code==='usage_limit')db.prepare("UPDATE local_chat_sessions SET state='paused',updated=? WHERE id=?").run(now(),id);
+     });
+   }
    finally{active.delete(id);}
    return result(id,turn.id);
   },

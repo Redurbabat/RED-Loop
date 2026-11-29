@@ -17,6 +17,9 @@ export function setupLocal(file=resolve('red-loop-local-data/local.env')){
   'RED_LOOP_GITHUB_POLL_SECONDS=0',
   '# Optional: RED_LOOP_GITHUB_TOKEN=...',
   '# Optional: RED_LOOP_OLLAMA_MODEL=qwen3:4b',
+  '# Choose only one chat provider after setup:',
+  '# RED_LOOP_CHAT_MODEL=qwen3:4b',
+  '# RED_LOOP_CHATGPT_PLAN_MODEL=<authorized-model-slug>',
   ''
  ].join('\n');
  writeFileSync(file,env,{mode:0o600,flag:'wx'});

@@ -9,6 +9,7 @@ import { makeMonitor } from './monitor.mjs';
 import { makeLocalAdvisor } from './ollama.mjs';
 import {initHandoffs,handoffs} from './chat-handoff.mjs';
 import {makeChatSessions,makeChatProvider} from './chat-sessions.mjs';
+import {makePlanProvider} from './chatgpt-plan-provider.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -64,7 +65,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       if(!role)throw new LoopError(401,'Anmeldung erforderlich.');
       const body=req.method==='POST'?await read(req):undefined;
       if(!allow(role,req.method,path.pathname,body))throw new LoopError(403,'Diese Berechtigung erlaubt die Aktion nicht.');
-      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false}});
+      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false}});
       if(req.method==='GET'&&path.pathname==='/api/v1/events') return json(res,200,{events:store.inbox()});
       if(path.pathname==='/api/v1/local-chats'){
         if(req.method==='GET')return json(res,200,{chats:localChats.list()});
@@ -140,7 +141,9 @@ export function main() {
   if(!Number.isInteger(interval)||interval<0)throw Error('Ungültiges GitHub-Intervall.');
   const monitor=interval?makeMonitor({store,token:githubToken,intervalSeconds:interval,activeChecks}):null;
   const advisor=process.env.RED_LOOP_OLLAMA_MODEL?makeLocalAdvisor({model:process.env.RED_LOOP_OLLAMA_MODEL}):null;
-  const chatProvider=process.env.RED_LOOP_CHAT_MODEL?makeChatProvider({model:process.env.RED_LOOP_CHAT_MODEL}):null;
+  const planModel=process.env.RED_LOOP_CHATGPT_PLAN_MODEL;
+  if(planModel&&process.env.RED_LOOP_CHAT_MODEL)throw Error('Nur einen Chat-Anbieter aktivieren.');
+  const chatProvider=planModel?makePlanProvider({model:planModel}):process.env.RED_LOOP_CHAT_MODEL?makeChatProvider({model:process.env.RED_LOOP_CHAT_MODEL}):null;
   const server=makeServer({store,token,advisor,chatProvider,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
   server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();});
   let closing=false;

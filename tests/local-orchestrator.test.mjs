@@ -309,3 +309,56 @@ test('stdio MCP child process controls local chats through real authenticated HT
   const handoff=await call('loop_prepare_new_chat',{confirmed:true,title:'External',message:'Hello',requestId:'mcp-handoff-123'});assert.equal(handoff.state,'pending');
  }finally{child.kill();await closed;lines.close();await new Promise(r=>server.close(r));store.close();}
 });
+
+test('ChatGPT plan SSE only accepts completed responses and preserves quota failure',async()=>{
+ const {readResponsesStream,makePlanProvider}=await import('../local/chatgpt-plan-provider.mjs');
+ const sse=events=>new Response(events.map(e=>'data: '+JSON.stringify(e)+'\r\n\r\n').join('')).body;
+ const complete=[{type:'response.output_text.delta',delta:'Hello '},{type:'response.output_text.delta',delta:'world'},{type:'response.completed'}];
+ assert.equal(await readResponsesStream(sse(complete)),'Hello world');
+ await assert.rejects(readResponsesStream(sse(complete.slice(0,2))));
+ await assert.rejects(readResponsesStream(sse([{type:'response.failed',response:{error:{code:'subscription_sharing_usage_limit_exceeded'}}}])),e=>e.status===429);
+ const provider=makePlanProvider({model:'test-model',access:{identity:()=> 'a'.repeat(64),token:async()=> 'test-token'},fetcher:async(url,opts)=>{
+  assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(opts.redirect,'error');
+  assert.equal(opts.headers.Authorization,'Bearer test-token');
+  const body=JSON.parse(opts.body);assert.deepEqual(body,{model:'test-model',input:[{role:'user',content:'Hi'}],store:false,stream:true});
+  return new Response(complete.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''));
+ }});
+ assert.equal(await provider.reply([{role:'user',content:'Hi'}],AbortSignal.timeout(1000)),'Hello world');
+});
+test('plan sessions bind to their original provider and account, and stop on quota failure',async()=>{
+ const {makeChatSessions}=await import('../local/chat-sessions.mjs');
+ const {LoopError}=await import('../local/store.mjs');
+ const s=new Store(':memory:');try{
+ const provider={kind:'chatgpt_plan',identity:'a'.repeat(64),model:'same-model',reply:async()=>{throw new LoopError(429,'limit');}};
+ let c=makeChatSessions(s,provider);
+ const chat=c.create({confirmed:true,title:'Plan chat',requestId:'plan-chat-123'});
+ assert.equal(chat.provider,'chatgpt_plan');assert.equal('provider_key' in chat,false);
+ const turn=await c.send(chat.id,{confirmed:true,requestId:'plan-turn-123',message:'Hello'});
+ assert.equal(turn.turn.failure_code,'usage_limit');assert.equal(c.get(chat.id).state,'paused');
+ c.action(chat.id,{confirmed:true,action:'resume'});
+ c=makeChatSessions(s,{...provider,identity:'b'.repeat(64)});
+ await assert.rejects(c.send(chat.id,{confirmed:true,requestId:'plan-turn-456',message:'Hello'}));
+ c=makeChatSessions(s,{kind:'ollama_local',model:'same-model',reply:async()=> 'wrong'});
+ await assert.rejects(c.send(chat.id,{confirmed:true,requestId:'plan-turn-789',message:'Hello'}));
+ }finally{s.close();}
+});
+test('official plan OAuth generates PKCE, validates state and verifies signed identity',async()=>{
+ const {authorizeAttempt,parseCallback,verifyIdentity}=await import('../local/chatgpt-plan-auth.mjs');
+ const {generateKeyPairSync,sign,createHash}=await import('node:crypto');
+ const a=authorizeAttempt({hostId:'urn:uuid:test',redirectUri:'http://127.0.0.1:1455/auth/callback'});
+ const auth=new URL(a.url);assert.equal(auth.origin,'https://auth.openai.com');assert.equal(auth.searchParams.get('code_challenge'),createHash('sha256').update(a.verifier).digest('base64url'));
+ assert.equal(auth.searchParams.get('client_id'),'dynamic_agent_client');
+ const callback=new URL(a.redirectUri);callback.searchParams.set('state',a.state);callback.searchParams.set('code','test-code');callback.searchParams.set('client_id','oaiapp_test');
+ assert.equal(parseCallback(callback,a).clientId,'oaiapp_test');callback.searchParams.set('state','wrong');assert.throws(()=>parseCallback(callback,a));
+ const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+ const jwk={...publicKey.export({format:'jwk'}),kid:'test',alg:'RS256',use:'sig'};
+ const encode=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+ const timestamp=Math.floor(Date.now()/1000);
+ const payload={iss:'https://auth.openai.com',aud:'oaiapp_test',sub:'account',iat:timestamp,exp:timestamp+120,nonce:a.nonce};
+ const unsigned=encode({alg:'RS256',kid:'test'})+'.'+encode(payload);
+ const jwt=unsigned+'.'+sign('RSA-SHA256',Buffer.from(unsigned),privateKey).toString('base64url');
+ assert.equal(verifyIdentity(jwt,[jwk],'oaiapp_test',a.nonce).subject,'account');
+ assert.throws(()=>verifyIdentity(jwt,[jwk],'oaiapp_other',a.nonce));
+ assert.throws(()=>verifyIdentity(jwt,[jwk],'oaiapp_test','wrong'));
+ assert.throws(()=>verifyIdentity(jwt,[jwk],'oaiapp_test',a.nonce,()=>Date.now()+200000));
+});
