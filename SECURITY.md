@@ -67,10 +67,10 @@ actual commit objects and updates only the generated branch with compare-and-swa
 Interrupted reference updates require verified owner reconciliation. No push,
 merge, signing program or release authority is included.
 
-The optional [Linux verification worker](docs/container-verification.md) mounts
+The optional [Windows/Desktop and Linux verification worker](docs/container-verification.md) mounts
 only a read-only authorized-source copy, uses a preloaded digest-pinned image,
 nonroot identity, no network/privilege gain/capabilities and bounded resources.
-Its fixed local Unix-socket Docker API is owner-only; never expose the socket or
+Its fixed local Unix-socket/Windows-named-pipe Docker API is owner-only; never expose the socket or
 owner API publicly. A rootful Docker socket remains administrative host authority;
 prefer a dedicated rootless daemon after verifying cgroup limits. Container
 ownership/configuration is checked before start and cleanup, and ambiguous

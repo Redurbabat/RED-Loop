@@ -281,3 +281,34 @@ the domain/authority/error boundaries, not that a real container was isolated.
 The complete local Node suite is running. The new separate Linux CI acceptance
 will execute real containers and an independent watchdog after host-process exit;
 its outcome remains unobserved until the corresponding remote run completes.
+
+The complete Windows suite then passed **300/300** (101 local), without skips.
+At `cfc4239`, actual Linux container acceptance failed after creation and before
+execution; Windows CI was cancelled by matrix fail-fast. The new matrix keeps
+both platforms independent. This failure was not bypassed or represented as a
+passing sandbox test.
+
+The owner then clarified mandatory Windows support. The controller now supports
+fixed local Docker Desktop named pipes, exact private Windows/VM path mappings,
+and records host versus guest platform separately. Eight domain/path tests pass.
+Existing Docker Desktop was started via its official CLI on this Windows laptop,
+and an actual named-pipe API probe returned a Linux engine with cgroup v2,
+CPU/RAM/swap/PID enforcement and default seccomp. A reviewed official Node image
+was preloaded and pinned to the same digest used by CI.
+
+The actual Windows test reproduced the container start error precisely:
+`compression cannot be enabled when max file count is 1`. The per-container local
+log driver now explicitly disables compression while retaining its single 1 MiB
+file limit; actual inspection also verifies those settings. No global Docker
+configuration or isolation limit was weakened. The full real Windows acceptance
+then passed the isolation/resource and independent crash-recovery cases directly
+from Windows (41.9s and 33.1s). The nonzero-exit fixture initially expected its
+child's exit 9 from the `node --test` parent, which correctly exits 1 on child
+failure. The corrected case runs that fixed script directly and observes actual
+container exit 9, then observes a second process live before its five-second
+timeout and verifies removal. That complete failing-command/timeout case passed
+on Windows (47.9s). Thus all three real scenarios have passing Windows evidence
+across the full and targeted follow-up runs; a single new complete 3-case rerun
+is not claimed. Kernel seccomp/capability/privilege/cgroup and network assertions
+were executed inside the actual Desktop guest. The current complete Node suite
+(now 301 cases / 102 local) is running; Linux CI follow-up remains pending.

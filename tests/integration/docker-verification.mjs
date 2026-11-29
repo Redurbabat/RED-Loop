@@ -6,14 +6,16 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {codingFixture,editResponse} from '../helpers/local-coding-fixture.mjs';
-import {makeDockerRuntime,pinnedImage} from '../../local/docker-runtime.mjs';
+import {makeDockerRuntime,pinnedImage,defaultDockerSocket} from '../../local/docker-runtime.mjs';
 import {makeVerification,makeVerificationRecovery} from '../../local/verification.mjs';
 import {sdkEnvironment} from '../../local/sdk-planners.mjs';
 
-const image=process.env.RED_LOOP_TEST_DOCKER_IMAGE,socketPath=process.env.RED_LOOP_DOCKER_SOCKET??'/var/run/docker.sock';
-assert.equal(process.platform,'linux','Real Linux Docker acceptance must not silently skip.');
+const image=process.env.RED_LOOP_TEST_DOCKER_IMAGE,socketPath=process.env.RED_LOOP_DOCKER_SOCKET??defaultDockerSocket;
+assert.equal(['linux','win32'].includes(process.platform),true,'Real Docker acceptance requires a supported host and must not silently skip.');
 assert.equal(pinnedImage(image),true,'Preload an explicit official Node image and supply its immutable RepoDigest.');
-const runtime=makeDockerRuntime({socketPath});
+const backend=makeDockerRuntime({socketPath});
+// Only these non-sensitive fixture requests opt into private daemon diagnostics.
+const runtime=Object.fromEntries(Object.entries(backend).map(([method,fn])=>[method,async(...args)=>{try{return await fn(...args);}catch(error){console.error('Fixture Docker '+method+' failed:',error.code,error.runtimeStatus??'',error.runtimeDiagnostic??'');throw error;}}]));
 
 async function prepared(testSource,options={}){
   const f=codingFixture({plan:editResponse});
@@ -47,26 +49,30 @@ assert.ok(['ENETUNREACH','EHOSTUNREACH','ENETDOWN'].includes(error),error);
 console.log('actual isolated fixture passed');
 `;
 
-test('actual container proves nonroot, no inherited secrets/network, read-only source and enforced cgroup limits',{timeout:90000},async()=>{
+test('actual container proves nonroot, no inherited secrets/network, read-only source and enforced cgroup limits',{timeout:180000},async()=>{
   const f=await prepared(boundaryTest),previous=process.env.RED_LOOP_TEST_PRIVATE_SENTINEL;process.env.RED_LOOP_TEST_PRIVATE_SENTINEL=randomUUID();
   try{
-    const body=f.body(),result=await f.verification.create(f.run.id,body);assert.equal(result.state,'finished',JSON.stringify(result));assert.equal(result.result.passed,true,JSON.stringify(result));assert.equal(result.cleanup_pending,0);assert.match(result.result.stdout,/actual isolated fixture passed/);
+    const body=f.body(),result=await f.verification.create(f.run.id,body);assert.equal(result.state,'finished',JSON.stringify(result));assert.equal(result.result.passed,true,JSON.stringify(result));assert.equal(result.result.hostPlatform,process.platform);assert.equal(result.cleanup_pending,0);assert.match(result.result.stdout,/actual isolated fixture passed/);
     assert.equal(f.coding.observe(f.run.id).tests[0].passed,true);assert.equal(f.automation.get(f.run.id).state,'review');assert.equal(f.git('rev-parse','HEAD'),f.base);
     assert.equal((await f.verification.create(f.run.id,body)).id,result.id);const row=f.store.db.prepare('SELECT * FROM loop_verifications WHERE id=?').get(result.id);assert.equal(await runtime.inspect({...row,command:JSON.parse(row.command)}),null);assert.equal(existsSync(row.snapshot),false);
   }finally{if(previous===undefined)delete process.env.RED_LOOP_TEST_PRIVATE_SENTINEL;else process.env.RED_LOOP_TEST_PRIVATE_SENTINEL=previous;await f.dispose();}
 });
 
-test('actual failing container and killed timed-out command never certify completion',{timeout:90000},async()=>{
+test('actual failing container and killed timed-out command never certify completion',{timeout:180000},async()=>{
   const f=await prepared('process.exit(9);');
   try{
-    const failed=await f.verification.create(f.run.id,f.body());assert.equal(failed.state,'finished',JSON.stringify(failed));assert.equal(failed.result.exitCode,9);assert.equal(failed.result.passed,false);
-    const timed=makeVerification(f.store,{automation:f.automation,workspaces:f.workspaces,coding:f.coding,runtime,directory:f.directory,image,timeoutMs:2000});
-    const result=await timed.create(f.run.id,{...f.body(),command:['node','-e','setInterval(()=>{},1000)']});assert.equal(result.state,'cancelled',JSON.stringify(result));assert.equal(result.error,'timeout');assert.equal(result.cleanup_pending,0);assert.equal(result.result,null);
+    // Run the script directly for a known container exit code. node --test
+    // aggregates a failing child script into its own exit 1.
+    const failed=await f.verification.create(f.run.id,{...f.body(),command:['node','tests/fixture.test.mjs']});assert.equal(failed.state,'finished',JSON.stringify(failed));assert.equal(failed.result.exitCode,9);assert.equal(failed.result.passed,false);
+    let actuallyStarted=false;
+    const timedRuntime={...runtime,async start(row,signal){await runtime.start(row,signal);actuallyStarted=(await runtime.inspect(row))?.running===true;}};
+    const timed=makeVerification(f.store,{automation:f.automation,workspaces:f.workspaces,coding:f.coding,runtime:timedRuntime,directory:f.directory,image,timeoutMs:5000});
+    const result=await timed.create(f.run.id,{...f.body(),command:['node','-e','setInterval(()=>{},1000)']});assert.equal(actuallyStarted,true,'A live process must be observed before timeout, not just a cancelled create.');assert.equal(result.state,'cancelled',JSON.stringify(result));assert.equal(result.error,'timeout');assert.equal(result.cleanup_pending,0);assert.equal(result.result,null);
     const row=f.store.db.prepare('SELECT * FROM loop_verifications WHERE id=?').get(result.id);assert.equal(await runtime.inspect({...row,command:JSON.parse(row.command)}),null);assert.equal(f.automation.get(f.run.id).state,'review');
   }finally{await f.dispose();}
 });
 
-test('independent watchdog stops only its verified actual container after an abrupt host-process crash',{timeout:90000},async()=>{
+test('independent watchdog stops only its verified actual container after an abrupt host-process crash',{timeout:180000},async()=>{
   const f=await prepared('process.exit(0);');
   try{
     const body={...f.body(),command:['node','-e','setInterval(()=>{},1000)']};

@@ -1,7 +1,11 @@
 # RED LOOP / RED HOME SERVER master plan
 
 Owner mission received 2026-11-29. Target: HP EliteDesk 800 G4, 32 GB RAM,
-512 GB SSD plus external storage, Ubuntu LTS. Windows is the development host.
+512 GB SSD plus external storage, Ubuntu LTS in the initial mini-PC plan.
+The owner's subsequent clarification makes complete Windows support mandatory:
+development, normal RED LOOP operation, paths, process/control and verification
+must work on Windows. Windows acceptance has priority; Linux compatibility is
+additional evidence and cannot substitute for it.
 Final acceptance requires the real hardware and phone; it has not happened.
 
 ## Baseline and working rules

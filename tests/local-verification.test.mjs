@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {containerSpec,assertContainer,decodeDockerLog,pinnedImage,makeDockerRuntime,verificationLimits} from '../local/docker-runtime.mjs';
+import {containerSpec,assertContainer,decodeDockerLog,pinnedImage,makeDockerRuntime,verificationLimits,windowsMountSources} from '../local/docker-runtime.mjs';
 import {makeVerificationRecovery} from '../local/verification.mjs';
 import {verificationFixture,fixtureImageId} from './helpers/local-verification-fixture.mjs';
 import {Store} from '../local/store.mjs';
@@ -15,7 +15,7 @@ test('Linux container boundary fixes authority, isolation and resource limits an
   assert.equal(spec.HostConfig.Memory,512*1024**2);assert.equal(spec.HostConfig.NetworkMode,'none');assert.equal(spec.User,'65534:65534');assert.equal(spec.HostConfig.ReadonlyRootfs,true);assert.equal(spec.HostConfig.Mounts.length,1);assert.equal(spec.HostConfig.Mounts[0].ReadOnly,true);
   const info={Id:'3'.repeat(64),Name:'/'+receipt.name,Image:receipt.image_id,Config:spec,HostConfig:spec.HostConfig,State:{Status:'created'},Mounts:[{Type:'bind',Source:receipt.snapshot,Destination:'/work',RW:false}]};
   assert.equal(assertContainer(receipt,info,{beforeStart:true}),info);
-  for(const mutate of [i=>{i.HostConfig.NetworkMode='host';},i=>{i.HostConfig.ReadonlyRootfs=false;},i=>{i.HostConfig.Memory=0;},i=>{i.HostConfig.PidMode='host';},i=>{i.HostConfig.CapAdd=['SYS_ADMIN'];},i=>{i.Config.Labels['red-loop.run']=randomUUID();},i=>{i.Mounts[0].RW=true;},i=>{i.Mounts.push({Type:'bind',Source:'/var/run/docker.sock',Destination:'/daemon',RW:true});},i=>{i.HostConfig.SecurityOpt=['seccomp=unconfined'];},i=>{i.HostConfig.UsernsMode='host';}]){
+  for(const mutate of [i=>{i.HostConfig.NetworkMode='host';},i=>{i.HostConfig.ReadonlyRootfs=false;},i=>{i.HostConfig.Memory=0;},i=>{i.HostConfig.PidMode='host';},i=>{i.HostConfig.CapAdd=['SYS_ADMIN'];},i=>{i.Config.Labels['red-loop.run']=randomUUID();},i=>{i.Mounts[0].RW=true;},i=>{i.Mounts.push({Type:'bind',Source:'/var/run/docker.sock',Destination:'/daemon',RW:true});},i=>{i.HostConfig.SecurityOpt=['seccomp=unconfined'];},i=>{i.HostConfig.UsernsMode='host';},i=>{i.HostConfig.LogConfig.Config.compress='true';}]){
     const value=structuredClone(info);mutate(value);assert.throws(()=>assertContainer(receipt,value),e=>e.code==='container_identity_unverified');
   }
   assert.equal(pinnedImage('node:22'),false);assert.equal(pinnedImage('https://example.invalid@sha256:'+'1'.repeat(64)),false);
@@ -26,6 +26,13 @@ function frame(stream,data){const b=Buffer.from(data),header=Buffer.alloc(8);hea
 test('Docker multiplexed logs preserve split UTF-8 streams and enforce framing and output bounds',()=>{
   const utf8=Buffer.from('✓');const value=decodeDockerLog(Buffer.concat([frame(1,utf8.subarray(0,1)),frame(2,'warning'),frame(1,utf8.subarray(1))]));assert.deepEqual(value,{stdout:'✓',stderr:'warning'});
   assert.throws(()=>decodeDockerLog(Buffer.from([1,2,3])));assert.throws(()=>decodeDockerLog(frame(3,'unexpected')));assert.throws(()=>decodeDockerLog(frame(1,Buffer.alloc(verificationLimits.output+1))),e=>e.code==='runtime_output_limit');
+});
+
+test('Windows Desktop path mapping accepts only the exact private snapshot and rejects UNC/device/stream paths',()=>{
+  const path='C:\\Users\\Fixture User\\private\\snapshot';
+  const sources=windowsMountSources(path);assert.ok(sources.includes('/run/desktop/mnt/host/c/Users/Fixture User/private/snapshot'));assert.ok(sources.includes('/host_mnt/c/Users/Fixture User/private/snapshot'));assert.ok(!sources.includes('/run/desktop/mnt/host/c/Users/Fixture User/private'));
+  for(const bad of ['\\\\remote\\share\\snapshot','\\\\?\\C:\\snapshot','C:\\snapshot:stream','/tmp/snapshot'])assert.throws(()=>windowsMountSources(bad));
+  if(process.platform==='win32')for(const pipe of ['\\\\remote\\pipe\\docker_engine','\\\\.\\pipe\\unrelated_service','tcp://localhost:2375'])assert.throws(()=>makeDockerRuntime({socketPath:pipe}));
 });
 
 test('verification snapshots exact source only, persists evidence and never replays an idempotent request',async()=>{

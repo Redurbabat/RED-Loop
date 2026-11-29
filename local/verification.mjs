@@ -67,7 +67,7 @@ export function makeVerification(store,{automation,workspaces,coding,runtime,dir
     const seal=dir=>{for(const e of readdirSync(dir,{withFileTypes:true}))if(e.isDirectory())seal(join(dir,e.name));chmodSync(dir,0o555);};seal(path);
   }
   const api={
-    status:()=>({enabled:true,runtime:'local_linux_docker',image,active:active.size,network:false}),
+    status:()=>({enabled:true,runtime:process.platform==='win32'?'local_docker_desktop':'local_linux_docker',hostPlatform:process.platform,containerPlatform:'linux',image,active:active.size,network:false}),
     get(id){const r=record(id);return {...r,snapshot:undefined,validForCurrentSource:currentSource(r)};},
     list(runId){automation.get(runId);return db.prepare('SELECT id FROM loop_verifications WHERE run_id=? ORDER BY created DESC').all(runId).map(row=>api.get(row.id));},
     async create(runId,body){
@@ -107,9 +107,10 @@ export function makeVerification(store,{automation,workspaces,coding,runtime,dir
         const result=await bounded(()=>runtime.wait(record(id),controller.signal,Math.max(1,deadline-clock())));
         authorized(runId);if(controller.signal.aborted||clock()>=deadline)throw Error('Cancelled');
         if(!result||!Number.isInteger(result.exitCode)||typeof result.stdout!=='string'||typeof result.stderr!=='string'||Buffer.byteLength(result.stdout)+Buffer.byteLength(result.stderr)>128*1024)throw Error('Invalid runtime result');
-        const row=record(id),valid=currentSource(row),value={exitCode:result.exitCode,passed:result.exitCode===0&&result.oomKilled!==true&&valid,sourceMatches:valid,oomKilled:result.oomKilled===true,stdout:result.stdout,stderr:result.stderr,observedAt:new Date(clock()).toISOString(),evidence:'host_container_exit_and_source_hashes'};
+        const row=record(id),valid=currentSource(row),value={exitCode:result.exitCode,passed:result.exitCode===0&&result.oomKilled!==true&&valid,sourceMatches:valid,oomKilled:result.oomKilled===true,stdout:result.stdout,stderr:result.stderr,hostPlatform:process.platform,containerPlatform:'linux',observedAt:new Date(clock()).toISOString(),evidence:'host_container_exit_and_source_hashes'};
         db.prepare("UPDATE loop_verifications SET state='finished',result=? WHERE id=?").run(JSON.stringify(value),id);store.event(c.run.job_id,'verification_finished',id);
       }catch(error){
+        if(error.code==='runtime_timeout'||clock()>=deadline)reason??='timeout';
         const wasStopped=record(id).state==='cancelled';
         const code=reason??(wasStopped?'owner_stop':['runtime_output_limit','runtime_limits_unavailable','invalid_image','container_identity_unverified'].includes(error.code)?error.code:'runtime_unavailable');
         db.prepare("UPDATE loop_verifications SET state=?,error=? WHERE id=?").run(reason||wasStopped?'cancelled':'uncertain',code,id);store.event(c.run.job_id,'verification_interrupted',id);

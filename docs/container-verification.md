@@ -1,7 +1,9 @@
-# Isolated Linux verification
+# Container verification on Windows and Linux
 
-This optional worker executes an owner-approved Node command in a local Linux
-container and records the actual exit status. It tests a read-only copy of the
+RED LOOP runs natively on Windows. This optional worker uses the locally installed
+Docker Desktop Linux engine on Windows, or a local Docker Engine on Linux, to
+execute an owner-approved Node command and record the actual exit status. Windows
+does not need an Ubuntu host installation. The worker tests a read-only copy of the
 run's exact authorized source files; it does not mount the worktree, Git data,
 database, credentials, Docker socket or arbitrary host directories. It does not
 approve tasks, publish commits, merge or release. The default server is unchanged
@@ -9,14 +11,23 @@ until the owner explicitly configures a runtime image.
 
 ## Host configuration
 
-Use a reviewed local Linux Docker Engine with cgroup v2, working CPU/RAM/swap/PID
-limits, default seccomp and runc. The socket must be a real local Unix socket
-owned by root or the service user and not world-writable. Docker CLI contexts,
-remote TCP daemons, registry logins/pulls and inherited Docker environment/config
-are not used. Windows fails closed; there is no unrestricted local-shell fallback.
-The development laptop's installed Docker CLI has no running Linux-engine pipe.
+On Windows, start the existing Docker Desktop installation in Linux-container
+mode. The controller connects only to the fixed local named pipe
+`\\.\pipe\docker_engine` (default) or explicitly configured
+`\\.\pipe\dockerDesktopLinuxEngine`; remote UNC pipes, arbitrary service pipes and
+TCP endpoints are refused. Docker Desktop protects its pipe with Windows access
+controls. Exact private snapshot paths accept only the corresponding Windows or
+Docker Desktop VM mapping; no parent directory or arbitrary drive is shared.
 
-Prefer a dedicated rootless daemon on the eventual mini-PC. Access to a rootful
+On Linux, use a real local Unix socket owned by root or the service user and not
+world-writable. Both platforms require cgroup v2, working CPU/RAM/swap/PID limits,
+default seccomp and runc inside the container engine. Docker CLI contexts,
+remote TCP daemons, registry logins/pulls and inherited Docker environment/config
+are not used. If the configured engine is unavailable, there is no unrestricted
+host-shell fallback. The Windows application and its existing queue/chat/MCP
+functions remain available without enabling this optional worker.
+
+For a later Linux deployment, prefer a dedicated rootless daemon. Access to a rootful
 Docker socket is administrative host authority; keep both the daemon socket and
 the RED LOOP owner API private. The fixed worker API deliberately exposes no
 generic Docker operation. Rootless host installation/resource acceptance is
@@ -32,12 +43,16 @@ docker image inspect node:22-bookworm-slim --format '{{index .RepoDigests 0}}'
 
 In the protected local environment file set `RED_LOOP_VERIFY_IMAGE` to the
 returned `node@sha256:...` reference, not a mutable tag. Optionally set
-`RED_LOOP_DOCKER_SOCKET` to the absolute rootless socket path; the default is
-`/var/run/docker.sock`. The selected image must be available locally, Linux and
+`RED_LOOP_DOCKER_SOCKET` to one of the local Windows pipes above, or the absolute
+rootless Unix-socket path on Linux (Linux default `/var/run/docker.sock`). The
+selected image must be available locally, Linux and
 declare no automatic volumes. This lane expects `/usr/local/bin/node` in the
 image. No image is downloaded or installed by an API call. The existing private
 repository registry, run worktree and immutable coding-file authority are
 required. This is a verification container, not a second RED LOOP server or DB.
+On Windows the `docker desktop start` command can start the installed Desktop
+app; the RED LOOP API never installs/updates Docker or changes its engine mode.
+Windows boot/login operation still requires separate host acceptance.
 
 ## Owner API
 
@@ -81,7 +96,8 @@ is used over the configured Unix socket; unsupported engines fail closed.
 Only one verification runs at a time, with at least 1 GiB available host RAM and
 a 30-second default execution budget (bounded constructor maximum five minutes).
 Pause/stop and timeout fence late results even if an adapter ignores abort.
-Output is bounded to 128 KiB; daemon logs are bounded separately. No model text
+Output is bounded to 128 KiB; daemon logs use one 1 MiB local-driver file with
+compression explicitly disabled (required for a single-file limit). No model text
 can supply a passing result. Exit zero, no OOM and matching current selected
 source hashes are required for `passed:true`. Later source edits make
 `validForCurrentSource:false`; old passing evidence is never silently applied to
@@ -117,6 +133,12 @@ UTF-8/output bounds, exact snapshots and idempotency, nonzero exit/stale source,
 ignored cancellation, uncertain cleanup, independent DB observation and HTTP
 scope separation. These tests are not proof of real container isolation.
 
+The same acceptance file can run from Windows PowerShell after resolving the
+preloaded image: set `$env:RED_LOOP_TEST_DOCKER_IMAGE` to its immutable digest,
+then run `node --test tests/integration/docker-verification.mjs`. It checks the
+native Windows named-pipe/path controller and the isolated Linux guest separately;
+this does not certify native Windows/Xcode tool execution inside a Linux image.
+
 The Linux CI step separately preloads an official image, resolves its digest and
 executes `tests/integration/docker-verification.mjs` without skips. It checks
 actual nonroot identity, seccomp/capabilities/privilege flags, kernel cgroup limits,
@@ -125,6 +147,15 @@ timeout kill and independent watchdog recovery after an abruptly exiting host
 process leaves a real container running. Remote execution evidence must be
 observed before claiming this acceptance passed.
 
+Actual Windows Desktop evidence: the isolated passing-command/resource case and
+the independent watchdog after abrupt host exit passed in a real Windows run.
+The corrected direct-exit/observed-live-timeout case passed in its targeted
+follow-up. All three scenarios therefore have Windows-host evidence; see
+[test-report.md](test-report.md) for the exact execution scope. Native Windows
+build-tool execution and Windows boot/login acceptance remain separate work.
+
 Primary references: [Docker Engine API](https://docs.docker.com/reference/api/engine/version/v1.45/),
 [Docker container isolation/resources](https://docs.docker.com/engine/containers/run/),
 [rootless Docker](https://docs.docker.com/engine/security/rootless/).
+Windows transport references: [Docker Desktop Engine API connection](https://docs.docker.com/desktop/troubleshoot-and-support/faqs/general/),
+[Node Windows named pipes](https://nodejs.org/docs/latest-v22.x/api/net.html#ipc-support).

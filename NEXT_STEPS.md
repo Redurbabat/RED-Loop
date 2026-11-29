@@ -1,10 +1,12 @@
 # Next steps
 
 Latest fully observed remote success: `aff0b05` (Windows/Linux, full browser/web,
-iOS simulator/archive, Android, Cloudflare Preview and GitGuardian). Optional
-[Linux container verification](docs/container-verification.md) now has seven
-controlled-runtime tests, shared source/hash evidence and independent cleanup;
-finish full-suite and actual Linux container acceptance for the new slice.
+iOS simulator/archive, Android, Cloudflare Preview and GitGuardian). Windows is
+mandatory per the owner's latest clarification. [Container verification](docs/container-verification.md)
+now has native Windows Desktop named-pipe/path support, eight controlled-runtime
+tests, shared source/hash evidence and independent cleanup. Finish real Windows
+Desktop acceptance and Linux CI follow-up; Linux results cannot replace Windows
+host or native Windows-tool acceptance.
 
 Latest implemented slices: P0 fixed and all remote checks passed at `d4e10ec`;
 queue/watchdog/context at `bc77b9d` passed full remote Windows/Linux/web/iOS/
@@ -35,7 +37,9 @@ after an interrupted reference update. It does not publish or approve a task.
   identity/labels before start, stop only verified owned containers on timeout,
   and connect independent watchdog cleanup after a host-process crash. Run a
   real Linux CI container fixture before claiming sandbox acceptance. The
-  Windows Docker daemon is currently unavailable; do not silently run locally.
+  Windows Docker Desktop is now running and its named pipe/cgroup capability
+  check passed. Use actual Windows Desktop acceptance; do not silently run an
+  unrestricted host shell or call Linux guest tests native Windows-tool evidence.
 - Persist actual SDK session IDs per logical session, feed structured rollover
   context, and observe SDK completion/cancellation/usage-limit events. Verify
   account identity before resuming; do not infer shared accounts from model names.

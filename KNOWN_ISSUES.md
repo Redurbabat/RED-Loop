@@ -8,9 +8,11 @@
    actual fixture acceptance. Arbitrary coding process execution, actual test
    execution and push/PR supervision remain open. The original default executor
    is text-only.
-   Local Linux container verification is now implemented and has controlled-
-   runtime acceptance; actual Linux container CI and target-host acceptance are
-   pending. It does not provide arbitrary native/iOS/Windows build environments.
+   Container verification now supports a native Windows controller via local
+   Docker Desktop named pipe, plus Linux Unix sockets. Three actual Windows
+   Desktop acceptance scenarios pass; Linux CI follow-up remains pending. The guest is a Linux
+   Node image; native Windows/iOS build-tool execution is a separate remaining
+   capability, not proved by Linux guest tests.
 3. Local stdio now uses the official SDK with actual client/subprocess tests.
    Remote OAuth/scopes/revocation, file engine and real `@RED LOOP` registration
    remain open; local success does not prove remote ChatGPT integration.
