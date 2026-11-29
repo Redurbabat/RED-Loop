@@ -191,3 +191,26 @@ test('verified backup captures committed state without overwrite',async()=>{
  assert.throws(()=>backupDatabase(path,dest));
  }finally{s.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('pause all changes only ready jobs and preserves task states',()=>{
+ const s=new Store(':memory:');try{
+ const a=s.create(input),b=s.create({...input,branch:'feature/b'}),c=s.create({...input,branch:'feature/c'});
+ s.action(a.job.id,{revision:0,action:'start'});s.next(a.job.id,{revision:1});
+ s.action(b.job.id,{revision:0,action:'start'});s.action(c.job.id,{revision:0,action:'stop'});
+ const result=s.pauseAll();assert.equal(result.paused,2);
+ assert.equal(s.get(a.job.id).tasks.find(t=>t.task_key==='first').state,'active');
+ assert.equal(s.get(c.job.id).job.state,'stopped');assert.equal(s.pauseAll().paused,0);
+ }finally{s.close();}
+});
+test('setup generates three distinct credentials and refuses overwrite',async()=>{
+ const {setupLocal}=await import('../local/setup.mjs');
+ const {readFileSync,statSync}=await import('node:fs');
+ const dir=mkdtempSync(join(tmpdir(),'red-loop-config-'));
+ try{
+ const file=join(dir,'local.env');setupLocal(file);
+ const text=readFileSync(file,'utf8'),tokens=[...text.matchAll(/^RED_LOOP_(?:LOCAL|READ|REPORT)_TOKEN=([0-9a-f]{64})$/gm)].map(m=>m[1]);
+ assert.equal(tokens.length,3);assert.equal(new Set(tokens).size,3);
+ if(process.platform!=='win32')assert.equal(statSync(file).mode&0o777,0o600);
+ assert.throws(()=>setupLocal(file));assert.equal(readFileSync(file,'utf8'),text);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

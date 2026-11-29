@@ -3,7 +3,7 @@ import { LoopError } from './store.mjs';
 const validModel = m => typeof m==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(m);
 const limit=64*1024;
 export function makeLocalAdvisor({model,fetcher=fetch}={}){
- if(!validModel(model))throw Error('Ungültiger lokaler Ollama-Modellname.');
+ if(!validModel(model)||/cloud/i.test(model))throw Error('Ungültiger lokaler Ollama-Modellname.');
  let busy=false;
  return {model,async suggest(detail){
   if(busy)throw new LoopError(409,'Lokale KI ist beschäftigt.');

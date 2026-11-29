@@ -20,7 +20,9 @@
     "dry-run": "npm run build && wrangler deploy --dry-run",
     "local:server": "node local/server.mjs",
     "local:mcp": "node local/mcp.mjs",
-    "local:backup": "node local/backup.mjs"
+    "local:backup": "node local/backup.mjs",
+    "local:setup": "node local/setup.mjs",
+    "local:configured": "node --env-file=red-loop-local-data/local.env local/server.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

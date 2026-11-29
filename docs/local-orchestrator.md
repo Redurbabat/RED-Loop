@@ -66,3 +66,11 @@ The owner token is reserved for the private dashboard and manual approvals. Gene
 Set RED_LOOP_OLLAMA_MODEL to an already installed local model (for example qwen3:4b). The server contacts only the fixed loopback Ollama endpoint on port 11434, on explicit owner confirmation. It sends the task goal and at most 30 open task titles/states/priorities; never chat links, credentials or repository file contents. Model output is unverified advice, not execution or approval. One request at a time, 90-second timeout, bounded context and response. Default off. Actual model availability and performance require a host test.
 
 For a consistent SQLite snapshot while the server runs: npm run local:backup -- path/to/private-backup.sqlite . The command checks database integrity, refuses an existing destination and publishes only after validation. Store backups in a protected, preferably encrypted directory outside the repository. The file is not encrypted by this command. To restore, stop the server, preserve the original DB and WAL separately, point RED_LOOP_LOCAL_DB to a copy of the verified snapshot and test before resuming. Never overwrite a live SQLite file.
+
+## Quick local setup and emergency pause
+
+Run npm run local:setup once to generate the ignored private local.env with three independent credentials. Then npm run local:configured loads that file and starts the loopback service. Existing configurations are never overwritten. Node process environment values can override env-file defaults; avoid stale exported values. On Windows restrict the file's ACL to the dedicated user; mode 0600 is enforced on POSIX. Do not share the owner token with an AI client.
+
+The dashboard's confirmed Pause All action atomically pauses every ready job, preserving active task records. It does not terminate ChatGPT, editors, other processes or previously submitted external actions. Resume only after checking external activity. No automatic global restart is provided.
+
+Use a locally installed offline Ollama model and disable Ollama cloud features (OLLAMA_NO_CLOUD=1 on the Ollama server, verify your version). RED LOOP only makes a loopback request; it cannot enforce the separate Ollama process's network configuration. Cloud-named models are rejected as an additional precaution, not proof of offline execution.

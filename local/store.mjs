@@ -61,6 +61,13 @@ export class Store {
   inbox() {
     return this.db.prepare("SELECT e.id,e.job_id,e.kind,e.detail,e.created,j.title AS job_title FROM events e JOIN jobs j ON j.id=e.job_id WHERE e.kind IN ('task_block','task_report','job_completed') ORDER BY e.id DESC LIMIT 100").all();
   }
+  pauseAll() {
+    return this.tx(()=>{
+      const ready=this.db.prepare("SELECT id FROM jobs WHERE state='ready'").all();
+      for(const {id} of ready){this.bump(id,'paused');this.event(id,'pause','Benutzeraktion: alle pausieren');}
+      return {paused:ready.length,jobs:this.jobs()};
+    });
+  }
   monitorJobs() {
     return this.db.prepare("SELECT * FROM jobs WHERE state='ready' ORDER BY COALESCE(json_extract(github,'$.observedAt'),'') ASC,created ASC").all().map(rowJob);
   }

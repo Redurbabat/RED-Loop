@@ -66,6 +66,10 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
         if(req.method==='GET') return json(res,200,{chats:store.chats()});
         if(req.method==='POST') return json(res,201,store.registerChat(body));
       }
+      if(req.method==='POST'&&path.pathname==='/api/v1/jobs/pause-all'){
+        if(body.confirmed!==true)throw new LoopError(400,'Bestätigung erforderlich.');
+        return json(res,200,store.pauseAll());
+      }
       if(path.pathname==='/api/v1/jobs') {
         if(req.method==='GET') return json(res,200,{jobs:store.jobs()});
         if(req.method==='POST') return json(res,201,store.create(body));
