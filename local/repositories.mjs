@@ -22,8 +22,9 @@ export function makeRepositories({repositories, privateDirectory, gitExecutable 
   }));
   const environment = {...sdkEnvironment(),GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_LFS_SKIP_SMUDGE:'1',GIT_NO_LAZY_FETCH:'1'};
   const baseArgs = ['-c','core.hooksPath='+hooks,'-c','core.fsmonitor=false','-c','core.untrackedCache=false','-c','submodule.recurse=false','-c','protocol.file.allow=never','-c','credential.helper=','-c','credential.interactive=false','-c','core.pager=cat'];
-  function invoke(cwd,args,extra=[]) {
-    const r=spawnSync(gitExecutable,[...baseArgs,...extra,...args],{cwd,env:environment,encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:512*1024});
+  function invoke(cwd,args,extra=[],options={}) {
+    const env=options.indexFile?{...environment,GIT_INDEX_FILE:resolve(options.indexFile)}:environment;
+    const r=spawnSync(gitExecutable,[...baseArgs,...extra,...args],{cwd,env,input:options.input,encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:512*1024});
     if(r.error||r.signal||r.status!==0)fail('Git-Repository-Prüfung fehlgeschlagen.');
     return r.stdout;
   }
@@ -62,7 +63,7 @@ export function makeRepositories({repositories, privateDirectory, gitExecutable 
     },
     // For the upcoming isolated-worktree adapter. Callers cannot supply an
     // arbitrary cwd; the same registry and disabled executable filters apply.
-    git(slug,args) {const path=checkout(slug);return invoke(path,args,safeOptions(path));}
+    git(slug,args,options) {const path=checkout(slug);return invoke(path,args,safeOptions(path),options);}
   };
 }
 

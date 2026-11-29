@@ -235,3 +235,24 @@ Docker CLI is installed on the Windows laptop, but its Linux-engine pipe is
 unavailable (`docker version` cannot connect). This is an observed unavailable
 runtime, not successful container isolation. Docker was not started/installed
 or used as an unsafe fallback.
+
+Exact coding slice `03946af` subsequently passed observed remote
+[Windows/Linux local CI](https://github.com/Redurbabat/RED-Loop/actions/runs/46277882551),
+[full web/browser, Windows and iOS simulator/archive](https://github.com/Redurbabat/RED-Loop/actions/runs/46277882619),
+[Android](https://github.com/Redurbabat/RED-Loop/actions/runs/46277882546),
+Cloudflare Preview and GitGuardian. The real-key canvas follow-up passed in
+that complete browser run; no retry or disabled assertion was needed.
+
+### Controlled local Git commits
+
+Four new acceptance cases passed using actual temporary Git repositories and
+worktrees, durable SQLite and authenticated HTTP. They verify exact committed
+contents/paths/parent, unrelated unstaged/untracked files excluded, unchanged
+main, disabled executable filters/signing programs, idempotent retry, stale HEAD
+and changed-source rejection, preservation of pre-existing staged work, actual
+interruption after reference change and explicit verified reconciliation, and
+owner-only access without task approval. An additional source-path regression
+passed for exact filename case on Windows, preventing portable case-colliding
+Git entries. The final complete Windows Node suite passed **292/292** (93 local)
+with zero skips, and final static checks passed. Remote follow-up for the new
+commit slice remains pending.

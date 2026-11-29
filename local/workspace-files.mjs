@@ -1,4 +1,4 @@
-import {constants,openSync,closeSync,readSync,fstatSync,lstatSync,existsSync,writeFileSync,fsyncSync,renameSync,unlinkSync,mkdirSync} from 'node:fs';
+import {constants,openSync,closeSync,readSync,fstatSync,lstatSync,existsSync,readdirSync,writeFileSync,fsyncSync,renameSync,unlinkSync,mkdirSync} from 'node:fs';
 import {join,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {directoryIdentity} from './path-identity.mjs';
@@ -23,11 +23,16 @@ export function sourceText(buffer) {
 }
 export function workspaceFiles(root) {
   const identity=directoryIdentity(root);
+  function exactName(parent,name){
+    const matches=readdirSync(parent).filter(entry=>entry.toLowerCase()===name.toLowerCase());
+    if(matches.length>1||matches.length===1&&matches[0]!==name)fail('Mehrdeutige oder abweichende Gross-/Kleinschreibung im Quellpfad.');
+  }
   function checked(path,{create=false}={}) {
     sourcePath(path);
     if(directoryIdentity(root)!==identity)fail('Worktree-Verzeichnis wurde ersetzt.');
     const parts=path.split('/');let parent=root;
     for(const part of parts.slice(0,-1)){
+      exactName(parent,part);
       const next=join(parent,part);
       if(!existsSync(next)){
         // lstat still rejects dangling links; mkdir never follows a new one.
@@ -36,7 +41,7 @@ export function workspaceFiles(root) {
       }
       directoryIdentity(next);parent=next;
     }
-    return join(parent,parts.at(-1));
+    exactName(parent,parts.at(-1));return join(parent,parts.at(-1));
   }
   function read(path) {
     const target=checked(path);
@@ -81,4 +86,3 @@ export function workspaceFiles(root) {
 
 // Kept synchronous: a single bounded batch cannot interleave with an HTTP pause.
 function readBounded(fd,buffer){let n=0;while(n<buffer.length){const count=readSync(fd,buffer,n,buffer.length-n,null);if(count===0)break;n+=count;}return n;}
-

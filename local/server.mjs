@@ -18,6 +18,7 @@ import {loadRepositories} from './repositories.mjs';
 import {makeModelCapacity} from './model-capacity.mjs';
 import {makeWorkspaces} from './workspaces.mjs';
 import {makeCodingEngine} from './coding.mjs';
+import {makeGitCommits} from './git-commits.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -50,7 +51,7 @@ async function read(req) {
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
 const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css']]);
-export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null,coding=null}) {
+export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null,coding=null,commits=null}) {
   if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
   const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];
   if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
@@ -97,6 +98,12 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
         if(req.method==='POST') return json(res,200,automation.controlAgent(agentMatch[1],body));
       }
       if(req.method==='GET'&&path.pathname==='/api/v1/runs') return json(res,200,{runs:automation.runs()});
+      const commitMatch=path.pathname.match(/^\/api\/v1\/runs\/([0-9a-f-]{36})\/commit(?:\/(reconcile))?$/i);
+      if(commitMatch){
+        if(!commits)throw new LoopError(503,'Kontrollierte Git-Commits nicht konfiguriert.');
+        if(req.method==='GET'&&!commitMatch[2])return json(res,200,commits.get(commitMatch[1]));
+        if(req.method==='POST')return json(res,200,commitMatch[2]?commits.reconcile(commitMatch[1],body):commits.create(commitMatch[1],body));
+      }
       const codingMatch=path.pathname.match(/^\/api\/v1\/runs\/([0-9a-f-]{36})\/coding$/i);
       if(codingMatch){
         if(!coding)throw new LoopError(503,'Coding-Dateibearbeitung nicht konfiguriert.');
@@ -220,9 +227,10 @@ export async function main() {
     if(process.env.RED_LOOP_CLAUDE_CODING_MODEL){const model=process.env.RED_LOOP_CLAUDE_CODING_MODEL;codingProviders['claude:'+model]=await makeClaudePlanner({model,workingDirectory,maxBudgetUsd:Number(process.env.RED_LOOP_CLAUDE_CODING_BUDGET_USD)});}
   }
   const coding=workspaces?makeCodingEngine(store,{automation,workspaces,providers:codingProviders}):null;
+  const commits=coding&&process.env.RED_LOOP_GIT_AUTHOR_NAME&&process.env.RED_LOOP_GIT_AUTHOR_EMAIL?makeGitCommits(store,{automation,workspaces,coding,repositories,directory:resolve(privateDirectory,'git-operations'),author:{name:process.env.RED_LOOP_GIT_AUTHOR_NAME,email:process.env.RED_LOOP_GIT_AUTHOR_EMAIL}}):null;
   for(const provider of Object.keys(codingProviders))workers.push(makeRunner({automation,provider,codingOnly:true,execute:(claim,signal)=>coding.execute(claim,signal),verify:claim=>coding.observe(claim.id)}));
   const runner=workers.length?makeRunnerGroup(workers):null;
-  const server=makeServer({store,token,advisor,chatProvider,automation,runner,manager,workspaces,coding,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
+  const server=makeServer({store,token,advisor,chatProvider,automation,runner,manager,workspaces,coding,commits,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor});
   server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();runner?.start();});
   let closing=false;
   const shutdown=()=>{if(closing)return;closing=true;monitor?.stop();const stopping=runner?.stop();server.close(async()=>{await stopping;await monitor?.drain();store.close();});};

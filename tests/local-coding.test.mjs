@@ -70,6 +70,7 @@ test('file boundary rejects traversal, Windows aliases, credentials, binary text
   const f=codingFixture({plan:editResponse});
   try{
     const access=workspaceFiles(f.workspace.path),external=join(f.directory,'outside');mkdirSync(external);writeFileSync(join(external,'outside.txt'),'external');
+    assert.throws(()=>access.read('FIXTURE.txt'),/Gross-/);
     linkSync(join(external,'outside.txt'),join(f.workspace.path,'linked.txt'));assert.throws(()=>access.read('linked.txt'));
     symlinkSync(external,join(f.workspace.path,'linked-dir'),process.platform==='win32'?'junction':'dir');assert.throws(()=>access.read('linked-dir/outside.txt'));
     writeFileSync(join(f.workspace.path,'binary.txt'),Buffer.from([0xff,0x00]));assert.throws(()=>access.read('binary.txt'));

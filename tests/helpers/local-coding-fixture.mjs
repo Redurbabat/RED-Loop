@@ -26,7 +26,7 @@ export function codingFixture({plan,files,provider='codex:fixture'}={}){
   let calls=0;
   const coding=makeCodingEngine(store,{automation,workspaces,files,providers:{[provider]:{async plan(...args){calls++;return plan(...args);}}}});
   const authorize=(editablePaths=['fixture.txt'],readablePaths=editablePaths)=>coding.configure(run.id,{confirmed:true,provider,editablePaths,readablePaths});
-  return {directory,checkout,git,base,db,store,automation,workspaces,workspace,coding,run,provider,authorize,calls:()=>calls,claim:()=>automation.claim(provider,'coding-fixture',['manual'],{codingOnly:true}),close(){store.close();rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});}};
+  return {directory,checkout,git,base,db,store,automation,repositories,workspaces,workspace,coding,run,provider,authorize,calls:()=>calls,claim:()=>automation.claim(provider,'coding-fixture',['manual'],{codingOnly:true}),close(){store.close();rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});}};
 }
 
 export function editResponse(prompt){

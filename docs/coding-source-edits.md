@@ -4,8 +4,9 @@ The first coding lane uses the official Codex/Claude adapters with **no model
 tools**. A separate coder receives only an owner-selected source snapshot and
 returns a bounded structured edit proposal. Host code applies validated text
 edits in that run's verified Git worktree. This performs real file changes;
-it does not execute repository code, terminal commands, tests, commit, push,
-create PRs, approve work or declare acceptance.
+it does not execute repository code, terminal commands, tests, push, create PRs,
+approve work or declare acceptance. A separate owner-only
+[local commit operation](coding-git-commits.md) can commit the verified changes.
 
 ## Enable and authorize
 

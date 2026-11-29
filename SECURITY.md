@@ -59,3 +59,10 @@ generation fence and durable effect ledger are detailed in
 [coding-source-edits.md](docs/coding-source-edits.md). These application checks
 do not replace a process sandbox for future terminal/tests. No model-produced
 test result is accepted as host evidence, and this lane cannot publish code.
+
+The separate [Git commit operation](docs/coding-git-commits.md) requires owner
+scope and explicit Git identity. It verifies exact post-coding hashes and HEAD,
+uses a private index and raw blob input, refuses existing staged work, checks
+actual commit objects and updates only the generated branch with compare-and-swap.
+Interrupted reference updates require verified owner reconciliation. No push,
+merge, signing program or release authority is included.

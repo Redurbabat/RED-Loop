@@ -72,6 +72,15 @@ uncertain external effects never automatically replay.
 Official SDK `serveStdio` owns MCP framing/negotiation/validation; the existing
 tool dispatch and scoped HTTP authorization remain canonical. Manager planning
 has no coding tools. Worktree preparation is not arbitrary-process isolation.
-Remote OAuth, coding executors, native local-server app and hardware acceptance
-remain distinct incomplete layers. See [automation](automation.md) and
-[manager/workspaces](manager-workspaces.md) for actual capabilities and setup.
+`coding.mjs` passes exact authorized source snapshots to separate tool-free SDK
+workers; `workspace-files.mjs` checks paths, hashes and regular-file identity
+before bounded host-side edits. Durable effect/session records fence partial
+changes. `git-commits.mjs` uses a private index and verified objects, then a
+compare-and-swap on the generated branch; it cannot publish or approve tasks.
+The independent manager report includes these stored host commit observations.
+
+Remote OAuth, sandboxed terminal/test executors, push/PR supervision, native
+local-server app and hardware acceptance remain distinct incomplete layers.
+See [automation](automation.md), [manager/workspaces](manager-workspaces.md),
+[coding edits](coding-source-edits.md) and [local commits](coding-git-commits.md)
+for actual capabilities and setup.

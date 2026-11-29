@@ -13,6 +13,9 @@ The optional [controlled source-edit lane](docs/coding-source-edits.md) now
 connects tool-free SDK generation to real authorized worktree changes and
 durable effect/session records. It always stops at owner review. Finish its
 local/remote acceptance before relying on this new lane.
+The following [owner-only Git commit operation](docs/coding-git-commits.md)
+records/verifies actual parent/tree/commit objects and supports explicit adoption
+after an interrupted reference update. It does not publish or approve a task.
 
 - Connect optional **coding** SDK executors to saved worktrees using an enforced
   OS sandbox and a stripped environment; keep manager toolsets read-only.
@@ -23,7 +26,7 @@ local/remote acceptance before relying on this new lane.
   account identity before resuming; do not infer shared accounts from model names.
 - Run explicitly approved verification commands inside isolation; collect actual
   exit codes, changed files, commit ancestry and exact GitHub CI/PR evidence.
-  Then add controlled commit/push/PR creation on generated branches, with secret
+  Extend the local commit operation with controlled push/PR creation on generated branches, with secret
   scanning and separate merge/release approval.
 - Let the manager staff/supervise the applied plan through a bounded owner
   execution policy and use independent evidence for further assignments. Current

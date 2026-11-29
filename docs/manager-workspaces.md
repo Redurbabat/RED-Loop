@@ -3,8 +3,9 @@
 This slice connects official SDK planning to the durable core and prepares actual
 Git worktrees. An optional [structured coding lane](coding-source-edits.md) now
 applies host-validated source edits using separate tool-free coding workers.
-It does not execute repository test commands, commit/push worker results or
-create worker PRs. The original account-bound plan
+It does not execute repository test commands, push worker results or create
+worker PRs. A separate [owner commit API](coding-git-commits.md) records actual
+verified local commits without approving tasks. The original account-bound plan
 provider, model discovery and managed-chat tools remain available.
 
 ## Private configuration

@@ -4,8 +4,10 @@
    Production remains unchanged; further commits require their own CI evidence.
 2. Queue/runner/watchdog/context, five manager planning modes and real isolated
    worktree creation are implemented. Optional controlled source-edit coding
-   passes local acceptance; arbitrary coding process execution and actual test/commit/
-   push/PR supervision remain open. The original default executor is text-only.
+   passes local acceptance; an owner-only local Git commit operation also has
+   actual fixture acceptance. Arbitrary coding process execution, actual test
+   execution and push/PR supervision remain open. The original default executor
+   is text-only.
 3. Local stdio now uses the official SDK with actual client/subprocess tests.
    Remote OAuth/scopes/revocation, file engine and real `@RED LOOP` registration
    remain open; local success does not prove remote ChatGPT integration.

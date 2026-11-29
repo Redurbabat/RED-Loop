@@ -81,10 +81,11 @@ export function makeManager(store,{providers={},inspectRepository,timeoutMs=9000
       if(!p.job_id)return {planId:id,state:p.state,completed:false,verification:'no_project_applied',issues:p.review?.issues??[]};
       const {job,tasks,events}=store.get(p.job_id);
       const hostEvidence=db.prepare("SELECT name FROM sqlite_master WHERE name='loop_turns'").get()?db.prepare("SELECT t.observation FROM loop_turns t JOIN loop_runs r ON r.id=t.run_id WHERE r.job_id=? AND t.observation IS NOT NULL ORDER BY t.rowid DESC LIMIT 50").all(job.id).map(r=>JSON.parse(r.observation)):[];
+      const localCommitObservations=db.prepare("SELECT name FROM sqlite_master WHERE name='loop_git_commits'").get()?db.prepare('SELECT c.run_id,c.state,c.parent_commit,c.commit_sha,c.tree,c.created FROM loop_git_commits c JOIN loop_runs r ON r.id=c.run_id WHERE r.job_id=? ORDER BY c.created').all(job.id):[];
       return {planId:id,projectId:job.id,state:job.state,completed:job.state==='completed'&&tasks.every(t=>t.state==='done'&&!!t.approval),
         verification:'stored_host_evidence_and_owner_approvals',initialRepository:p.snapshot,
         github:job.github,tasks:tasks.map(t=>({id:t.id,key:t.task_key,title:t.title,acceptance:t.acceptance,state:t.state,report:t.report,approval:t.approval})),
-        remainingTasks:tasks.filter(t=>t.state!=='done').map(t=>t.task_key),hostEvidence,auditEventIds:events.map(e=>e.id)};
+        remainingTasks:tasks.filter(t=>t.state!=='done').map(t=>t.task_key),hostEvidence,localCommitObservations,auditEventIds:events.map(e=>e.id)};
     },
     async create(body) {
       if(body?.confirmed!==true)fail(400,'Bestätigung erforderlich.');
