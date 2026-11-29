@@ -84,7 +84,7 @@ test('local MCP defaults read-only and requires explicit confirmation for enable
  const call=(h,id,method,params)=>h({jsonrpc:'2.0',id,method,params});
  const setup=async h=>{await call(h,1,'initialize',{protocolVersion:'2025-11-25'});await h({jsonrpc:'2.0',method:'notifications/initialized'});};
  const ro=adapter({request});await setup(ro);
- const list=await call(ro,2,'tools/list');assert.equal(list.result.tools.length,5);
+ const list=await call(ro,2,'tools/list');assert.equal(list.result.tools.length,7);
  const denied=await call(ro,3,'tools/call',{name:'loop_create_job',arguments:{confirmed:true}});assert.equal(denied.result.isError,true);assert.equal(calls.length,0);
  const rw=adapter({request,writeEnabled:true});await setup(rw);
  const missing=await call(rw,4,'tools/call',{name:'loop_register_chat',arguments:{title:'A',url:'https://chatgpt.com/c/12345678'}});assert.equal(missing.result.isError,true);
@@ -238,4 +238,38 @@ test('reporter can queue chat handoff but cannot acknowledge delivery',async()=>
  const a=await response.json();assert.equal((await req(reporter,'chat-actions/'+a.id,{confirmed:true,revision:0,action:'acknowledge',url:'https://chatgpt.com/c/12345678'})).status,403);
  assert.equal((await req(owner,'chat-actions/'+a.id,{confirmed:true,revision:0,action:'acknowledge',url:'https://chatgpt.com/c/12345678'})).status,200);
  }finally{await new Promise(r=>server.close(r));s.close();}
+});
+
+test('direct local chat creates, sends, continues with history and deduplicates',async()=>{
+ const {makeChatSessions}=await import('../local/chat-sessions.mjs');
+ const s=new Store(':memory:');try{
+ const calls=[];const c=makeChatSessions(s,{model:'test-local',reply:async(messages)=>{calls.push(messages);return 'Answer '+calls.length;}});
+ const chat=c.create({confirmed:true,title:'Test chat',requestId:'local-create-123'});
+ const first=await c.send(chat.id,{confirmed:true,requestId:'local-send-123',message:'Hello'});
+ assert.equal(first.turn.answer,'Answer 1');assert.equal(first.turn.state,'completed');
+ assert.equal((await c.send(chat.id,{confirmed:true,requestId:'local-send-123',message:'Hello'})).turn.id,first.turn.id);
+ const second=await c.send(chat.id,{confirmed:true,requestId:'local-send-456',message:'Weiter'});
+ assert.equal(second.turn.state,'completed');assert.equal(calls.length,2);
+ assert.deepEqual(calls[1],[{role:'user',content:'Hello'},{role:'assistant',content:'Answer 1'},{role:'user',content:'Weiter'}]);
+ c.action(chat.id,{confirmed:true,action:'pause'});
+ await assert.rejects(c.send(chat.id,{confirmed:true,requestId:'local-send-789',message:'New'}));
+ }finally{s.close();}
+});
+test('local pause interrupts an in-flight reply and rejects late success',async()=>{
+ const {makeChatSessions}=await import('../local/chat-sessions.mjs');
+ const s=new Store(':memory:');try{
+ let finish;const c=makeChatSessions(s,{model:'test-local',reply:()=>new Promise(r=>{finish=r;})});
+ const chat=c.create({confirmed:true,title:'Pause test',requestId:'local-create-456'});
+ const pending=c.send(chat.id,{confirmed:true,requestId:'local-send-999',message:'Hello'});
+ c.action(chat.id,{confirmed:true,action:'pause'});finish('late answer');
+ const result=await pending;assert.equal(result.turn.state,'interrupted');assert.equal(result.turn.answer,null);
+ }finally{s.close();}
+});
+test('local provider defaults off and only contacts fixed loopback endpoint',async()=>{
+ const {makeChatSessions,makeChatProvider}=await import('../local/chat-sessions.mjs');
+ const s=new Store(':memory:');try{
+ assert.throws(()=>makeChatSessions(s).create({confirmed:true,title:'No provider',requestId:'local-create-789'}));
+ const p=makeChatProvider({model:'qwen3:4b',fetcher:async(url,options)=>{assert.equal(url,'http://127.0.0.1:11434/api/chat');assert.equal(options.redirect,'error');return Response.json({message:{content:'Hello'}});}});
+ assert.equal(await p.reply([{role:'user',content:'Hi'}],AbortSignal.timeout(1000)),'Hello');
+ }finally{s.close();}
 });

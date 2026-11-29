@@ -8,6 +8,12 @@ const id={type:'string',pattern:'^[0-9a-f-]{36}$'};
 const rev={type:'integer',minimum:0};
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 const defs=[
+ {name:'loop_list_local_chats',description:'List independent RED LOOP local Ollama sessions, not ChatGPT account conversations.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
+ {name:'loop_get_local_chat',description:'Read a local session and its model replies.',inputSchema:schema({chatId:id},['chatId']),annotations:{readOnlyHint:true}},
+ {name:'loop_create_local_chat',description:'Create a real local Ollama chat if the owner has enabled RED_LOOP_CHAT_MODEL. No ChatGPT account chat is created.',inputSchema:schema({confirmed:{const:true},requestId:str,title:str},['confirmed','requestId','title']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
+ {name:'loop_send_local_message',description:'Execute one message in a local Ollama chat, with stored history and bounded context. Use a stable requestId for retries.',inputSchema:schema({confirmed:{const:true},requestId:str,chatId:id,message:{type:'string',maxLength:6000}},['confirmed','requestId','chatId','message']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
+ {name:'loop_continue_local_chat',description:'Execute exactly one continuation in a local Ollama chat; no unbounded automatic loop.',inputSchema:schema({confirmed:{const:true},requestId:str,chatId:id,message:{type:'string',maxLength:6000}},['confirmed','requestId','chatId']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
+ {name:'loop_control_local_chat',description:'Pause or resume a local Ollama chat. Pause interrupts the current local model request; never controls external ChatGPT.',inputSchema:schema({confirmed:{const:true},chatId:id,action:{enum:['pause','resume']}},['confirmed','chatId','action']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
  {name:'loop_list_chat_actions',description:'List prepared normal ChatGPT chat actions and their actual handoff state. No conversation scraping.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:'loop_get_chat_action',description:'Read a prepared chat action. User-reported sent is not independently verified.',inputSchema:schema({actionId:id},['actionId']),annotations:{readOnlyHint:true}},
  {name:'loop_prepare_new_chat',description:'Queue a new normal ChatGPT chat and initial message for manual owner delivery. Does not create an external chat.',inputSchema:schema({confirmed:{const:true},requestId:str,title:str,message:{type:'string',maxLength:12000}},['confirmed','requestId','title','message']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
@@ -43,6 +49,12 @@ export function adapter({request,writeEnabled=false}){
    if(!tools.some(t=>t.name===name)||!a||typeof a!=='object'||Array.isArray(a))throw Error('Unknown tool or invalid arguments');
    let result;
    switch(name){
+    case 'loop_list_local_chats':result=await request('local-chats');break;
+    case 'loop_get_local_chat':if(!validId(a.chatId))throw Error('Invalid local chat ID');result=await request('local-chats/'+a.chatId);break;
+    case 'loop_create_local_chat':if(a.confirmed!==true)throw Error('Explicit user approval required');result=await request('local-chats',{confirmed:true,requestId:a.requestId,title:a.title});break;
+    case 'loop_send_local_message':
+    case 'loop_continue_local_chat':if(a.confirmed!==true||!validId(a.chatId))throw Error('Invalid local chat or missing approval');result=await request('local-chats/'+a.chatId+'/send',{confirmed:true,requestId:a.requestId,message:a.message??(name==='loop_continue_local_chat'?'Weiter mit den offenen Aufgaben.':'')});break;
+    case 'loop_control_local_chat':if(a.confirmed!==true||!validId(a.chatId))throw Error('Invalid local chat or missing approval');result=await request('local-chats/'+a.chatId+'/action',{confirmed:true,action:a.action});break;
     case 'loop_list_chat_actions':result=await request('chat-actions');break;
     case 'loop_get_chat_action':if(!validId(a.actionId))throw Error('Invalid action ID');result=await request('chat-actions/'+a.actionId);break;
     case 'loop_prepare_new_chat':
@@ -69,7 +81,7 @@ export function main(){
  const token=writeEnabled?process.env.RED_LOOP_REPORT_TOKEN:process.env.RED_LOOP_READ_TOKEN,port=Number(process.env.RED_LOOP_LOCAL_PORT??8790);
  if(!token||token.length<32||!Number.isInteger(port)||port<1024||port>65535)throw Error('Local token/port missing or invalid');
  const handler=adapter({writeEnabled,request:async(path,body)=>{
-  const response=await fetch('http://127.0.0.1:'+port+'/api/v1/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(20000)});
+  const response=await fetch('http://127.0.0.1:'+port+'/api/v1/'+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.timeout(path.endsWith('/send')?110000:20000)});
   const value=await response.json();if(!response.ok)throw Error(value.error??'Local API failed');return value;
  }});
  const rl=createInterface({input:process.stdin,crlfDelay:Infinity});
