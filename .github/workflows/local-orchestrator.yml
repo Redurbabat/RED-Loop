@@ -29,3 +29,15 @@ jobs:
       - name: Validate Linux host installer syntax
         if: runner.os == 'Linux'
         run: bash -n local/deploy/install-linux.sh
+      - name: Exercise Linux installer without starting a service
+        if: runner.os == 'Linux'
+        run: |
+          npm run local:setup
+          bash local/deploy/install-linux.sh --print > "$RUNNER_TEMP/red-loop.service"
+          grep -F 'Restart=on-failure' "$RUNNER_TEMP/red-loop.service"
+          grep -F 'UMask=0077' "$RUNNER_TEMP/red-loop.service"
+          grep -F -- '--env-file=' "$RUNNER_TEMP/red-loop.service"
+          if grep -Eq '[0-9a-f]{64}' "$RUNNER_TEMP/red-loop.service"; then exit 1; fi
+          chmod 644 red-loop-local-data/local.env
+          if bash local/deploy/install-linux.sh --print; then exit 1; fi
+          chmod 600 red-loop-local-data/local.env
