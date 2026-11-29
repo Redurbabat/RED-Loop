@@ -82,3 +82,21 @@ The local stdio MCP adapter now exposes loop_prepare_new_chat, loop_prepare_mess
 ## Direct local chat execution (Priority 1)
 
 Optional RED_LOOP_CHAT_MODEL enables independent RED LOOP conversations backed by the fixed loopback Ollama endpoint; default off. Configure a locally installed model, disable Ollama cloud features, and provide the scoped reporter token only to trusted MCP clients. Tools: loop_create_local_chat, loop_send_local_message, loop_continue_local_chat, loop_list_local_chats, loop_get_local_chat, loop_control_local_chat. Create returns the local session ID; send/continue executes one real model turn and returns its stored response. Stable request IDs prevent repeating a submitted turn. Pausing interrupts local generation; restarting the server marks interrupted requests without automatic replay. Maximum 50 sessions, 20 turns per session, bounded context/output and two concurrent requests. Results are model output, not independently verified task execution. No shell, browser, external ChatGPT control or quota bypass. Local Ollama live acceptance is still required.
+
+## Claude Code and Codex connection (local machine)
+
+Start the local RED LOOP service first. For read/write MCP tools configure the scoped reporter credential in the client process environment (RED_LOOP_REPORT_TOKEN), RED_LOOP_MCP_WRITE=1, and RED_LOOP_LOCAL_PORT=8790 if using the default port. Never expose the owner token or the entire owner configuration file to the agent. For read-only tools use RED_LOOP_READ_TOKEN and omit RED_LOOP_MCP_WRITE. Use OS/private configuration to inject the appropriate token; do not place real tokens in command-line history or version control.
+
+Claude Code: `claude mcp add --transport stdio red-loop -- node /absolute/path/RED-Loop/local/mcp.mjs` (launch the client with the scoped environment), then `claude mcp list` and `/mcp`. See https://code.claude.com/docs/en/mcp .
+
+Codex: local configuration example (replace the path and use your private environment):
+
+```toml
+[mcp_servers.red_loop]
+command = "node"
+args = ["/absolute/path/RED-Loop/local/mcp.mjs"]
+env_vars = ["RED_LOOP_REPORT_TOKEN", "RED_LOOP_MCP_WRITE", "RED_LOOP_LOCAL_PORT"]
+tool_timeout_sec = 120
+```
+
+See https://developers.openai.com/codex/mcp . A local client must be running on the same machine as the service; cloud clients require a separate authenticated remote transport. First run list tools, then create a local chat, send one message, read the result, continue once, and pause. A separate normal ChatGPT request remains pending until manually sent. The CI subprocess test uses the actual stdio adapter and HTTP server with a fake model; actual Claude/Codex registration and live Ollama remain device acceptance gates.

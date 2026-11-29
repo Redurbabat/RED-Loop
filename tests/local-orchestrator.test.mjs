@@ -273,3 +273,39 @@ test('local provider defaults off and only contacts fixed loopback endpoint',asy
  assert.equal(await p.reply([{role:'user',content:'Hi'}],AbortSignal.timeout(1000)),'Hello');
  }finally{s.close();}
 });
+
+test('stdio MCP child process controls local chats through real authenticated HTTP', {timeout:20000}, async()=>{
+ const {spawn}=await import('node:child_process');
+ const {createInterface}=await import('node:readline');
+ const {fileURLToPath}=await import('node:url');
+ const {once}=await import('node:events');
+ const store=new Store(':memory:'),reporter='r'.repeat(64),owner='o'.repeat(64);
+ const server=makeServer({store,token:owner,reportToken:reporter,chatProvider:{model:'test-local',reply:async messages=>'Reply: '+messages.at(-1).content}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const child=spawn(process.execPath,[fileURLToPath(new URL('../local/mcp.mjs',import.meta.url))],{env:{...process.env,RED_LOOP_LOCAL_PORT:String(server.address().port),RED_LOOP_MCP_WRITE:'1',RED_LOOP_REPORT_TOKEN:reporter},stdio:['pipe','pipe','pipe']});
+ const closed=once(child,'close');
+ const lines=createInterface({input:child.stdout});
+ let number=0;
+ async function rpc(method,params){
+  const id=++number;
+  const reply=once(lines,'line',{signal:AbortSignal.timeout(5000)});
+  child.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');
+  const [line]=await reply;const result=JSON.parse(line);
+  assert.equal(result.id,id);assert.equal(result.error,undefined);return result.result;
+ }
+ async function call(name,args={}){
+  const value=await rpc('tools/call',{name,arguments:args});assert.notEqual(value.isError,true);return JSON.parse(value.content[0].text);
+ }
+ try{
+  await rpc('initialize',{protocolVersion:'2025-11-25'});
+  child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
+  const listed=await rpc('tools/list');assert.ok(listed.tools.some(t=>t.name==='loop_send_local_message'));
+  const chat=await call('loop_create_local_chat',{confirmed:true,title:'MCP integration',requestId:'mcp-create-123'});
+  const sent=await call('loop_send_local_message',{confirmed:true,chatId:chat.id,requestId:'mcp-send-123',message:'Hello'});assert.equal(sent.turn.answer,'Reply: Hello');
+  const next=await call('loop_continue_local_chat',{confirmed:true,chatId:chat.id,requestId:'mcp-continue-123'});assert.equal(next.turn.state,'completed');
+  const detail=await call('loop_get_local_chat',{chatId:chat.id});assert.equal(detail.turns.length,2);
+  await call('loop_control_local_chat',{confirmed:true,chatId:chat.id,action:'pause'});
+  assert.equal((await call('loop_get_local_chat',{chatId:chat.id})).state,'paused');
+  const handoff=await call('loop_prepare_new_chat',{confirmed:true,title:'External',message:'Hello',requestId:'mcp-handoff-123'});assert.equal(handoff.state,'pending');
+ }finally{child.kill();await closed;lines.close();await new Promise(r=>server.close(r));store.close();}
+});
