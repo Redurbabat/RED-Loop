@@ -5,7 +5,7 @@ import xcode from 'xcode';
 import YAML from 'yaml';
 import {unzipSync} from 'fflate';
 async function walk(dir) { return (await Promise.all((await readdir(dir,{withFileTypes:true})).map(e=>e.isDirectory()?walk(`${dir}/${e.name}`):`${dir}/${e.name}`))).flat(); }
-const files=(await Promise.all(['web','cloudflare','userscripts','scripts','tests'].map(walk))).flat();
+const files=(await Promise.all(['web','cloudflare','userscripts','scripts','tests','local'].map(walk))).flat();
 for(const file of files.filter(f=>/\.(mjs|js)$/.test(f))){const r=spawnSync(process.execPath,['--check',file],{encoding:'utf8'});assert.equal(r.status,0,`${file}: ${r.stderr}`);}
 for(const file of (await walk('ios')).filter(f=>f.endsWith('.json'))) JSON.parse(await readFile(file,'utf8'));
 const p=xcode.project('ios/REDLoop.xcodeproj/project.pbxproj'); p.parseSync();
@@ -25,10 +25,16 @@ assert.match(canonical,/rl-autostart/,'The automatic start must stay in the cano
 assert.match(canonical,/RED_LOOP_RUECKFRAGE/,'The question marker must stay in both presets');
 assert.match(canonical,/__RED_LOOP_HOST__/,'The in-app host hook must stay in the canonical script');
 assert.match(canonical,/chat\.openai\.com'\]\.includes\(location\.hostname\)/,'The canonical script must keep its origin guard');
-YAML.parse(await readFile('codemagic.yaml','utf8'));YAML.parse(await readFile('.github/workflows/validate.yml','utf8'));
+YAML.parse(await readFile('codemagic.yaml','utf8'));
+for (const file of (await walk('.github/workflows')).filter(f=>/\.ya?ml$/.test(f))) YAML.parse(await readFile(file,'utf8'));
 // Android: well-formed resources and the pieces a background run depends on.
+// Windows may expose an inactive Microsoft Store python3 alias even when Python
+// is installed as python.exe or through the standard py launcher.
+const pythonCandidates=process.env.PYTHON?[[process.env.PYTHON]]:process.platform==='win32'?[['python3'],['python'],['py','-3']]:[['python3'],['python']];
+const python=pythonCandidates.find(([command,...args])=>spawnSync(command,[...args,'-I','-c','import xml.etree.ElementTree'],{encoding:'utf8',timeout:10000,windowsHide:true}).status===0);
+assert.ok(python,'Python 3 with ElementTree is required; set PYTHON to its executable path.');
 for (const file of (await walk('android/app/src/main/res')).filter(f=>f.endsWith('.xml')).concat('android/app/src/main/AndroidManifest.xml')) {
-  const parsed=spawnSync('python3',['-I','-c','import sys,xml.etree.ElementTree as E;E.parse(sys.argv[1])',file],{encoding:'utf8'});
+  const parsed=spawnSync(python[0],[...python.slice(1),'-I','-c','import sys,xml.etree.ElementTree as E;E.parse(sys.argv[1])',file],{encoding:'utf8',timeout:10000,windowsHide:true});
   assert.equal(parsed.status,0,`${file}: ${parsed.stderr}`);
 }
 const manifestXml=await readFile('android/app/src/main/AndroidManifest.xml','utf8');

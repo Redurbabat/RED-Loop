@@ -6,6 +6,10 @@ workers_dev = true
 # Deploy with: npx wrangler deploy
 # Requires a Cloudflare account and Wrangler authentication.
 
+# Workers Builds currently invokes Wrangler directly, so generate assets there too.
+[build]
+command = "npm run build"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
@@ -24,4 +28,13 @@ tag = "v1-cloud-jobs"
 new_sqlite_classes = ["RedLoopJobs"]
 
 [ai]
+binding = "AI"
+
+# Branch previews never bind to the production Durable Object namespace.
+# Keep classes/migrations above; Wrangler provisions separate preview storage.
+[[previews.durable_objects.bindings]]
+name = "JOBS"
+class_name = "RedLoopJobs"
+
+[previews.ai]
 binding = "AI"

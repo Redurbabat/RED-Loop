@@ -53,3 +53,43 @@ The repository already contains a `vendor/userscripts/` upstream snapshot, inclu
 - [WKWebView and WKUserScript](https://developer.apple.com/documentation/webkit/wkwebview)
 - [Codemagic native iOS workflows](https://docs.codemagic.io/yaml-quick-start/building-a-native-ios-app/)
 - [Codemagic signing, including extension profiles](https://docs.codemagic.io/yaml-code-signing/signing-ios/)
+# Master mission local extensions
+
+The existing local job UUID remains the project identity. `local/automation.mjs`
+adds durable agents, policies, fenced queue claims and archived sessions/turns;
+`runner.mjs` executes bounded provider turns and accepts only host-side progress
+observations. `model-capacity.mjs` shares request capacity between queue, chats,
+manager and advice. Known account holds cross model/session boundaries.
+
+`manager.mjs` stores owner/manual or official-SDK plans, independent cross-review,
+task-role mapping and idempotent application into paused jobs using SQLite
+savepoints. `repositories.mjs` resolves only owner-registered clones and disables
+executable Git configuration. `workspaces.mjs` records intent before creating a
+separate generated Git branch/worktree, then verifies the actual result.
+`watchdog.mjs` runs independently to fence expired leases/plans/reservations;
+uncertain external effects never automatically replay.
+
+Official SDK `serveStdio` owns MCP framing/negotiation/validation; the existing
+tool dispatch and scoped HTTP authorization remain canonical. Manager planning
+has no coding tools. Worktree preparation is not arbitrary-process isolation.
+`coding.mjs` passes exact authorized source snapshots to separate tool-free SDK
+workers; `workspace-files.mjs` checks paths, hashes and regular-file identity
+before bounded host-side edits. Durable effect/session records fence partial
+changes. `git-commits.mjs` uses a private index and verified objects, then a
+compare-and-swap on the generated branch; it cannot publish or approve tasks.
+The independent manager report includes these stored host commit observations.
+
+Remote OAuth, sandboxed terminal/test executors, push/PR supervision, native
+local-server app and hardware acceptance remain distinct incomplete layers.
+See [automation](automation.md), [manager/workspaces](manager-workspaces.md),
+[coding edits](coding-source-edits.md) and [local commits](coding-git-commits.md)
+for actual capabilities and setup.
+
+`verification.mjs` creates immutable authorized-source snapshots and durable
+verification/container receipts. `docker-runtime.mjs` exposes only fixed local
+Linux Docker operations with image/identity/configuration checks, no CLI context
+or generic daemon access. Actual exit status plus current source hashes is host
+evidence, not an agent assertion. The separate watchdog can stop only verified
+expired/paused-project containers after a host process crash. See
+[container verification](container-verification.md); real Linux CI acceptance is
+separate from controlled-runtime unit tests.
