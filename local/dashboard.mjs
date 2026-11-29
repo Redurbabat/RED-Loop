@@ -10,7 +10,17 @@ async function api(path,body){
 }
 async function run(fn){try{await fn();$('status').textContent='Bereit.';}catch(e){$('status').textContent=e.message;}}
 async function refreshInbox(){
- const [{events},status]=await Promise.all([api('events'),api('status')]);
+ const [{events},status,{actions}]=await Promise.all([api('events'),api('status'),api('chat-actions')]);
+ $('chat-actions').replaceChildren(...actions.map(a=>{
+  const card=el('article');card.append(el('h3',a.title),el('p',a.kind+' · '+a.state),el('pre',a.message));
+  if(a.state==='pending'){
+   const link=el('a','ChatGPT öffnen');link.href=a.target_url;link.target='_blank';link.rel='noopener noreferrer';
+   card.append(link,button('Nachricht kopieren',()=>navigator.clipboard.writeText(a.message)));
+   let field;
+   if(a.kind==='new'){field=el('input');field.type='url';field.placeholder='Link des neu erstellten Chats';field.setAttribute('aria-label','Neuer Chat-Link');card.append(field);}
+   card.append(button('Manuell gesendet bestätigen',async()=>{if(!confirm('Hast du die Nachricht selbst gesendet?'))return;await api('chat-actions/'+a.id,{action:'acknowledge',confirmed:true,revision:a.revision,...(field?{url:field.value}:{})});await refresh();await refreshInbox();}),button('Anfrage verwerfen',async()=>{await api('chat-actions/'+a.id,{action:'cancel',confirmed:true,revision:a.revision});await refreshInbox();}));
+  }return card;
+ }));
  advisorEnabled=status.localAdvisor?.enabled===true;
  const m=status.monitor;
  $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden'+(m.lastError?' · letzte Prüfung fehlgeschlagen':''):'GitHub-Monitor deaktiviert.';
@@ -72,7 +82,7 @@ function render(d){
  }
 }
 $('connect').onclick=()=>run(async()=>{const nextToken=$('token').value;if(token)$('disconnect').onclick();epoch++;token=nextToken;$('token').value='';const status=await api('status');if(status.role!=='owner')throw Error('Für das Dashboard ist der Owner-Token erforderlich.');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
-$('disconnect').onclick=()=>{epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
+$('disconnect').onclick=()=>{epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('chat-actions').replaceChildren();$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
 $('notifications').onclick=()=>run(async()=>{if(!globalThis.Notification)throw Error('Browser-Hinweise sind hier nicht verfügbar.');notificationOptIn=(await Notification.requestPermission())==='granted';if(!notificationOptIn)throw Error('Browser-Hinweise wurden nicht erlaubt.');});
 $('refresh').onclick=()=>run(async()=>{await refresh();await refreshInbox();if(selected)await detail(selected);});
 $('chat').onsubmit=e=>{e.preventDefault();run(async()=>{await api('chats',Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();});};

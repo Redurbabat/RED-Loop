@@ -74,3 +74,7 @@ Run npm run local:setup once to generate the ignored private local.env with thre
 The dashboard's confirmed Pause All action atomically pauses every ready job, preserving active task records. It does not terminate ChatGPT, editors, other processes or previously submitted external actions. Resume only after checking external activity. No automatic global restart is provided.
 
 Use a locally installed offline Ollama model and disable Ollama cloud features (OLLAMA_NO_CLOUD=1 on the Ollama server, verify your version). RED LOOP only makes a loopback request; it cannot enforce the separate Ollama process's network configuration. Cloud-named models are rejected as an additional precaution, not proof of offline execution.
+
+## Priority 1: Claude Code / Codex chat handoffs
+
+The local stdio MCP adapter now exposes loop_prepare_new_chat, loop_prepare_message, loop_prepare_continue, loop_list_chat_actions and loop_get_chat_action. The reporter credential plus explicit confirmation is required to queue a request. Use a unique stable requestId per intentional action. Normal ChatGPT requests are durable manual handoffs, not actual external chat creation or automatic message delivery. The owner opens the target in the dashboard, copies the message, sends it personally and can acknowledge or cancel. For a new chat supply its resulting private conversation URL when acknowledging. Status user_reported_sent is not an independent delivery receipt. Never interpret a pending handoff as a sent message. No remote browser access or ChatGPT authentication is introduced.

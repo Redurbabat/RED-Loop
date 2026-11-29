@@ -7,6 +7,7 @@ import { Store, LoopError } from './store.mjs';
 import { observeGithub } from './github.mjs';
 import { makeMonitor } from './monitor.mjs';
 import { makeLocalAdvisor } from './ollama.mjs';
+import {initHandoffs,handoffs} from './chat-handoff.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -24,9 +25,9 @@ function roleOf(req,{token,readToken,reportToken}) {
 }
 function allow(role,method,path,body){
   if(role==='owner')return true;
-  if(method==='GET')return /^\/api\/v1\/(status|events|chats|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
+  if(method==='GET')return /^\/api\/v1\/(status|events|chats|chat-actions(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
   if(role!=='reporter'||method!=='POST')return false;
-  if(path==='/api/v1/chats'||path==='/api/v1/jobs')return true;
+  if(path==='/api/v1/chats'||path==='/api/v1/jobs'||path==='/api/v1/chat-actions')return true;
   return /^\/api\/v1\/jobs\/[0-9a-f-]{36}\/tasks\/[0-9a-f-]{36}$/i.test(path)&&['report','block'].includes(body?.action);
 }
 async function read(req) {
@@ -42,6 +43,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
   if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
   const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];
   if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
+  initHandoffs(store.db);const chatActions=handoffs(store);
   return createServer(async(req,res)=>{
     try {
       const host=req.headers.host??'';
@@ -62,6 +64,15 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       if(!allow(role,req.method,path.pathname,body))throw new LoopError(403,'Diese Berechtigung erlaubt die Aktion nicht.');
       if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false}});
       if(req.method==='GET'&&path.pathname==='/api/v1/events') return json(res,200,{events:store.inbox()});
+      if(path.pathname==='/api/v1/chat-actions'){
+        if(req.method==='GET')return json(res,200,{actions:chatActions.list()});
+        if(req.method==='POST')return json(res,201,chatActions.create(body));
+      }
+      const chatMatch=path.pathname.match(/^\/api\/v1\/chat-actions\/([0-9a-f-]{36})$/i);
+      if(chatMatch){
+        if(req.method==='GET')return json(res,200,chatActions.get(chatMatch[1]));
+        if(req.method==='POST')return json(res,200,chatActions.action(chatMatch[1],body));
+      }
       if(path.pathname==='/api/v1/chats') {
         if(req.method==='GET') return json(res,200,{chats:store.chats()});
         if(req.method==='POST') return json(res,201,store.registerChat(body));

@@ -84,7 +84,7 @@ test('local MCP defaults read-only and requires explicit confirmation for enable
  const call=(h,id,method,params)=>h({jsonrpc:'2.0',id,method,params});
  const setup=async h=>{await call(h,1,'initialize',{protocolVersion:'2025-11-25'});await h({jsonrpc:'2.0',method:'notifications/initialized'});};
  const ro=adapter({request});await setup(ro);
- const list=await call(ro,2,'tools/list');assert.equal(list.result.tools.length,3);
+ const list=await call(ro,2,'tools/list');assert.equal(list.result.tools.length,5);
  const denied=await call(ro,3,'tools/call',{name:'loop_create_job',arguments:{confirmed:true}});assert.equal(denied.result.isError,true);assert.equal(calls.length,0);
  const rw=adapter({request,writeEnabled:true});await setup(rw);
  const missing=await call(rw,4,'tools/call',{name:'loop_register_chat',arguments:{title:'A',url:'https://chatgpt.com/c/12345678'}});assert.equal(missing.result.isError,true);
@@ -213,4 +213,29 @@ test('setup generates three distinct credentials and refuses overwrite',async()=
  if(process.platform!=='win32')assert.equal(statSync(file).mode&0o777,0o600);
  assert.throws(()=>setupLocal(file));assert.equal(readFileSync(file,'utf8'),text);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('MCP chat requests are durable and idempotent, with owner-only manual acknowledgment',async()=>{
+ const {initHandoffs,handoffs}=await import('../local/chat-handoff.mjs');
+ const s=new Store(':memory:');try{
+ initHandoffs(s.db);const h=handoffs(s);
+ const args={confirmed:true,kind:'new',title:'Project',message:'Start work',requestId:'chat-request-123'};
+ const a=h.create(args);assert.equal(a.state,'pending');assert.equal(a.target_url,'https://chatgpt.com/');
+ assert.equal(h.create(args).id,a.id);assert.throws(()=>h.create({...args,message:'Changed'}));
+ const sent=h.action(a.id,{action:'acknowledge',confirmed:true,revision:0,url:'https://chatgpt.com/c/12345678'});
+ assert.equal(sent.state,'user_reported_sent');assert.ok(sent.chat_id);
+ const c=h.create({confirmed:true,kind:'continue',title:'Continue',chatId:sent.chat_id,requestId:'chat-request-456'});
+ assert.match(c.message,/Weiter/);assert.equal(c.target_url,'https://chatgpt.com/c/12345678');
+ assert.throws(()=>h.action(c.id,{action:'cancel',confirmed:true,revision:99}));
+ }finally{s.close();}
+});
+test('reporter can queue chat handoff but cannot acknowledge delivery',async()=>{
+ const s=new Store(':memory:'),owner='o'.repeat(48),reporter='r'.repeat(48),server=makeServer({store:s,token:owner,reportToken:reporter});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port+'/api/v1/';
+ const req=(token,path,body)=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ try{
+ const response=await req(reporter,'chat-actions',{confirmed:true,kind:'new',title:'Chat',message:'Hello',requestId:'chat-request-789'});assert.equal(response.status,201);
+ const a=await response.json();assert.equal((await req(reporter,'chat-actions/'+a.id,{confirmed:true,revision:0,action:'acknowledge',url:'https://chatgpt.com/c/12345678'})).status,403);
+ assert.equal((await req(owner,'chat-actions/'+a.id,{confirmed:true,revision:0,action:'acknowledge',url:'https://chatgpt.com/c/12345678'})).status,200);
+ }finally{await new Promise(r=>server.close(r));s.close();}
 });

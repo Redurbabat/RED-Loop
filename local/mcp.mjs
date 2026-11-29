@@ -8,6 +8,11 @@ const id={type:'string',pattern:'^[0-9a-f-]{36}$'};
 const rev={type:'integer',minimum:0};
 const schema=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
 const defs=[
+ {name:'loop_list_chat_actions',description:'List prepared normal ChatGPT chat actions and their actual handoff state. No conversation scraping.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
+ {name:'loop_get_chat_action',description:'Read a prepared chat action. User-reported sent is not independently verified.',inputSchema:schema({actionId:id},['actionId']),annotations:{readOnlyHint:true}},
+ {name:'loop_prepare_new_chat',description:'Queue a new normal ChatGPT chat and initial message for manual owner delivery. Does not create an external chat.',inputSchema:schema({confirmed:{const:true},requestId:str,title:str,message:{type:'string',maxLength:12000}},['confirmed','requestId','title','message']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
+ {name:'loop_prepare_message',description:'Queue a message for a registered normal ChatGPT chat. Owner must send manually.',inputSchema:schema({confirmed:{const:true},requestId:str,chatId:id,title:str,message:{type:'string',maxLength:12000}},['confirmed','requestId','chatId','title','message']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
+ {name:'loop_prepare_continue',description:'Queue a continuation for a registered normal ChatGPT chat. No automatic send.',inputSchema:schema({confirmed:{const:true},requestId:str,chatId:id,title:str,message:{type:'string',maxLength:12000}},['confirmed','requestId','chatId','title']),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
  {name:'loop_list_jobs',description:'List local approved or pending RED LOOP jobs. Read only.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:'loop_get_job',description:'Read job tasks and observed GitHub evidence. Read only.',inputSchema:schema({jobId:id},['jobId']),annotations:{readOnlyHint:true}},
  {name:'loop_list_chats',description:'List manually registered private chat links. Read only.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
@@ -38,6 +43,15 @@ export function adapter({request,writeEnabled=false}){
    if(!tools.some(t=>t.name===name)||!a||typeof a!=='object'||Array.isArray(a))throw Error('Unknown tool or invalid arguments');
    let result;
    switch(name){
+    case 'loop_list_chat_actions':result=await request('chat-actions');break;
+    case 'loop_get_chat_action':if(!validId(a.actionId))throw Error('Invalid action ID');result=await request('chat-actions/'+a.actionId);break;
+    case 'loop_prepare_new_chat':
+    case 'loop_prepare_message':
+    case 'loop_prepare_continue':{
+     if(a.confirmed!==true)throw Error('Explicit user approval required');
+     const kind={loop_prepare_new_chat:'new',loop_prepare_message:'message',loop_prepare_continue:'continue'}[name];
+     result=await request('chat-actions',{confirmed:true,kind,requestId:a.requestId,title:a.title,chatId:a.chatId,message:a.message});break;
+    }
     case 'loop_list_jobs':result=await request('jobs');break;
     case 'loop_list_chats':result=await request('chats');break;
     case 'loop_get_job':if(!validId(a.jobId))throw Error('Invalid job ID');result=await request('jobs/'+a.jobId);break;
