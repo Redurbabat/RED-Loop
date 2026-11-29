@@ -105,3 +105,7 @@ On macOS, `bash scripts/ios-ci.sh` executes XCTest on an available iPhone simula
 The pre-existing `vendor/userscripts/` snapshot is retained unchanged and is not linked into the new RED Loop app. It has its own GPL-3.0 license. The optional standalone Userscripts host remains a separate product.
 
 ChatGPT's DOM can change. Automation consumes usage and is subject to the service's terms and limits. Physical Safari/iPhone verification is required before treating this test preview as a release.
+
+## Local orchestration preview
+
+A separate Node.js 22.16+ and SQLite service manages private chat links, task dependencies, manual review and observed GitHub evidence. Start with `npm run local:server` after configuring a private token. It does not send ChatGPT messages or merge code. See [setup and boundaries](docs/local-orchestrator.md). Existing app and cloud flows remain separate.

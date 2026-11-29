@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let token='',selected=null,epoch=0,inboxSeen=null,notificationOptIn=false,refreshTimer=null;
+let token='',selected=null,epoch=0,inboxSeen=null,notificationOptIn=false,refreshTimer=null,knownJobs=[],jobRequest=null,creating=false;
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 function button(text,fn){const b=el('button',text);b.type='button';b.onclick=()=>run(fn);return b;}
 async function api(path,body){
@@ -22,8 +22,17 @@ async function refreshInbox(){
 }
 async function refresh(){
  const [{chats},{jobs}]=await Promise.all([api('chats'),api('jobs')]);
+ const choice=$('chats').value;
  $('chats').replaceChildren(new Option('Kein Chat',''),...chats.map(c=>new Option(c.title,c.id)));
- $('jobs').replaceChildren(...jobs.map(j=>{const a=el('article');a.append(el('h3',j.title),el('p',j.state+' · '+j.done+'/'+j.total),button('Öffnen',()=>detail(j.id)));return a;}));
+ if(chats.some(c=>c.id===choice))$('chats').value=choice;
+ $('chat-list').replaceChildren(...chats.map(c=>{const a=el('a',c.title);a.href=c.url;a.target='_blank';a.rel='noopener noreferrer';const row=el('p');row.append(a);return row;}));
+ knownJobs=jobs;
+ $('summary').textContent=jobs.length+' Aufträge · '+jobs.filter(j=>j.state==='ready').length+' bereit · '+jobs.reduce((n,j)=>n+j.done,0)+' von '+jobs.reduce((n,j)=>n+j.total,0)+' Aufgaben freigegeben';
+ renderJobs();
+}
+function renderJobs(){
+ const filter=$('job-filter').value.trim().toLowerCase();
+ $('jobs').replaceChildren(...knownJobs.filter(j=>(j.title+' '+j.repository+' '+j.state).toLowerCase().includes(filter)).map(j=>{const a=el('article');a.append(el('h3',j.title),el('p',j.state+' · '+j.done+'/'+j.total));const bar=el('progress');bar.max=j.total;bar.value=j.done;bar.setAttribute('aria-label','Freigegebene Aufgaben');a.append(bar,button('Öffnen',()=>detail(j.id)));return a;}));
 }
 async function detail(id){
  selected=id;const d=await api('jobs/'+id);if(selected===id)render(d);
@@ -51,9 +60,10 @@ function render(d){
   root.append(card);
  }
 }
-$('connect').onclick=()=>run(async()=>{epoch++;token=$('token').value;$('token').value='';await api('status');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
-$('disconnect').onclick=()=>{epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
+$('connect').onclick=()=>run(async()=>{const nextToken=$('token').value;if(token)$('disconnect').onclick();epoch++;token=nextToken;$('token').value='';await api('status');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
+$('disconnect').onclick=()=>{epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
 $('notifications').onclick=()=>run(async()=>{if(!globalThis.Notification)throw Error('Browser-Hinweise sind hier nicht verfügbar.');notificationOptIn=(await Notification.requestPermission())==='granted';if(!notificationOptIn)throw Error('Browser-Hinweise wurden nicht erlaubt.');});
 $('refresh').onclick=()=>run(async()=>{await refresh();await refreshInbox();if(selected)await detail(selected);});
 $('chat').onsubmit=e=>{e.preventDefault();run(async()=>{await api('chats',Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();});};
-$('job').onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object.fromEntries(new FormData(e.target));d.chatId=d.chatId||null;d.pr=d.pr?Number(d.pr):null;d.tasks=d.tasks.split('\n').filter(s=>s.trim()).map(line=>{const pos=line.indexOf('|');if(pos<0)throw Error('Jede Aufgabe benötigt ein Abnahmekriterium nach |.');return {title:line.slice(0,pos).trim(),acceptance:line.slice(pos+1).trim()};});const r=await api('jobs',d);e.target.reset();await refresh();await detail(r.job.id);});};
+$('job-filter').oninput=renderJobs;
+$('job').onsubmit=e=>{e.preventDefault();if(creating)return;creating=true;run(async()=>{const d=Object.fromEntries(new FormData(e.target));d.chatId=d.chatId||null;d.pr=d.pr?Number(d.pr):null;d.tasks=d.tasks.split('\n').filter(s=>s.trim()).map(line=>{const pos=line.indexOf('|');if(pos<0)throw Error('Jede Aufgabe benötigt ein Abnahmekriterium nach |.');return {title:line.slice(0,pos).trim(),acceptance:line.slice(pos+1).trim()};});const payload=JSON.stringify(d);if(!jobRequest||jobRequest.payload!==payload)jobRequest={payload,id:crypto.randomUUID()};d.requestId=jobRequest.id;const r=await api('jobs',d);jobRequest=null;e.target.reset();await refresh();await detail(r.job.id);}).finally(()=>{creating=false;});};

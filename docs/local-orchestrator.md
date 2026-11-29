@@ -50,3 +50,9 @@ Set RED_LOOP_GITHUB_POLL_SECONDS=300 (minimum 300, maximum 86400) and supply a p
 ## 24/7 host setup
 
 Linux: use the example user systemd unit in local/deploy/ after editing the working directory and providing a private environment file. Enable lingering only if you deliberately want the account's service to run without a login. Windows: use Task Scheduler with a dedicated non-admin user, a private launcher loading a protected environment file, and the exact Node executable; set restart-on-failure and do not run concurrent instances. The OS configuration and actual 24-hour host test remain manual acceptance gates.
+
+## Duplicate prevention and integration boundaries
+
+Use a stable requestId when retrying job registration. The same normalized payload and request ID return the existing job; a different payload with the same ID is rejected. The MCP write tool requires this ID. Only one job can be ready for the same repository/branch. Paused jobs are not proof that external edits have stopped; users must check external editors before assigning the branch to another job. For independent work use separate branches.
+
+RED ID pilot PR #34 is separate and provides identity:read only. It cannot authorize local workspace modifications. The local service keeps its independent bearer credential. A remote RED MCP bridge requires an explicitly approved app scope, proper remote authorization, a private route and client acceptance testing; do not treat the local stdio adapter as a ChatGPT OAuth endpoint.
