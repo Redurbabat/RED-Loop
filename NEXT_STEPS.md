@@ -1,5 +1,11 @@
 # Next steps
 
+Latest fully observed remote success: `aff0b05` (Windows/Linux, full browser/web,
+iOS simulator/archive, Android, Cloudflare Preview and GitGuardian). Optional
+[Linux container verification](docs/container-verification.md) now has seven
+controlled-runtime tests, shared source/hash evidence and independent cleanup;
+finish full-suite and actual Linux container acceptance for the new slice.
+
 Latest implemented slices: P0 fixed and all remote checks passed at `d4e10ec`;
 queue/watchdog/context at `bc77b9d` passed full remote Windows/Linux/web/iOS/
 Android plus Cloudflare Preview. Five manager planning modes, official MCP
@@ -11,8 +17,8 @@ Immediate remaining P2 work:
 
 The optional [controlled source-edit lane](docs/coding-source-edits.md) now
 connects tool-free SDK generation to real authorized worktree changes and
-durable effect/session records. It always stops at owner review. Finish its
-local/remote acceptance before relying on this new lane.
+durable effect/session records. It always stops at owner review. Its complete
+local/remote acceptance passed; live SDK account/model acceptance remains open.
 The following [owner-only Git commit operation](docs/coding-git-commits.md)
 records/verifies actual parent/tree/commit objects and supports explicit adoption
 after an interrupted reference update. It does not publish or approve a task.

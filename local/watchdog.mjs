@@ -4,6 +4,8 @@ import {resolve, dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {Store} from './store.mjs';
 import {makeAutomation} from './automation.mjs';
+import {makeDockerRuntime} from './docker-runtime.mjs';
+import {makeVerificationRecovery} from './verification.mjs';
 
 export function inspectHost({store, automation, directory = '.', memory = freemem, disk = statfsSync}) {
   const recovery = automation.reconcile();
@@ -22,24 +24,31 @@ export function inspectHost({store, automation, directory = '.', memory = freeme
     externalChecks:{network:'not_observed', githubCI:'see_project_evidence', backup:'not_observed'}};
 }
 
-export function main() {
+export async function main() {
   if (process.argv.slice(2).some(a => a !== '--once')) throw Error('Usage: node local/watchdog.mjs [--once]');
   const file = resolve(process.env.RED_LOOP_LOCAL_DB ?? 'red-loop-local-data/loop.sqlite');
   // Watchdog must never create a fresh empty database when the service is down.
   if (!lstatSync(file).isFile() || lstatSync(file).isSymbolicLink()) throw Error('Existing regular database required.');
   const store = new Store(file), automation = makeAutomation(store,{maxConcurrent:Number(process.env.RED_LOOP_MAX_CONCURRENT??2),providerConcurrency:Number(process.env.RED_LOOP_PROVIDER_CONCURRENT??1)});
+  const verificationRecovery=process.env.RED_LOOP_VERIFY_IMAGE?makeVerificationRecovery(store,{runtime:makeDockerRuntime({socketPath:process.env.RED_LOOP_DOCKER_SOCKET}),directory:resolve('red-loop-local-data/verification-snapshots')}):null;
+  let currentCheck=null,closing=false;
   const inspect = () => {
+    if(currentCheck)return currentCheck;
+    currentCheck=(async()=>{
     try {
+      const verification=await verificationRecovery?.tick();
       const report = inspectHost({store, automation, directory:dirname(file)});
       // Diagnostics are intentionally generic: no tasks, chats or credentials.
-      console.log(JSON.stringify(report));
+      console.log(JSON.stringify({...report,verification:verification??{configured:false}}));
       if (!report.integrity) process.exitCode = 1;
     } catch { console.error('Watchdog inspection failed.'); process.exitCode = 1; }
+    finally{currentCheck=null;}
+    })();return currentCheck;
   };
-  inspect();
+  await inspect();
   if (process.argv.includes('--once')) { store.close(); return; }
   const timer = setInterval(inspect, 10000);
-  const close = () => {clearInterval(timer); store.close();};
+  const close = async () => {if(closing)return;closing=true;clearInterval(timer); await currentCheck;store.close();};
   process.once('SIGINT', close); process.once('SIGTERM', close);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(()=>{console.error('Watchdog could not start safely.');process.exitCode=1;});

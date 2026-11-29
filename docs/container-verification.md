@@ -1,0 +1,130 @@
+# Isolated Linux verification
+
+This optional worker executes an owner-approved Node command in a local Linux
+container and records the actual exit status. It tests a read-only copy of the
+run's exact authorized source files; it does not mount the worktree, Git data,
+database, credentials, Docker socket or arbitrary host directories. It does not
+approve tasks, publish commits, merge or release. The default server is unchanged
+until the owner explicitly configures a runtime image.
+
+## Host configuration
+
+Use a reviewed local Linux Docker Engine with cgroup v2, working CPU/RAM/swap/PID
+limits, default seccomp and runc. The socket must be a real local Unix socket
+owned by root or the service user and not world-writable. Docker CLI contexts,
+remote TCP daemons, registry logins/pulls and inherited Docker environment/config
+are not used. Windows fails closed; there is no unrestricted local-shell fallback.
+The development laptop's installed Docker CLI has no running Linux-engine pipe.
+
+Prefer a dedicated rootless daemon on the eventual mini-PC. Access to a rootful
+Docker socket is administrative host authority; keep both the daemon socket and
+the RED LOOP owner API private. The fixed worker API deliberately exposes no
+generic Docker operation. Rootless host installation/resource acceptance is
+separate from the real-container CI test and still needs target-host validation.
+
+Preload and review an official Node image outside the worker, then use its
+immutable digest. For example, after explicitly approving the official image:
+
+```sh
+docker pull node:22-bookworm-slim
+docker image inspect node:22-bookworm-slim --format '{{index .RepoDigests 0}}'
+```
+
+In the protected local environment file set `RED_LOOP_VERIFY_IMAGE` to the
+returned `node@sha256:...` reference, not a mutable tag. Optionally set
+`RED_LOOP_DOCKER_SOCKET` to the absolute rootless socket path; the default is
+`/var/run/docker.sock`. The selected image must be available locally, Linux and
+declare no automatic volumes. This lane expects `/usr/local/bin/node` in the
+image. No image is downloaded or installed by an API call. The existing private
+repository registry, run worktree and immutable coding-file authority are
+required. This is a verification container, not a second RED LOOP server or DB.
+
+## Owner API
+
+```http
+POST /api/v1/runs/<run UUID>/verifications
+Authorization: Bearer <owner token>
+Content-Type: application/json
+
+{"confirmed":true,"requestId":"<new UUID>","expectedHead":"<exact SHA>","command":["node","--test","tests/example.test.mjs"]}
+```
+
+The run must be in owner review and the project/agent active. HEAD must match
+the supplied SHA. The command is an argument array starting with `node`, at
+most 64 bounded arguments; no host shell or owner-supplied runtime flags are
+interpreted. Repository scripts may use tools already present in the approved
+image, entirely inside the container. Dependencies must already be in that
+image or selected source; there is no network/package install or writable
+project tree. This initial worker supports Node-based verification, not Xcode,
+native Windows tools or arbitrary project environments.
+
+Owner `GET /runs/<id>/verifications` lists the run's receipts, and
+`GET /verifications/<id>` includes the exact command, image/commit/source hashes,
+actual exit status, bounded stdout/stderr, cleanup status and current source
+validity. Reader/reporter tokens cannot access this command/log boundary.
+`POST /verifications/<id>/action` with `confirmed:true,action:"stop"` cancels
+only that recorded operation. Stable request IDs never re-execute a command;
+changing the request payload under the same ID fails.
+
+## Enforced runtime and evidence
+
+The host creates a private source snapshot (existing UTF-8/file/path/secret
+checks apply), then seals files/directories read-only. The container uses UID/GID
+65534, a read-only root, no network, all capabilities dropped, no privilege gain,
+private PID/IPC/cgroup boundaries, default seccomp, 512 MiB memory with no extra
+swap, one CPU, 64 PIDs and 256 file descriptors. `/tmp` is a bounded 64 MiB
+noexec/nosuid/nodev tmpfs. There are no additional mounts or inherited server
+credentials. The host inspects the actual container identity/configuration before
+starting it and refuses weakened/unverifiable settings. Docker Engine API v1.45
+is used over the configured Unix socket; unsupported engines fail closed.
+
+Only one verification runs at a time, with at least 1 GiB available host RAM and
+a 30-second default execution budget (bounded constructor maximum five minutes).
+Pause/stop and timeout fence late results even if an adapter ignores abort.
+Output is bounded to 128 KiB; daemon logs are bounded separately. No model text
+can supply a passing result. Exit zero, no OOM and matching current selected
+source hashes are required for `passed:true`. Later source edits make
+`validForCurrentSource:false`; old passing evidence is never silently applied to
+new code. A chosen command's successful exit proves that command on that source
+snapshot, not unrelated tests or final project acceptance.
+
+Coding observations include up to three recent matching host test receipts;
+manager reports expose persisted exit/hash evidence separately from model reports
+and omit command output. Tasks remain in review. Source fingerprints do not change
+merely because an identical test was rerun, preventing artificial progress loops.
+
+## Crash and cleanup
+
+SQLite stores intent, unique container name, source/image IDs and deadline before
+execution, and container ID before starting. An uncertain create/start/wait is
+never replayed. Cleanup inspects exact name, ID when known, image, run/operation
+labels, command, mounts and constraints before killing/removing a container.
+Only service-generated snapshot directories beneath the private root are removed;
+no source/worktree deletion, Docker prune or arbitrary container removal exists.
+
+With the same protected environment, the independent `local/watchdog.mjs`
+stops verified expired/paused-project containers and cleans snapshots even when
+the request server has crashed. It never starts a command. Failed cleanup stays
+uncertain and blocks another verification until independently resolved. Server
+shutdown also cancels owned operations. A daemon outage is an explicit incomplete
+cleanup, never evidence that a process stopped. Keep watchdog and server under
+separate OS supervision as described in the deployment docs.
+
+## Acceptance
+
+Local controlled-runtime tests cover schema/isolation refusal, log framing and
+UTF-8/output bounds, exact snapshots and idempotency, nonzero exit/stale source,
+ignored cancellation, uncertain cleanup, independent DB observation and HTTP
+scope separation. These tests are not proof of real container isolation.
+
+The Linux CI step separately preloads an official image, resolves its digest and
+executes `tests/integration/docker-verification.mjs` without skips. It checks
+actual nonroot identity, seccomp/capabilities/privilege flags, kernel cgroup limits,
+network denial, excluded secrets/Git/DB/socket, real passing/failing exit status,
+timeout kill and independent watchdog recovery after an abruptly exiting host
+process leaves a real container running. Remote execution evidence must be
+observed before claiming this acceptance passed.
+
+Primary references: [Docker Engine API](https://docs.docker.com/reference/api/engine/version/v1.45/),
+[Docker container isolation/resources](https://docs.docker.com/engine/containers/run/),
+[rootless Docker](https://docs.docker.com/engine/security/rootless/).

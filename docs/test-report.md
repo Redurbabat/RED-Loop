@@ -264,3 +264,20 @@ reconciles the index. This test passed on Windows (56.7 seconds), with main stil
 at the original SHA and exactly one new commit. It adds one case: 293 total /
 94 local. The prior complete 292-test suite and this additional case were run;
 a complete 293-test local rerun is not claimed.
+
+Exact follow-up `aff0b05` then passed the complete remote
+[Windows/Linux local CI](https://github.com/Redurbabat/RED-Loop/actions/runs/46279566990),
+[web/browser, Windows and iOS simulator/archive](https://github.com/Redurbabat/RED-Loop/actions/runs/46279567020),
+[Android](https://github.com/Redurbabat/RED-Loop/actions/runs/46279566979),
+Cloudflare Preview and GitGuardian. This includes the additional actual Git
+process-exit test on both host platforms.
+
+### Linux source-snapshot verification
+
+Seven controlled-runtime cases pass locally, and all 46 affected manager,
+automation and verification regressions pass. Static checks pass with the new
+Docker Engine API, verification/recovery modules and Linux CI step. These prove
+the domain/authority/error boundaries, not that a real container was isolated.
+The complete local Node suite is running. The new separate Linux CI acceptance
+will execute real containers and an independent watchdog after host-process exit;
+its outcome remains unobserved until the corresponding remote run completes.

@@ -1,5 +1,6 @@
 import {LoopError} from './store.mjs';
 import {sourcePath,sourceText,sourceHash,workspaceFiles} from './workspace-files.mjs';
+import {verificationFingerprint} from './docker-runtime.mjs';
 
 const fail=(status,message)=>{throw new LoopError(status,message);};
 export const editSchema={type:'object',additionalProperties:false,required:['summary','edits'],properties:{summary:{type:'string',minLength:1,maxLength:4000},edits:{type:'array',maxItems:20,items:{type:'object',additionalProperties:false,required:['path','beforeHash','content'],properties:{path:{type:'string'},beforeHash:{type:['string','null']},content:{type:'string',maxLength:131072}}}}}};
@@ -16,7 +17,9 @@ export function makeCodingEngine(store,{automation,workspaces,providers={},files
   function observation(id){
     const w=workspace(id),p=policy(id),snapshot=files(w.path).snapshot(p.readablePaths);
     const changed=snapshot.filter(f=>f.hash!==p.initialHashes[f.path]).map(f=>f.path);
-    return {commit:w.observation.commit,branch:w.branch,changedFiles:changed,tests:[],errors:[],progressKey:sourceHash(JSON.stringify(snapshot.map(({path,hash})=>({path,hash})))),observedAt:new Date().toISOString(),verification:'host_file_hashes_no_tests_executed'};
+    const fingerprint=sourceHash(verificationFingerprint(snapshot));
+    const tests=db.prepare("SELECT name FROM sqlite_master WHERE name='loop_verifications'").get()?db.prepare("SELECT id,command,image_ref,result FROM loop_verifications WHERE run_id=? AND state='finished' AND source_hash=? ORDER BY created DESC LIMIT 3").all(id,fingerprint).map(row=>{const r=JSON.parse(row.result);return {id:row.id,commandHash:sourceHash(row.command),commandPreview:row.command.slice(0,256),exitCode:r.exitCode,passed:r.passed,image:row.image_ref,sourceHash:fingerprint,observedAt:r.observedAt};}):[];
+    return {commit:w.observation.commit,branch:w.branch,changedFiles:changed,tests,errors:[],progressKey:fingerprint,observedAt:new Date().toISOString(),verification:tests.length?'host_file_hashes_and_container_exit':'host_file_hashes_no_tests_executed'};
   }
   return {
     status:()=>({enabled:true,mode:'structured_source_edits',providers:Object.keys(providers),terminal:false}),

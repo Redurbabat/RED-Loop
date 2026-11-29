@@ -84,3 +84,12 @@ local-server app and hardware acceptance remain distinct incomplete layers.
 See [automation](automation.md), [manager/workspaces](manager-workspaces.md),
 [coding edits](coding-source-edits.md) and [local commits](coding-git-commits.md)
 for actual capabilities and setup.
+
+`verification.mjs` creates immutable authorized-source snapshots and durable
+verification/container receipts. `docker-runtime.mjs` exposes only fixed local
+Linux Docker operations with image/identity/configuration checks, no CLI context
+or generic daemon access. Actual exit status plus current source hashes is host
+evidence, not an agent assertion. The separate watchdog can stop only verified
+expired/paused-project containers after a host process crash. See
+[container verification](container-verification.md); real Linux CI acceptance is
+separate from controlled-runtime unit tests.

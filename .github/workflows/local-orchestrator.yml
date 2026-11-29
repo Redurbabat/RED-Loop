@@ -4,6 +4,8 @@ on:
     paths:
       - 'local/**'
       - 'tests/local-*.test.mjs'
+      - 'tests/helpers/**'
+      - 'tests/integration/docker-verification.mjs'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/local-orchestrator.yml'
@@ -12,6 +14,8 @@ on:
     paths:
       - 'local/**'
       - 'tests/local-*.test.mjs'
+      - 'tests/helpers/**'
+      - 'tests/integration/docker-verification.mjs'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/local-orchestrator.yml'
@@ -32,6 +36,15 @@ jobs:
       - run: npm ci
       - run: node --test tests/local-*.test.mjs
       - run: node --check local/dashboard.mjs
+      - name: Preload official Node image for actual Linux isolation acceptance
+        if: runner.os == 'Linux'
+        run: |
+          docker pull node:22-bookworm-slim
+          image_ref="$(docker image inspect node:22-bookworm-slim --format '{{index .RepoDigests 0}}')"
+          printf 'RED_LOOP_TEST_DOCKER_IMAGE=%s\n' "$image_ref" >> "$GITHUB_ENV"
+      - name: Exercise real Linux container verification and independent crash recovery
+        if: runner.os == 'Linux'
+        run: node --test tests/integration/docker-verification.mjs
       - name: Validate Linux host installer syntax
         if: runner.os == 'Linux'
         run: bash -n local/deploy/install-linux.sh
