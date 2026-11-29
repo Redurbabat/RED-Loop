@@ -57,6 +57,12 @@ export class Store {
     this.db.exec('DELETE FROM events WHERE id <= (SELECT COALESCE(MAX(id),0)-10000 FROM events)');
   }
   chats() { return this.db.prepare('SELECT * FROM chats ORDER BY created DESC').all(); }
+  inbox() {
+    return this.db.prepare("SELECT e.id,e.job_id,e.kind,e.detail,e.created,j.title AS job_title FROM events e JOIN jobs j ON j.id=e.job_id WHERE e.kind IN ('task_block','task_report','job_completed') ORDER BY e.id DESC LIMIT 100").all();
+  }
+  monitorJobs() {
+    return this.db.prepare("SELECT * FROM jobs WHERE state='ready' ORDER BY COALESCE(json_extract(github,'$.observedAt'),'') ASC,created ASC").all().map(rowJob);
+  }
   registerChat(input) {
     object(input);
     const url = chatUrl(input.url);
@@ -180,6 +186,7 @@ export class Store {
       const state = tasks.every(t=>t.state==='done')?'completed':tasks.some(t=>t.state==='blocked')?'blocked':action==='reopen'?'paused':detail.job.state;
       this.bump(id,state);
       this.event(id,'task_'+action,task.task_key);
+      if(state==='completed') this.event(id,'job_completed','Alle Aufgaben wurden manuell freigegeben.');
       return this.get(id);
     });
   }
@@ -187,8 +194,10 @@ export class Store {
     return this.tx(() => {
       const detail = this.get(id);
       if (detail.job.revision !== revision) fail(409,'Auftrag wurde während der GitHub-Prüfung geändert.');
-      this.db.prepare('UPDATE jobs SET github=?,revision=revision+1,updated=? WHERE id=?').run(JSON.stringify(snapshot),now(),id);
-      this.event(id,'github_observed','GitHub-Snapshot erfasst; keine automatische Aufgabenfreigabe.');
+      const strip=value=>{if(!value)return null;const {observedAt,...rest}=value;return rest;};
+      const changed=JSON.stringify(strip(detail.job.github))!==JSON.stringify(strip(snapshot));
+      this.db.prepare('UPDATE jobs SET github=?,revision=revision+?,updated=? WHERE id=?').run(JSON.stringify(snapshot),changed?1:0,now(),id);
+      if(changed)this.event(id,'github_observed','GitHub-Snapshot erfasst; keine automatische Aufgabenfreigabe.');
       return this.get(id);
     });
   }

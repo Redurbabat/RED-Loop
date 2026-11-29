@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Store, LoopError } from './store.mjs';
 import { observeGithub } from './github.mjs';
+import { makeMonitor } from './monitor.mjs';
 
 const maxBody=1024*1024;
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
@@ -21,9 +22,8 @@ async function read(req) {
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
 const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css']]);
-export function makeServer({store,token,githubToken,fetcher,allowedHosts=[],allowedOrigins=[]}) {
+export function makeServer({store,token,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null}) {
   if(typeof token!=='string'||token.length<32||token.length>512||/[\r\n]/.test(token)) throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
-  const activeChecks=new Set();
   return createServer(async(req,res)=>{
     try {
       const host=req.headers.host??'';
@@ -39,7 +39,8 @@ export function makeServer({store,token,githubToken,fetcher,allowedHosts=[],allo
         res.end(readFileSync(new URL('./'+name,import.meta.url))); return;
       }
       if(!authorized(req,token)) throw new LoopError(401,'Anmeldung erforderlich.');
-      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',githubConfigured:!!githubToken});
+      if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false}});
+      if(req.method==='GET'&&path.pathname==='/api/v1/events') return json(res,200,{events:store.inbox()});
       if(path.pathname==='/api/v1/chats') {
         if(req.method==='GET') return json(res,200,{chats:store.chats()});
         if(req.method==='POST') return json(res,201,store.registerChat(await read(req)));
@@ -78,9 +79,14 @@ export function main() {
   if(!token||token.length<32||token.length>512||/[\r\n]/.test(token)) throw Error('RED_LOOP_LOCAL_TOKEN fehlt oder ist zu kurz.');
   const store=new Store(resolve(process.env.RED_LOOP_LOCAL_DB??'red-loop-local-data/loop.sqlite'));
   const allowedHosts=(process.env.RED_LOOP_LOCAL_ALLOWED_HOSTS??'').split(',').filter(Boolean);
-  const server=makeServer({store,token,githubToken:process.env.RED_LOOP_GITHUB_TOKEN,allowedHosts});
-  server.listen(port,'127.0.0.1',()=>console.log('RED LOOP lokal: http://127.0.0.1:'+port));
-  const shutdown=()=>server.close(()=>{store.close();});
+  const activeChecks=new Set(),githubToken=process.env.RED_LOOP_GITHUB_TOKEN;
+  const interval=Number(process.env.RED_LOOP_GITHUB_POLL_SECONDS??0);
+  if(!Number.isInteger(interval)||interval<0)throw Error('Ungültiges GitHub-Intervall.');
+  const monitor=interval?makeMonitor({store,token:githubToken,intervalSeconds:interval,activeChecks}):null;
+  const server=makeServer({store,token,githubToken,allowedHosts,activeChecks,monitor});
+  server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();});
+  let closing=false;
+  const shutdown=()=>{if(closing)return;closing=true;monitor?.stop();server.close(async()=>{await monitor?.drain();store.close();});};
   process.once('SIGINT',shutdown); process.once('SIGTERM',shutdown);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) main();

@@ -90,3 +90,23 @@ test('local MCP defaults read-only and requires explicit confirmation for enable
  const missing=await call(rw,4,'tools/call',{name:'loop_register_chat',arguments:{title:'A',url:'https://chatgpt.com/c/12345678'}});assert.equal(missing.result.isError,true);
  const ok=await call(rw,5,'tools/call',{name:'loop_register_chat',arguments:{confirmed:true,title:'A',url:'https://chatgpt.com/c/12345678'}});assert.equal(ok.result.isError,undefined);assert.equal(calls.length,1);
 });
+
+test('monitor respects pause, timing and manual approval',async()=>{
+ const {makeMonitor}=await import('../local/monitor.mjs');
+ const s=new Store(':memory:');try{
+ let d=s.create(input),id=d.job.id;d=s.action(id,{revision:0,action:'start'});
+ let calls=0;
+ const observe=async()=>{calls++;return {observedAt:new Date().toISOString(),sha:'b'.repeat(40),verification:'observed_only'};};
+ const m=makeMonitor({store:s,token:'read-only-token',observe});
+ assert.equal((await m.tick()).checked,1);assert.equal((await m.tick()).checked,0);assert.equal(calls,1);
+ d=s.get(id);assert.ok(d.tasks.every(t=>t.state==='pending'));d=s.action(id,{revision:d.job.revision,action:'pause'});
+ assert.equal((await m.tick()).checked,0);m.stop();assert.equal((await m.tick()).skipped,true);
+ }finally{s.close();}
+});
+test('inbox contains review and completion events',()=>{
+ const s=new Store(':memory:');try{
+ let d=s.create({...input,tasks:[input.tasks[0]]}),id=d.job.id;d=s.action(id,{revision:0,action:'start'});d=s.next(id,{revision:1});
+ const t=d.tasks[0];d=s.task(id,t.id,{revision:2,action:'report',note:'checked'});assert.equal(s.inbox()[0].kind,'task_report');
+ d=s.task(id,t.id,{revision:3,action:'approve',note:'accepted'});assert.equal(s.inbox()[0].kind,'job_completed');
+ }finally{s.close();}
+});
