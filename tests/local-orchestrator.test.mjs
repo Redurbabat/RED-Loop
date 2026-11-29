@@ -381,3 +381,28 @@ test('mini-PC health probe uses a scoped reader and real loopback endpoint',asyn
   await assert.rejects(checkHost({port:0,token:reader}),/port/);
  }finally{await new Promise(ok=>server.close(ok));s.close();}
 });
+
+test('mini-PC migration restores a verified snapshot into a fresh private directory only',async()=>{
+ const {backupDatabase}=await import('../local/backup.mjs');
+ const {restoreSnapshot}=await import('../local/deploy/restore.mjs');
+ const {mkdirSync,writeFileSync,existsSync}=await import('node:fs');
+ const dir=mkdtempSync(join(tmpdir(),'red-loop-migrate-'));
+ const original=join(dir,'source.sqlite'),snapshot=join(dir,'snapshot.sqlite');
+ const dest=join(dir,'private'),target=join(dest,'loop.sqlite');
+ let s;
+ try{
+  mkdirSync(dest,{mode:0o700});
+  s=new Store(original);const job=s.create(input).job;s.close();s=null;
+  backupDatabase(original,snapshot);
+  writeFileSync(target+'-wal','stale');
+  assert.throws(()=>restoreSnapshot(snapshot,target),/sidecar/);
+  assert.equal(existsSync(target),false);
+  rmSync(target+'-wal');
+  restoreSnapshot(snapshot,target);
+  assert.throws(()=>restoreSnapshot(snapshot,target),/exists/);
+  s=new Store(target);assert.equal(s.get(job.id).job.title,job.title);s.close();s=null;
+  const invalid=join(dir,'bad.sqlite');writeFileSync(invalid,'not a database');
+  const fresh=join(dest,'fresh.sqlite');
+  assert.throws(()=>restoreSnapshot(invalid,fresh));assert.equal(existsSync(fresh),false);
+ }finally{s?.close();rmSync(dir,{recursive:true,force:true});}
+});
