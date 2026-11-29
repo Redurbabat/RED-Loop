@@ -39,7 +39,16 @@ network/search and empty
 MCP/app configuration. Claude planning has no built-in tools, denies all tools,
 strict empty MCP configuration, no project/user setting sources, disabled
 unmanaged hooks and a bounded turn/dollar budget. Host-managed policies still
-apply. A planner configuration is not proof of real sandbox behavior: live
+apply. Before starting a Codex thread, a separate read-only official app-server
+`config/read` probe validates the effective manager profile, disabled tools and
+empty MCP configuration. A loaded legacy `sandbox_mode` would override the named
+profile, so it causes `blocked_configuration` before any model call. Probe
+timeout, cancellation, malformed output or unverifiable configuration also
+block planning; raw config is never exposed in errors/logs. No user config is
+rewritten and no login/token-refresh RPC is issued. The probe child process tree
+is terminated after the bounded read. The real pinned CLI passes this check with
+an empty temporary credential-free configuration in automated tests.
+A planner configuration is not proof of real sandbox behavior: live
 acceptance remains required before relying on the integration operationally.
 
 ## Planning API
@@ -120,5 +129,7 @@ cover reader and reporter, invalid input, write gating and real authenticated
 loopback HTTP. This is local stdio, **not** remote OAuth or `@RED LOOP` acceptance.
 
 Primary references: [Codex SDK](https://learn.chatgpt.com/docs/codex-sdk),
+[Codex permissions](https://learn.chatgpt.com/docs/permissions),
+[Codex app-server](https://learn.chatgpt.com/docs/app-server),
 [Claude SDK](https://code.claude.com/docs/en/agent-sdk/typescript),
 [MCP stdio](https://ts.sdk.modelcontextprotocol.io/v2/serving/stdio.html).

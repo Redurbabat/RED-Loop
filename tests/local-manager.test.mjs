@@ -16,6 +16,7 @@ import {makeModelCapacity,activeModelRequests} from '../local/model-capacity.mjs
 import {directoryIdentity,sameDirectory} from '../local/path-identity.mjs';
 
 const snapshot={repository:'owner/project',branch:'main',commit:'a'.repeat(40),trackedClean:true,changes:[]};
+const codexPolicy=workingDirectory=>({sandbox_mode:null,default_permissions:'red_loop_manager',permissions:{red_loop_manager:{filesystem:{':root':'deny',[workingDirectory]:'read'},network:{enabled:false}}},features:{shell_tool:false,js_repl:false,multi_agent:false,multi_agent_v2:false,apps:false},mcp_servers:{}});
 const plan={summary:'Implement and verify the requested change.',tasks:[{key:'implementation',title:'Implement fixture',acceptance:'Run the actual fixture test and record commit.',role:'backend',priority:10,dependencies:[]},{key:'test',title:'Review fixture',acceptance:'Verify committed diff independently.',role:'testing',priority:20,dependencies:['implementation']}]};
 const input=mode=>({confirmed:true,requestId:randomUUID(),title:'Manager fixture',goal:'Fix fixture safely',repository:'owner/project',branch:'codex/manager-test',mode,plan});
 function setup(options={}) {
@@ -155,9 +156,9 @@ test('official Codex SDK planner disables write/tools/network and strips server 
     constructor(options){clientOptions=options;}
     startThread(options){threadOptions=options;return {id:'codex-thread',async run(prompt,options){turnOptions=options;return {finalResponse:JSON.stringify(plan),usage:{input_tokens:1}};}};}
   }
-  const planner=await makeCodexPlanner({model:'owner-model',workingDirectory:'isolated-dir',CodexClass:FakeCodex,environment:{PATH:'trusted',RED_LOOP_LOCAL_TOKEN:'private',GITHUB_TOKEN:'private',OPENAI_API_KEY:'private'}});
+  const planner=await makeCodexPlanner({model:'owner-model',workingDirectory:'isolated-dir',CodexClass:FakeCodex,readConfiguration:async()=>codexPolicy('isolated-dir'),environment:{PATH:'trusted',RED_LOOP_LOCAL_TOKEN:'private',GITHUB_TOKEN:'private',OPENAI_API_KEY:'private'}});
   assert.equal((await planner.plan('Plan only',{},new AbortController().signal)).sessionId,'codex-thread');
-  assert.equal(threadOptions.sandboxMode,undefined);assert.equal(threadOptions.approvalPolicy,'never');assert.equal(threadOptions.networkAccessEnabled,false);
+  assert.equal(threadOptions.sandboxMode,undefined);assert.equal(threadOptions.approvalPolicy,'never');assert.equal(threadOptions.networkAccessEnabled,undefined);
   assert.equal(clientOptions.config.default_permissions,'red_loop_manager');
   assert.ok(clientOptions.configOverrides.includes('permissions.red_loop_manager.filesystem={":root"="deny","isolated-dir"="read"}'));
   assert.equal(clientOptions.config.features.shell_tool,false);assert.ok(clientOptions.configOverrides.includes('mcp_servers={}'));
@@ -177,7 +178,7 @@ test('official Claude SDK planner disables all tools/MCP/hooks and bounds usage'
 
 test('SDK exceptions are sanitized and real limit failures retain their pause signal',async()=>{
   class FakeCodex {startThread(){return {run:async()=>{throw Error('usage limit token=do-not-expose');}};}}
-  const planner=await makeCodexPlanner({model:'model',workingDirectory:'dir',CodexClass:FakeCodex});
+  const planner=await makeCodexPlanner({model:'model',workingDirectory:'dir',CodexClass:FakeCodex,readConfiguration:async()=>codexPolicy('dir')});
   await assert.rejects(planner.plan('plan',{}),e=>e.status===429&&!e.message.includes('do-not-expose'));
   assert.deepEqual(sdkEnvironment({RED_LOOP_REPORT_TOKEN:'x',GIT_SSH_COMMAND:'unsafe',PATH:'trusted'}),{PATH:'trusted'});
 });

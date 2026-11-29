@@ -175,3 +175,28 @@ directories. It does not lowercase entire paths or disable scope checks. A new
 regression tests drive aliases and separate directories. The suite now has 274
 Node tests (75 local); the following remote run must verify the Windows fix.
 All eighteen affected manager/worktree tests passed locally after the fix.
+
+The exact correction `5708600` subsequently passed actual remote
+[Windows/Linux local CI](https://github.com/Redurbabat/RED-Loop/actions/runs/46274912819),
+[web/browser, Windows and iOS simulator/archive](https://github.com/Redurbabat/RED-Loop/actions/runs/46274912856),
+[Android](https://github.com/Redurbabat/RED-Loop/actions/runs/46274912820) and
+Cloudflare Preview. These are observed completed checks, not inferred outcomes.
+
+### Effective Codex manager configuration
+
+Five additional tests cover root denial and legacy-mode refusal, blocking before
+SDK thread/model start, read-only RPC framing and rejection of server action
+requests, bounded timeout/cancellation with sanitized errors, and an actual
+official CLI `config/read` round trip. The latter uses a fresh temporary
+`CODEX_HOME` without credentials; it neither calls a model nor modifies personal
+CLI configuration. All eighteen policy/manager tests passed locally.
+The complete Windows Node suite then passed **279/279**, including **80 local**
+tests; static checks passed as well. No test was skipped.
+The config API returns `glob_scan_max_depth:null` metadata alongside filesystem
+rules; the validator permits this known null field, while extra grants,
+credentials, inherited profiles and enabled tools still fail closed.
+
+The Windows host's actual native sandbox probe refused to execute because its
+runtime provisioning service is unavailable. No fallback/service installation
+was attempted. Configuration parsing and RPC acceptance are not proof of live
+model execution or a working OS sandbox on this host.

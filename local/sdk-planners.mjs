@@ -1,4 +1,5 @@
 import {LoopError} from './store.mjs';
+import {readCodexConfig,assertCodexManagerPolicy} from './codex-policy.mjs';
 
 // Never inherit the server's owner/reporter, GitHub or vault credentials.
 export function sdkEnvironment(source = process.env) {
@@ -14,18 +15,22 @@ function providerError(error) {
 }
 const validModel = model => typeof model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(model);
 
-export async function makeCodexPlanner({model, workingDirectory, CodexClass, environment = sdkEnvironment()} = {}) {
+export async function makeCodexPlanner({model, workingDirectory, CodexClass, environment = sdkEnvironment(),readConfiguration=readCodexConfig} = {}) {
   if (!validModel(model) || typeof workingDirectory !== 'string') throw Error('Explicit Codex model and isolated planning directory required.');
   const Codex = CodexClass ?? (await import('@openai/codex-sdk')).Codex;
   const filesystem='{'+Object.entries({':root':'deny',[workingDirectory]:'read'}).map(([path,access])=>JSON.stringify(path)+'='+JSON.stringify(access)).join(',')+'}';
-  const codex = new Codex({env:sdkEnvironment(environment),config:{default_permissions:'red_loop_manager',features:{shell_tool:false,js_repl:false,multi_agent:false,multi_agent_v2:false,apps:false}},
-    configOverrides:['mcp_servers={}','apps={}','permissions.red_loop_manager.filesystem='+filesystem,'permissions.red_loop_manager.network.enabled=false']});
+  const options={env:sdkEnvironment(environment),config:{default_permissions:'red_loop_manager',features:{shell_tool:false,js_repl:false,multi_agent:false,multi_agent_v2:false,apps:false}},
+    configOverrides:['mcp_servers={}','apps={}','permissions.red_loop_manager.filesystem='+filesystem,'permissions.red_loop_manager.network.enabled=false']};
+  const overrides=[...options.configOverrides,'default_permissions="red_loop_manager"',...Object.entries(options.config.features).map(([k,v])=>'features.'+k+'='+JSON.stringify(v))];
+  const codex = new Codex(options);
   return {kind:'codex',model,async plan(prompt, schema, signal) {
+    const config=await readConfiguration({environment:options.env,configOverrides:overrides,workingDirectory,signal});
+    assertCodexManagerPolicy(config,workingDirectory);
     // Planning receives a host-observed snapshot as data, never the source repo
     // as cwd. Manager cannot modify code or inherit the project's MCP config.
     // Do not pass a legacy --sandbox preset: it would replace the stricter
     // named profile with root-readable permissions, exposing private files.
-    const thread = codex.startThread({model,workingDirectory,skipGitRepoCheck:true,approvalPolicy:'never',networkAccessEnabled:false,webSearchMode:'disabled',additionalDirectories:[],threadSource:'red-loop-manager'});
+    const thread = codex.startThread({model,workingDirectory,skipGitRepoCheck:true,approvalPolicy:'never',webSearchMode:'disabled',additionalDirectories:[],threadSource:'red-loop-manager'});
     try {
       const result = await thread.run(prompt,{outputSchema:schema,signal});
       if (!result.finalResponse || result.finalResponse.length > 64000 || !result.usage) throw Error('No completed planner output');

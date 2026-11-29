@@ -139,8 +139,9 @@ export function makeManager(store,{providers={},inspectRepository,timeoutMs=9000
         transition(id,review.accepted?'ready':'rejected',{plan,review,sessions});
       }catch(error){
         const limited=error.status===429;
+        const configurationBlocked=['policy_unavailable','policy_unverified'].includes(error.code);
         if(limited)db.prepare('INSERT INTO loop_manager_holds VALUES(?,?) ON CONFLICT(provider) DO UPDATE SET reason=excluded.reason').run(usedProvider,'usage_limit');
-        transition(id,limited?'paused_limit':'uncertain',{failure:limited?'usage_limit':error.code==='timeout'?'timeout_requires_reconciliation':'planning_failed_requires_reconciliation'});
+        transition(id,limited?'paused_limit':configurationBlocked?'blocked_configuration':'uncertain',{failure:limited?'usage_limit':configurationBlocked?error.code:error.code==='timeout'?'timeout_requires_reconciliation':'planning_failed_requires_reconciliation'});
       }finally{clearTimeout(timer);active.delete(id);}
       return get(id);
     },

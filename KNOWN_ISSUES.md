@@ -12,6 +12,11 @@
    SDK session rollover, OS process sandbox acceptance and live model calls
    through the new planners still require validation. Manager SDK account IDs
    are not independently bound to the existing plan-provider account identity.
+   Effective Codex configuration is now checked before planning. An existing
+   legacy sandbox setting blocks the new manager rather than weakening its
+   named permissions; no personal configuration is automatically changed.
+   This Windows host's native sandbox command reports that runtime provisioning
+   is unavailable. No provisioning service was installed or fallback enabled.
 5. Native iOS app talks to existing cloud jobs, not this local orchestration API.
    Real Apple signing/provisioning and physical iPhone acceptance are external
    requirements; CI unsigned archives are not installable signed releases.

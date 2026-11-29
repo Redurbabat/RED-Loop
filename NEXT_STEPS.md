@@ -36,7 +36,10 @@ The manager/MCP/worktree slice passed 273 Node tests (74 local), including
 the additional shared-provider hold test. Coding executors and ongoing manager
 supervision must now connect these interfaces. Keep the following requirements
 as acceptance constraints. A new physical-directory-identity regression brings
-the suite to 274/75 local; verify the Windows CI correction after `55ee023`:
+the suite to 274/75 local; the Windows correction passed full remote checks at
+`5708600`. Effective Codex manager configuration checks add five more tests:
+the full suite now passes 279/279 locally (80 local). Continue observing the
+exact next pushed SHA:
 
 1. Versioned SQLite agent registry and durable queue using existing project/job
    identifiers; idempotent assignment, priority/dependency selection, atomic
