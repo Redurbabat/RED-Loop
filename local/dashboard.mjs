@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let token='',selected=null,epoch=0;
+let token='',selected=null,epoch=0,inboxSeen=null,notificationOptIn=false,refreshTimer=null;
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 function button(text,fn){const b=el('button',text);b.type='button';b.onclick=()=>run(fn);return b;}
 async function api(path,body){
@@ -8,6 +8,18 @@ async function api(path,body){
  const data=await r.json();if(current!==epoch)throw Error('Verbindung geändert.');if(!r.ok)throw Error(data.error??'Fehler');return data;
 }
 async function run(fn){try{await fn();$('status').textContent='Bereit.';}catch(e){$('status').textContent=e.message;}}
+async function refreshInbox(){
+ const [{events},status]=await Promise.all([api('events'),api('status')]);
+ const m=status.monitor;
+ $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden'+(m.lastError?' · letzte Prüfung fehlgeschlagen':''):'GitHub-Monitor deaktiviert.';
+ const labels={task_block:'Rückfrage / Blocker',task_report:'Prüfung erforderlich',job_completed:'Auftrag abgeschlossen'};
+ $('inbox').replaceChildren(...events.slice(0,10).map(e=>{const n=el('article');n.append(el('strong',labels[e.kind]),el('p',e.job_title+' · '+e.detail),el('small',e.created),button('Auftrag öffnen',()=>detail(e.job_id)));return n;}));
+ const newest=events[0]?.id??0;
+ if(inboxSeen!==null&&notificationOptIn&&globalThis.Notification?.permission==='granted'){
+   for(const e of events.filter(e=>e.id>inboxSeen).slice(0,3))try{new Notification('RED LOOP – '+labels[e.kind],{body:'Ein Auftrag benötigt Aufmerksamkeit.'});}catch{}
+ }
+ inboxSeen=Math.max(inboxSeen??0,newest);
+}
 async function refresh(){
  const [{chats},{jobs}]=await Promise.all([api('chats'),api('jobs')]);
  $('chats').replaceChildren(new Option('Kein Chat',''),...chats.map(c=>new Option(c.title,c.id)));
@@ -39,8 +51,9 @@ function render(d){
   root.append(card);
  }
 }
-$('connect').onclick=()=>run(async()=>{epoch++;token=$('token').value;$('token').value='';await api('status');$('workspace').hidden=false;await refresh();});
-$('disconnect').onclick=()=>{epoch++;token='';selected=null;$('workspace').hidden=true;$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
-$('refresh').onclick=()=>run(async()=>{await refresh();if(selected)await detail(selected);});
+$('connect').onclick=()=>run(async()=>{epoch++;token=$('token').value;$('token').value='';await api('status');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
+$('disconnect').onclick=()=>{epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
+$('notifications').onclick=()=>run(async()=>{if(!globalThis.Notification)throw Error('Browser-Hinweise sind hier nicht verfügbar.');notificationOptIn=(await Notification.requestPermission())==='granted';if(!notificationOptIn)throw Error('Browser-Hinweise wurden nicht erlaubt.');});
+$('refresh').onclick=()=>run(async()=>{await refresh();await refreshInbox();if(selected)await detail(selected);});
 $('chat').onsubmit=e=>{e.preventDefault();run(async()=>{await api('chats',Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();});};
 $('job').onsubmit=e=>{e.preventDefault();run(async()=>{const d=Object.fromEntries(new FormData(e.target));d.chatId=d.chatId||null;d.pr=d.pr?Number(d.pr):null;d.tasks=d.tasks.split('\n').filter(s=>s.trim()).map(line=>{const pos=line.indexOf('|');if(pos<0)throw Error('Jede Aufgabe benötigt ein Abnahmekriterium nach |.');return {title:line.slice(0,pos).trim(),acceptance:line.slice(pos+1).trim()};});const r=await api('jobs',d);e.target.reset();await refresh();await detail(r.job.id);});};

@@ -1,0 +1,28 @@
+name: RED LOOP local server
+on:
+  pull_request:
+    paths:
+      - 'local/**'
+      - 'tests/local-orchestrator.test.mjs'
+      - '.github/workflows/local-orchestrator.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'local/**'
+      - 'tests/local-orchestrator.test.mjs'
+      - '.github/workflows/local-orchestrator.yml'
+permissions:
+  contents: read
+jobs:
+  local:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/local-orchestrator.test.mjs
+      - run: node --check local/dashboard.mjs

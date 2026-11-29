@@ -42,3 +42,11 @@ npm test
 ```
 
 Tests cover persistence, recovery, task ordering and manual approval, stale revisions, duplicates and cycles, blocked work, authenticated HTTP, GitHub stub evidence, and MCP read-only defaults. Real GitHub token access, private proxy, physical iPhone, RED ID, notification delivery, Windows service installation and 24-hour hardware acceptance are separate release gates.
+
+## Optional automatic GitHub monitoring and inbox
+
+Set RED_LOOP_GITHUB_POLL_SECONDS=300 (minimum 300, maximum 86400) and supply a private read-only RED_LOOP_GITHUB_TOKEN. Default off. Each tick checks at most three due ready jobs, shares the three-job concurrency guard with manual checks, stops on provider errors, waits an hour on 403/429, never resumes stopped/paused work, and does not approve tasks. The local dashboard shows persisted review/blocker/completion events and can opt into generic browser notifications while it remains open. No native iPhone push or delivery while the dashboard is closed is provided.
+
+## 24/7 host setup
+
+Linux: use the example user systemd unit in local/deploy/ after editing the working directory and providing a private environment file. Enable lingering only if you deliberately want the account's service to run without a login. Windows: use Task Scheduler with a dedicated non-admin user, a private launcher loading a protected environment file, and the exact Node executable; set restart-on-failure and do not run concurrent instances. The OS configuration and actual 24-hour host test remain manual acceptance gates.
