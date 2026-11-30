@@ -166,13 +166,22 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
         return json(res,200,store.pauseAll());
       }
       if(path.pathname==='/api/v1/jobs') {
-        if(req.method==='GET') return json(res,200,{jobs:store.jobs()});
+        if(req.method==='GET'){
+          const jobs=store.jobs();
+          if(role!=='owner')return json(res,200,{jobs});
+          const assignments=automation.dashboardAssignments();
+          return json(res,200,{jobs:jobs.map(job=>({...job,assignments:assignments.get(job.id)??[]}))});
+        }
         if(req.method==='POST') return json(res,201,store.create(body));
       }
       const m=path.pathname.match(/^\/api\/v1\/jobs\/([0-9a-f-]{36})(?:\/(action|next|github|suggest|automation|enqueue)|\/tasks\/([0-9a-f-]{36}))?$/i);
       if(m) {
         const [,id,action,taskId]=m;
-        if(req.method==='GET'&&!action&&!taskId) return json(res,200,store.get(id));
+        if(req.method==='GET'&&!action&&!taskId){
+          const detail=store.get(id);
+          if(role==='owner'&&verification)detail.localVerification=verification.dashboardEvidence(id);
+          return json(res,200,detail);
+        }
         if(req.method==='POST') {
           if(taskId) return json(res,200,store.task(id,taskId,body));
           if(action==='action') return json(res,200,store.action(id,body));

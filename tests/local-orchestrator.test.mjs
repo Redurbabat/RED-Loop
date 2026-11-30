@@ -71,11 +71,25 @@ test('job list reflects review and current blocker without reusing a reopened no
 });
 test('GitHub evidence is pinned to exact SHA and never approves',async()=>{
  const sha='a'.repeat(40),urls=[];
- const fetcher=async(url,opts)=>{urls.push(url);assert.equal(opts.redirect,'error');return Response.json(url.includes('/branches/')?{commit:{sha}}:url.includes('check-runs')?{total_count:1,check_runs:[{name:'CI',status:'completed',conclusion:'success'}]}:{state:'success',total_count:0,statuses:[]});};
+ const fetcher=async(url,opts)=>{
+  urls.push(url);
+  assert.equal(opts.redirect,'error');
+  if(url.includes('/branches/'))return Response.json({commit:{sha}});
+  if(url.includes('check-runs'))return Response.json({total_count:2,check_runs:[
+   {name:'CI',status:'completed',conclusion:'success',html_url:'https://github.com/Owner/Repo/runs/42?view=all#logs'},
+   {name:'Externe Prüfung',status:'completed',conclusion:'success',html_url:'https://example.test/check/1'}
+  ]});
+  return Response.json({state:'success',total_count:2,statuses:[
+   {context:'Lokal',state:'success',target_url:'https://github.com/owner/repo/actions/runs/43'},
+   {context:'Fremdes Repo',state:'success',target_url:'https://github.com/owner/other/actions/runs/44'}
+  ]});
+ };
  const s=new Store(':memory:');try{
  const d=s.create(input);const evidence=await observeGithub(d.job,{fetcher});
  assert.equal(evidence.sha,sha);assert.equal(evidence.verification,'observed_only');assert.ok(urls.slice(1).every(u=>u.includes(sha)));
  const updated=s.saveGithub(d.job.id,0,evidence);assert.equal(updated.tasks.every(t=>t.state==='pending'),true);
+ assert.deepEqual(updated.job.github.checks.map(row=>row.url),['https://github.com/Owner/Repo/runs/42',undefined]);
+ assert.deepEqual(updated.job.github.statuses.map(row=>row.url),['https://github.com/owner/repo/actions/runs/43',undefined]);
  assert.throws(()=>s.saveGithub(d.job.id,0,evidence));
  }finally{s.close();}
 });

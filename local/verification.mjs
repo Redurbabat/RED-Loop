@@ -70,6 +70,20 @@ export function makeVerification(store,{automation,workspaces,coding,runtime,dir
     status:()=>({enabled:true,runtime:process.platform==='win32'?'local_docker_desktop':'local_linux_docker',hostPlatform:process.platform,containerPlatform:'linux',image,active:active.size,network:false}),
     get(id){const r=record(id);return {...r,snapshot:undefined,validForCurrentSource:currentSource(r)};},
     list(runId){automation.get(runId);return db.prepare('SELECT id FROM loop_verifications WHERE run_id=? ORDER BY created DESC').all(runId).map(row=>api.get(row.id));},
+    dashboardEvidence(jobId){
+      const row=db.prepare(`SELECT v.run_id,v.source_hash,v.state,v.error,v.commit_sha,v.result,v.created,v.command
+        FROM loop_verifications v JOIN loop_runs r ON r.id=v.run_id
+        WHERE r.job_id=? ORDER BY v.created DESC,v.rowid DESC LIMIT 1`).get(jobId);
+      if(!row)return null;
+      const result=row.result?JSON.parse(row.result):null;
+      const command=JSON.parse(row.command);
+      const scope=command[1]==='--test'?(command.length===2?'test_discovery':'test_arguments'):'node_command';
+      return {
+        state:row.state,reason:row.error==='timeout'?'timeout':null,commit:row.commit_sha,createdAt:row.created,scope,
+        currentSource:row.state==='finished'?currentSource(row):null,
+        result:result&&{passed:result.passed,exitCode:result.exitCode,host:result.hostPlatform,container:result.containerPlatform}
+      };
+    },
     async create(runId,body){
       if(body?.confirmed!==true||typeof body.requestId!=='string'||!/^[a-f0-9-]{36}$/.test(body.requestId)||!sha(body.expectedHead)||!Array.isArray(body.command)||body.command[0]!=='node'||body.command.length<2||body.command.length>64||body.command.some(v=>typeof v!=='string'||v.length>4096||/[\x00-\x1f\x7f]/.test(v)))fail(400,'Bestätigung, Auftrags-ID, HEAD und begrenzter Node-Befehl erforderlich.');
       const payload=sourceHash(JSON.stringify({runId,expectedHead:body.expectedHead,command:body.command,image}));

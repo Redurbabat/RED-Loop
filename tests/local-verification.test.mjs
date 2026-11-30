@@ -89,5 +89,15 @@ test('verification HTTP commands and logs require owner authority and never appr
     const response=await request(owner,f.body());assert.equal(response.status,201);const result=await response.json();assert.equal(result.result.passed,true);
     assert.equal((await fetch(base+'/api/v1/verifications/'+result.id,{headers:{authorization:'Bearer '+reader}})).status,403);
     assert.equal((await fetch(uri,{headers:{authorization:'Bearer '+owner}})).status,200);assert.equal(f.store.get(f.run.job_id).tasks[0].approval,null);
+    const detail=token=>fetch(base+'/api/v1/jobs/'+f.run.job_id,{headers:{authorization:'Bearer '+token}}).then(r=>r.json());
+    for(const token of [reader,reporter])assert.equal((await detail(token)).localVerification,undefined);
+    const evidence=(await detail(owner)).localVerification;
+    assert.equal(evidence.commit,result.commit_sha);
+    assert.deepEqual(evidence.result,{passed:true,exitCode:0,host:process.platform,container:'linux'});
+    assert.equal(evidence.currentSource,true);
+    assert.equal(evidence.snapshot,undefined);
+    assert.equal(evidence.command,undefined);
+    writeFileSync(join(f.path,'fixture.txt'),'changed after test');
+    assert.equal((await detail(owner)).localVerification.currentSource,false);
   }finally{await new Promise(resolve=>server.close(resolve));f.close();}
 });

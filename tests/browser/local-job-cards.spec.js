@@ -384,7 +384,7 @@ test('GitHub evidence shows the exact commit and readable check results at 320px
   const checkName = 'CI-'.repeat(42);
   const job = {id: 'one', title: 'Testauftrag', repository: 'example/repo', branch: 'main',
     state: 'ready', done: 0, total: 1, github: {sha: 'a'.repeat(40),
-      checks: [{name: checkName, status: 'completed', conclusion: 'success'}],
+      checks: [{name: checkName, status: 'completed', conclusion: 'success', url: 'https://github.com/example/repo/runs/42'}],
       statuses: [{name: 'Testbericht', state: 'pending'}], partial: true}};
   await connectDashboard(page, [job]);
   await page.getByRole('button', {name: 'Öffnen · Testauftrag · example/repo · main'}).click();
@@ -392,6 +392,10 @@ test('GitHub evidence shows the exact commit and readable check results at 320px
   await expect(evidence).toContainText('Commit: ' + job.github.sha);
   await expect(evidence).toContainText(checkName + ' · Bestanden');
   await expect(evidence).toContainText('Testbericht · Ausstehend');
+  const check = evidence.getByRole('link', {name: checkName + ' · Bestanden'});
+  await expect(check).toHaveAttribute('href', 'https://github.com/example/repo/runs/42');
+  await expect(check).toHaveAttribute('target', '_blank');
+  await expect(evidence.getByRole('link', {name: /Testbericht/})).toHaveCount(0);
   await expect(evidence).toContainText('keine Aufgabenfreigabe');
   await expect(evidence).toContainText('Teil der Prüfdaten');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -668,4 +672,26 @@ test('opening an inbox job with Enter visibly focuses the loaded detail', async 
   await expect(heading).toBeFocused();
   await expect(heading).toHaveCSS('outline-style', 'solid');
   await expect(heading).toBeInViewport();
+});
+
+test('a local test receipt names the environment and marks stale or timed-out evidence', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  const job = {id: 'one', title: 'Lokale Prüfung', repository: 'example/repo', branch: 'main',
+    state: 'ready', done: 0, total: 1};
+  await connectDashboard(page, [job]);
+  let receipt = {state: 'finished', commit: 'a'.repeat(40), currentSource: false, scope: 'test_arguments',
+    result: {passed: true, exitCode: 0, host: 'win32', container: 'linux'}};
+  await page.route('**/api/v1/jobs/one', route => route.fulfill({json: {job, tasks: [], localVerification: receipt}}));
+  await page.getByRole('button', {name: 'Öffnen · Lokale Prüfung · example/repo · main'}).click();
+  const evidence = page.getByRole('region', {name: 'Lokaler Prüfbeleg'});
+  await expect(evidence).toContainText('Geprüfter Commit: ' + receipt.commit);
+  await expect(evidence).toContainText('Windows als Host, Linux-Container.');
+  await expect(evidence).toContainText('Prüfumfang: Node-Testaufruf mit expliziten Argumenten.');
+  await expect(evidence).toContainText('Veraltet:');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  receipt = {state: 'cancelled', reason: 'timeout', currentSource: null, result: null};
+  await page.getByRole('button', {name: 'Aktualisieren', exact: true}).click();
+  await expect(evidence).toContainText('Ergebnis: Zeitlimit erreicht');
+  await expect(evidence).not.toContainText('Exit-Code');
 });

@@ -2,6 +2,7 @@ const $=id=>document.getElementById(id);
 let advisorEnabled=false;
 let detailRequest=0,foregroundDetailRequest=null,displayedJob=null,displayedDetail=null;
 let listRequest=0,inboxRequest=0,periodicRefresh=null;
+let displayedVerification=null;
 const retainedDrafts=new Map();
 const pendingTaskActions=new Set();
 const pendingCardPauses=new Set();
@@ -187,6 +188,11 @@ function pauseJobButton(job){
  if(pendingCardPauses.has(key))pause.ariaDisabled='true';
  return pause;
 }
+const assignmentLabels={running:'In Arbeit',queued:'Eingereiht',paused:'Pausiert',review:'In Prüfung',uncertain:'Klärung erforderlich'};
+const waitLabels={owner_pause:'Auftrag pausiert',job_blocked:'Auftrag blockiert',agent_pause:'Agent pausiert',
+ agent_busy:'Agent ist bereits beschäftigt',capacity:'Ausführungsplätze belegt',assignment:'Wartet auf Zuteilung',
+ usage_limit:'Anbieterkontingent erreicht',request_limit:'Anfragegrenze des Anbieters erreicht',
+ provider_hold:'Anbieter gesperrt',paused:'Ausführung pausiert'};
 function renderJobs(){
  const list=$('jobs');
  const active=document.activeElement;
@@ -224,6 +230,17 @@ function renderJobs(){
    counts.className='job-context';
    card.append(counts);
   }
+  if(Array.isArray(job.assignments)&&['ready','paused','blocked'].includes(job.state)){
+   for(const assignment of job.assignments){
+    const reason=waitLabels[assignment.wait];
+    const line=el('p',(assignment.agent??'Manuell')+' · '+assignment.task+' · '+assignmentLabels[assignment.state]+(reason?' · '+reason:''));
+    line.className='job-context';
+    card.append(line);
+   }
+   if(!job.assignments.length&&job.state==='ready'){
+    card.append(el('p','Noch kein Agent zugewiesen.'));
+   }
+  }
   const hint=jobStatusHint(job);
   if(hint){
    const status=el('p',hint);
@@ -248,6 +265,7 @@ function closeDetail(){
  selected=null;
  displayedJob=null;
  displayedDetail=null;
+ displayedVerification=null;
  retainedDrafts.clear();
  foregroundDetailRequest=null;
  detailRequest++;
@@ -355,7 +373,20 @@ function githubEvidence(evidence){
  }
  const rows=[...(evidence.checks??[]),...(evidence.statuses??[])];
  if(rows.length===0) section.append(line('Kein Prüflauf oder Commit-Status im Nachweis vorhanden.'));
- for(const row of rows) section.append(line((row.name||'Prüfung ohne Namen')+' · '+(checkResults.get(row.conclusion??row.state??row.status)??'Unbekannt')));
+ for(const row of rows){
+  const label=(row.name||'Prüfung ohne Namen')+' · '+(checkResults.get(row.conclusion??row.state??row.status)??'Unbekannt');
+  if(typeof row.url==='string'&&row.url.startsWith('https://github.com/')){
+   const link=el('a',label);
+   link.href=row.url;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   const field=line();
+   field.append(link);
+   section.append(field);
+  }else{
+   section.append(line(label));
+  }
+ }
  if(evidence.partial) section.append(line('GitHub hat nur einen Teil der Prüfdaten geliefert.'));
  return section;
 }
@@ -396,9 +427,43 @@ function renderRetainedDrafts(tasks){
   section.append(el('h4',task?.title??'Aufgabe'),el('pre',value));
  }
 }
+function localVerificationEvidence(receipt){
+ const section=el('section');
+ const heading=el('h3','Lokaler Prüfbeleg');
+ heading.id='local-verification-heading';
+ section.setAttribute('aria-labelledby',heading.id);
+ const line=text=>{
+  const value=el('p',text);
+  value.className='job-context';
+  section.append(value);
+ };
+ section.append(heading);
+ const states={preparing:'Wird vorbereitet',running:'Läuft',cancelled:'Abgebrochen',uncertain:'Prüfergebnis unklar'};
+ const result=receipt.result;
+ const outcome=receipt.reason==='timeout'?'Zeitlimit erreicht':receipt.state==='finished'
+  ?result?.passed?'Bestanden':result?.exitCode===0?'Beendet ohne gültigen Erfolgsnachweis':'Fehlgeschlagen'
+  :states[receipt.state]??'Unbekannt';
+ line('Ergebnis: '+outcome);
+ if(receipt.commit)line('Geprüfter Commit: '+receipt.commit);
+ if(receipt.createdAt)line('Erfasst: '+receipt.createdAt);
+ const scopes={test_discovery:'Node-Tests mit automatischer Testsuche',test_arguments:'Node-Testaufruf mit expliziten Argumenten',
+  node_command:'Freigegebener Node-Befehl'};
+ if(Object.hasOwn(scopes,receipt.scope))line('Prüfumfang: '+scopes[receipt.scope]+'.');
+ if(receipt.currentSource===false)line('Veraltet: Der aktuelle Quellstand konnte für diesen Beleg nicht bestätigt werden.');
+ if(result){
+  const host={win32:'Windows',linux:'Linux',darwin:'macOS'}[result.host]??'Unbekannt';
+  if(result.container==='linux')line('Prüfumgebung: '+host+' als Host, Linux-Container.');
+  if(Number.isInteger(result.exitCode))line('Exit-Code: '+result.exitCode);
+ }
+ return section;
+}
 function render(d){
  const {job,tasks,chat}=d,root=$('detail');
- if(displayedJob!==job.id)retainedDrafts.clear();
+ if(displayedJob!==job.id){
+  retainedDrafts.clear();
+  displayedVerification=null;
+ }
+ if(Object.hasOwn(d,'localVerification'))displayedVerification=d.localVerification;
  displayedJob=job.id;
  displayedDetail=JSON.stringify(d);
  const context=el('p',(jobStateLabels[job.state]??'Unbekannter Zustand')+' · '+job.repository+' @ '+job.branch);
@@ -490,6 +555,7 @@ function render(d){
  }));
  if(d.prompt){root.append(el('h3','Vorbereitete Nachricht – manuell senden'),el('pre',d.prompt));root.append(button('Kopieren',()=>navigator.clipboard.writeText(d.prompt)));}
  if(job.github)root.append(githubEvidence(job.github));
+ if(displayedVerification)root.append(localVerificationEvidence(displayedVerification));
  const reviews=tasks.filter(task=>task.state==='review');
  if(reviews.length&&!['completed','stopped'].includes(job.state)){
   const navigation=el('nav');

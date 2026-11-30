@@ -135,6 +135,46 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
     agents: () => db.prepare('SELECT * FROM loop_agents ORDER BY created,id').all(),
     agent,
     runs: () => db.prepare('SELECT * FROM loop_runs ORDER BY created DESC,id LIMIT 500').all(),
+    dashboardAssignments() {
+      const rows = db.prepare(`SELECT r.job_id, r.provider, r.state, r.reason, j.state AS job_state,
+        t.title AS task, a.name AS agent, a.state AS agent_state,
+        EXISTS(SELECT 1 FROM loop_runs busy WHERE busy.agent_id=r.agent_id AND busy.state='running') AS agent_busy
+        FROM loop_runs r JOIN tasks t ON t.id=r.task_id JOIN jobs j ON j.id=r.job_id
+        JOIN loop_agents a ON a.id=r.agent_id WHERE r.state IN (${liveStates})
+        AND j.state IN ('ready','paused','blocked') ORDER BY t.priority DESC,r.created,r.id`).all();
+      const holds=new Map(db.prepare('SELECT provider,reason FROM loop_provider_holds').all().map(row=>[row.provider,row.reason]));
+      const capacityFull=activeModelRequests(db)>=maxConcurrent;
+      const byJob=new Map();
+      const providerFull=new Map(),providerBlocked=new Map();
+      for(const row of rows){
+        let wait=null;
+        if(row.state==='queued'||row.state==='paused'){
+          const hold=holds.get(providerScope(row.provider))??holds.get(row.provider.split(':')[0]);
+          if(!providerBlocked.has(row.provider))providerBlocked.set(row.provider,providerHeld(db,row.provider));
+          if(row.job_state==='paused')wait='owner_pause';
+          else if(row.job_state==='blocked')wait='job_blocked';
+          else if(hold==='usage_limit'||hold==='request_limit')wait=hold;
+          else if(providerBlocked.get(row.provider))wait='provider_hold';
+          else if(row.agent_state!=='ready'||row.reason==='agent_pause')wait='agent_pause';
+          else if(row.state==='queued'){
+            if(!providerFull.has(row.provider))providerFull.set(row.provider,activeProviderRequests(db,row.provider)>=providerConcurrency);
+            wait=row.agent_busy?'agent_busy':capacityFull||providerFull.get(row.provider)?'capacity':'assignment';
+          }
+          else wait='paused';
+        }
+        if(!byJob.has(row.job_id))byJob.set(row.job_id,[]);
+        byJob.get(row.job_id).push({agent:row.agent,task:row.task,state:row.state,wait});
+      }
+      const manual=db.prepare(`SELECT t.job_id,t.title AS task FROM tasks t JOIN jobs j ON j.id=t.job_id
+        WHERE t.state='active' AND j.state IN ('ready','paused','blocked')
+        AND NOT EXISTS(SELECT 1 FROM loop_runs r WHERE r.task_id=t.id AND r.state IN (${liveStates}))
+        ORDER BY t.priority DESC,t.rowid`).all();
+      for(const row of manual){
+        if(!byJob.has(row.job_id))byJob.set(row.job_id,[]);
+        byJob.get(row.job_id).push({agent:null,task:row.task,state:'running',wait:null});
+      }
+      return byJob;
+    },
     get(id) {
       return {...run(id), sessions: db.prepare('SELECT * FROM loop_sessions WHERE run_id=? ORDER BY sequence').all(id).map(s => ({...s, handover: json(s.handover)})),
         turns: db.prepare('SELECT * FROM loop_turns WHERE run_id=? ORDER BY rowid').all(id).map(t => ({...t, observation: json(t.observation)}))};

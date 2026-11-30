@@ -1,12 +1,15 @@
 import {test,expect} from '@playwright/test';
 import {Store} from '../../local/store.mjs';
+import {makeAutomation} from '../../local/automation.mjs';
+import {randomUUID} from 'node:crypto';
 import {makeServer} from '../../local/server.mjs';
 
 const owner='o'.repeat(64),reader='r'.repeat(64);
-let store,server,url;
+let store,server,url,automation;
 test.beforeEach(async()=>{
  store=new Store(':memory:');
- server=makeServer({store,token:owner,readToken:reader});
+ automation=makeAutomation(store);
+ server=makeServer({store,automation,token:owner,readToken:reader});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  url='http://127.0.0.1:'+server.address().port;
 });
@@ -431,4 +434,34 @@ test('job cards show separate active and review counts at 320px', async ({page})
  await expect(paused).toContainText('0 in Arbeit · 0 warten auf Prüfung');
  await expect(working).toContainText('0 von 1 freigegeben');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('cards show assigned and manual tasks with observed provider holds', async ({page}) => {
+ await page.setViewportSize({width:320,height:900});
+ const provider='test:dashboard';
+ const agent=automation.register({confirmed:true,requestId:randomUUID(),name:'Prüfagent',role:'testing',provider});
+ const base={goal:'Anzeigedaten prüfen',repository:'example/review',tasks:[{title:'Bericht prüfen',acceptance:'Test vorhanden'}]};
+ const assigned=store.create({...base,title:'Automatischer Auftrag',branch:'feature/auto'});
+ const manual=store.create({...base,title:'Manueller Auftrag',branch:'feature/manual'});
+ automation.configure(assigned.job.id,{confirmed:true,revision:0,provider,maxTurns:4,contextChars:16000});
+ const ready=store.action(assigned.job.id,{revision:store.get(assigned.job.id).job.revision,action:'start'});
+ automation.enqueue(ready.job.id,{confirmed:true,requestId:randomUUID(),revision:ready.job.revision,
+  taskId:ready.tasks[0].id,agentId:agent.id});
+ const manualReady=store.action(manual.job.id,{revision:manual.job.revision,action:'start'});
+ store.next(manual.job.id,{revision:manualReady.job.revision});
+ store.db.prepare('INSERT INTO loop_provider_holds(provider,reason,created) VALUES(?,?,?)').run(provider,'usage_limit',Date.now());
+
+ await page.goto(url);
+ await page.locator('#token').fill(owner);
+ await page.getByRole('button',{name:'Verbinden',exact:true}).click();
+ const cards=page.locator('#jobs article');
+ const autoCard=cards.filter({hasText:'Branch: feature/auto'});
+ await expect(autoCard).toContainText('Prüfagent · Bericht prüfen · Eingereiht · Anbieterkontingent erreicht');
+ await expect(cards.filter({hasText:'Branch: feature/manual'})).toContainText('Manuell · Bericht prüfen · In Arbeit');
+ await expect(autoCard).not.toContainText(provider);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+
+ const readerJobs=await page.request.get(url+'/api/v1/jobs',{headers:{authorization:'Bearer '+reader}});
+ const body=await readerJobs.json();
+ expect(body.jobs.every(job=>job.assignments===undefined)).toBe(true);
 });
