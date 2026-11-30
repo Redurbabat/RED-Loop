@@ -95,7 +95,19 @@ export class Store {
   }
   jobs() {
     return this.db.prepare(`SELECT j.*, (SELECT count(*) FROM tasks WHERE job_id=j.id) AS total,
-      (SELECT count(*) FROM tasks WHERE job_id=j.id AND state='done') AS done FROM jobs j ORDER BY created DESC`).all().map(rowJob);
+      (SELECT count(*) FROM tasks WHERE job_id=j.id AND state='done') AS done,
+      EXISTS(SELECT 1 FROM tasks WHERE job_id=j.id AND state='review') AS has_review,
+      EXISTS(SELECT 1 FROM tasks WHERE job_id=j.id AND state='queued') AS has_queued,
+      CASE WHEN blocker.kind='task_block' THEN (
+        SELECT report FROM tasks WHERE job_id=j.id AND task_key=blocker.detail AND state='blocked'
+      ) END AS block_reason,
+      CASE WHEN blocker.kind LIKE 'automation_%' THEN blocker.detail END AS automation_block_reason
+      FROM jobs j LEFT JOIN events blocker ON blocker.id=(
+        SELECT id FROM events WHERE job_id=j.id
+          AND kind IN ('task_block','automation_blocked','automation_uncertain','automation_stopped')
+        ORDER BY id DESC LIMIT 1
+      ) AND j.state='blocked'
+      ORDER BY j.created DESC`).all().map(rowJob);
   }
   get(id) {
     const job = rowJob(this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id));

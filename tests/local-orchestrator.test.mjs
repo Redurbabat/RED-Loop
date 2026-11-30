@@ -46,6 +46,29 @@ test('reject duplicates and cycles; blocked work requires explicit reopen',()=>{
  d=s.task(id,t.id,{revision:3,action:'reopen',note:'Access provided'});assert.equal(d.job.state,'paused');
  }finally{s.close();}
 });
+test('job list reflects review and current blocker without reusing a reopened note',()=>{
+ const store=new Store(':memory:');
+ try{
+  let detail=store.create(input);
+  const id=detail.job.id, task=detail.tasks.find(item=>item.task_key==='first');
+  const summary=()=>store.jobs().find(job=>job.id===id);
+  detail=store.action(id,{revision:0,action:'start'});
+  detail=store.next(id,{revision:detail.job.revision});
+  const change=(action,note)=>store.task(id,task.id,{revision:detail.job.revision,action,note});
+  detail=change('report','Test run available');
+  assert.equal(summary().has_review,1);
+  assert.equal(summary().done,0);
+  detail=change('block','Review needs clarification');
+  assert.equal(summary().has_review,0);
+  assert.equal(summary().block_reason,'Review needs clarification');
+  detail=change('reopen','Clarification provided');
+  assert.equal(summary().block_reason,null);
+  store.bump(id,'blocked');
+  store.event(id,'automation_blocked','runtime_budget');
+  assert.equal(summary().block_reason,null);
+  assert.equal(summary().automation_block_reason,'runtime_budget');
+ }finally{store.close();}
+});
 test('GitHub evidence is pinned to exact SHA and never approves',async()=>{
  const sha='a'.repeat(40),urls=[];
  const fetcher=async(url,opts)=>{urls.push(url);assert.equal(opts.redirect,'error');return Response.json(url.includes('/branches/')?{commit:{sha}}:url.includes('check-runs')?{total_count:1,check_runs:[{name:'CI',status:'completed',conclusion:'success'}]}:{state:'success',total_count:0,statuses:[]});};
