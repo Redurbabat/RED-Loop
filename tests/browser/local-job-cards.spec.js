@@ -628,3 +628,44 @@ test('inbox refresh keeps keyboard focus on the same event or its history contro
   await page.keyboard.press('Tab');
   await expect(history.getByRole('button', {name: 'Auftrag öffnen'})).toBeFocused();
 });
+
+test('opening an inbox job with Enter visibly focuses the loaded detail', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  await page.clock.install();
+  const job = {id: 'one', title: 'Freigabe prüfen', repository: 'example/repo', branch: 'main',
+    state: 'paused', done: 0, total: 1};
+  const events = [{id: 1, kind: 'task_report', job_id: job.id, job_title: job.title,
+    created: '2026-11-30T07:30:00Z'}];
+  await connectDashboard(page, [job], events);
+  await expect(page.locator('#status')).toHaveText('Bereit.');
+
+  let release, received;
+  const pending = new Promise(resolve => { release = resolve; });
+  const requested = new Promise(resolve => { received = resolve; });
+  await page.route('**/api/v1/jobs/one', async route => {
+    received();
+    await pending;
+    await route.fulfill({json: {job, tasks: []}});
+  }, {times: 1});
+
+  const opener = page.locator('#inbox').getByRole('button', {name: 'Auftrag öffnen'});
+  await opener.focus();
+  const original = await opener.elementHandle();
+  try {
+    await page.keyboard.press('Enter');
+    await requested;
+    await expect(page.locator('#detail-status')).toContainText('wird geladen');
+    await expect(opener).toBeFocused();
+
+    await page.clock.fastForward(31_000);
+    await expect.poll(() => original.evaluate(element => element.isConnected)).toBe(false);
+    await expect(opener).toBeFocused();
+  } finally {
+    release();
+  }
+
+  const heading = page.locator('#detail').getByRole('heading', {name: job.title, exact: true});
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveCSS('outline-style', 'solid');
+  await expect(heading).toBeInViewport();
+});

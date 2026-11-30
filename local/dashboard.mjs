@@ -73,7 +73,7 @@ async function refreshInbox(){
    :inboxTitles.has(e.kind)?'Auftragsverwaltung':'Posteingang';
   const jobTitle=el('p',e.job_title);
   jobTitle.className='job-context';
-  const open=button('Auftrag öffnen',()=>detail(e.job_id));
+  const open=button('Auftrag öffnen',()=>detail(e.job_id,open));
   open.dataset.inboxEvent=String(e.id);
   card.append(el('strong',inboxTitle(e.kind)),el('p','Quelle: '+source),jobTitle,
    el('small',e.created),open);
@@ -307,7 +307,10 @@ async function detail(id,trigger,blockReason,{background=false}={}){
  }
  renderRetainedDrafts(data.tasks);
  $('detail').inert=false;
- if((trigger&&document.activeElement===trigger)||(statusTriggerFocused&&document.activeElement===document.body)){
+ const active=document.activeElement;
+ const inboxEvent=trigger?.dataset.inboxEvent;
+ const triggerFocused=trigger&&(active===trigger||(inboxEvent!==undefined&&active?.dataset.inboxEvent===inboxEvent));
+ if(triggerFocused||(statusTriggerFocused&&active===document.body)){
   const blocked=blockReason===undefined?[]:data.tasks.filter(task=>task.state==='blocked');
   const target=blocked.find(task=>task.report===blockReason)??blocked[0];
   const heading=target?$('detail-task-'+target.id):$('detail').querySelector('h2');
