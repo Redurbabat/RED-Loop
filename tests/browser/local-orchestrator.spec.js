@@ -360,3 +360,47 @@ test('an interrupted job shows the last approval and the outstanding review at 3
  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
  await expect(panel).toHaveCount(0);
 });
+
+test('an unsent review note remains available after another session closes the task', async ({page,browser}) => {
+ let data=store.create({title:'Entwurf sichern',goal:'Parallele Freigabe anzeigen',repository:'example/review',branch:'main',
+  tasks:[{title:'Bericht prüfen',acceptance:'Ergebnis nachvollziehbar'}]});
+ const id=data.job.id, taskId=data.tasks[0].id;
+ data=store.action(id,{revision:data.job.revision,action:'start'});
+ data=store.next(id,{revision:data.job.revision});
+ store.task(id,taskId,{revision:data.job.revision,action:'report',note:'Bericht liegt vor'});
+ const second=await browser.newPage();
+ try{
+  for(const tab of [page,second]){
+   await tab.goto(url);
+   await tab.locator('#token').fill(owner);
+   await tab.getByRole('button',{name:'Verbinden',exact:true}).click();
+   await tab.locator('#jobs').getByRole('button',{name:/Öffnen/}).click();
+   await expect(tab.locator('#detail')).toContainText('Bericht liegt vor');
+  }
+  const detail=page.locator('#detail');
+  await detail.getByRole('textbox',{name:'Nachweis oder Begründung'}).fill('Meine ungesendete Notiz');
+  const other=second.locator('#detail');
+  await other.getByRole('textbox',{name:'Nachweis oder Begründung'}).fill('Freigabe aus Sitzung zwei');
+  await other.getByRole('button',{name:'Manuell freigeben'}).click();
+  await expect(other).toContainText('Freigabe aus Sitzung zwei');
+
+  const refresh=page.getByRole('button',{name:'Aktualisieren',exact:true});
+  await refresh.click();
+  await expect(detail).toContainText('Abgeschlossen · example/review @ main');
+  await expect(detail.getByRole('textbox',{name:'Nachweis oder Begründung'})).toHaveCount(0);
+  const saved=page.getByRole('region',{name:'Ungesendete Entwürfe'});
+  await expect(saved).toContainText('Meine ungesendete Notiz');
+
+  const refreshed=page.waitForResponse(response=>response.url().endsWith('/api/v1/jobs/'+id));
+  await refresh.click();
+  await refreshed;
+  await expect(saved).toContainText('Meine ungesendete Notiz');
+  expect(store.get(id).tasks[0].approval).toBe('Freigabe aus Sitzung zwei');
+
+  await page.getByRole('button',{name:'Zurück zur Auftragsliste'}).click();
+  await expect(saved).toBeHidden();
+  await page.locator('#jobs').getByRole('button',{name:/Öffnen/}).click();
+  await expect(detail).toContainText('Freigabe aus Sitzung zwei');
+  await expect(saved).toBeHidden();
+ }finally{await second.close();}
+});

@@ -2,6 +2,7 @@ const $=id=>document.getElementById(id);
 let advisorEnabled=false;
 let detailRequest=0,foregroundDetailRequest=null,displayedJob=null,displayedDetail=null;
 let listRequest=0,inboxRequest=0,periodicRefresh=null;
+const retainedDrafts=new Map();
 const pendingTaskActions=new Set();
 const pendingCardPauses=new Set();
 let token='',selected=null,epoch=0,inboxSeen=null,notificationOptIn=false,refreshTimer=null,knownJobs=[],jobRequest=null,creating=false;
@@ -229,6 +230,7 @@ function closeDetail(){
  selected=null;
  displayedJob=null;
  displayedDetail=null;
+ retainedDrafts.clear();
  foregroundDetailRequest=null;
  detailRequest++;
  $('detail-panel').hidden=true;
@@ -268,23 +270,30 @@ async function detail(id,trigger,blockReason,{background=false}={}){
   return true;
  }
  delete status.dataset.loadFailed;
- const drafts=displayedJob===id?[...$('detail').querySelectorAll('textarea[id]')].map(input=>({
-  id:input.id,value:input.value,focused:input===document.activeElement,start:input.selectionStart,end:input.selectionEnd
- })):[];
+ const drafts=new Map();
+ if(displayedJob===id){
+  for(const [inputId,value] of retainedDrafts)drafts.set(inputId,{id:inputId,value});
+  for(const input of $('detail').querySelectorAll('textarea[id]')){
+   drafts.set(input.id,{id:input.id,value:input.value,focused:input===document.activeElement,
+    start:input.selectionStart,end:input.selectionEnd});
+  }
+ }
  render(data);
  status.textContent='';
- for(const draft of drafts){
+ for(const draft of drafts.values()){
   const input=$(draft.id);
   if(input){
+   retainedDrafts.delete(draft.id);
    input.value=draft.value;
    if(draft.focused){
     input.focus();
     input.setSelectionRange(draft.start,draft.end);
    }
-  }else if(background&&draft.value){
-   status.append(el('p','Dein ungesendeter Entwurf'),el('pre',draft.value));
+  }else if(draft.value.trim()){
+   retainedDrafts.set(draft.id,draft.value);
   }
  }
+ renderRetainedDrafts(data.tasks);
  $('detail').inert=false;
  if((trigger&&document.activeElement===trigger)||(statusTriggerFocused&&document.activeElement===document.body)){
   const blocked=blockReason===undefined?[]:data.tasks.filter(task=>task.state==='blocked');
@@ -346,8 +355,29 @@ function interruptionSummary(job,tasks,events){
  section.append(heading,approved,el('p','Prüfe die unterbrochene Ausführung, bevor du über die Fortsetzung entscheidest.'));
  return section;
 }
+function renderRetainedDrafts(tasks){
+ let section=$('detail-drafts');
+ if(!retainedDrafts.size){
+  section?.remove();
+  return;
+ }
+ if(!section){
+  section=el('section');
+  section.id='detail-drafts';
+  section.setAttribute('aria-labelledby','detail-drafts-heading');
+  $('detail-progress').after(section);
+ }
+ const heading=el('h3','Ungesendete Entwürfe');
+ heading.id='detail-drafts-heading';
+ section.replaceChildren(heading,el('p','Die Entwürfe bleiben beim Aktualisieren sichtbar, solange dieses Detail geöffnet ist.'));
+ for(const [inputId,value] of retainedDrafts){
+  const task=tasks.find(item=>'detail-note-'+item.id===inputId);
+  section.append(el('h4',task?.title??'Aufgabe'),el('pre',value));
+ }
+}
 function render(d){
  const {job,tasks,chat}=d,root=$('detail');
+ if(displayedJob!==job.id)retainedDrafts.clear();
  displayedJob=job.id;
  displayedDetail=JSON.stringify(d);
  const context=el('p',(jobStateLabels[job.state]??'Unbekannter Zustand')+' · '+job.repository+' @ '+job.branch);
@@ -358,7 +388,9 @@ function render(d){
  progress.setAttribute('aria-label','Aufgabenfortschritt');
  progress.append(el('li',counts.active+' in Arbeit'),el('li',counts.queued+' in der Warteschlange'),
   el('li',counts.review+' warten auf Prüfung'),el('li',counts.done+' von '+tasks.length+' freigegeben'));
+ progress.id='detail-progress';
  root.replaceChildren(el('h2',job.title),context,el('p',job.goal),progress);
+ renderRetainedDrafts(tasks);
  const interruption=interruptionSummary(job,tasks,d.events??[]);
  if(interruption)root.append(interruption);
  if(chat){const a=el('a','Chat im Browser öffnen');a.href=chat.url;a.target='_blank';a.rel='noopener noreferrer';root.append(a);}
@@ -391,9 +423,9 @@ function render(d){
    const draft=taskId?$('detail-note-'+taskId):null;
    if(draft){
     if(document.activeElement===document.body)draft.focus();
-   }else if(body.note){
-    const note=el('pre',body.note);
-    status.append(el('p','Dein ungesendeter Entwurf'),note);
+   }else if(taskId&&body.note?.trim()&&!retainedDrafts.has('detail-note-'+taskId)){
+    retainedDrafts.set('detail-note-'+taskId,body.note);
+    renderRetainedDrafts(tasks);
    }
    return;
   }
