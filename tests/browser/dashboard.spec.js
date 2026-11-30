@@ -41,3 +41,33 @@ test('keyboard control and health',async({page,request})=>{
   await page.keyboard.press('Tab');await expect(page.locator('#stop')).toBeFocused();await page.keyboard.press('Enter');await expect(page.locator('#status')).toHaveText('Gestoppt');
   const health=await request.get('/health');expect(health.ok()).toBe(true);const data=await health.json();expect(data.mode).toBe('cloud-jobs-and-local-demo');expect(data.version).toBe('0.5.0');
 });
+
+test('keyboard users can choose where an assignment runs at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const modes = page.getByRole('region', {name: 'Wo läuft mein Auftrag?'});
+  await expect(modes).toBeVisible();
+  const cloud = modes.getByRole('link', {name: 'Cloud-Aufträge öffnen'});
+  const local = modes.getByRole('link', {name: 'Lokale Vorschau einrichten'});
+  const chat = modes.getByRole('link', {name: 'Chat-Integration öffnen'});
+  await expect(modes).toContainText('auch bei ausgeschaltetem Laptop');
+  await expect(modes).toContainText('lokalen Rechner');
+  await expect(modes).toContainText('geöffneten Chat');
+  await cloud.focus();
+  await page.keyboard.press('Tab');
+  await expect(local).toBeFocused();
+  await expect(local).toHaveAttribute('href', /\/blob\/41e1673017a59ae75cfabc75f7eb672eca170b92\/docs\/local-orchestrator\.md$/);
+  await page.keyboard.press('Tab');
+  await expect(chat).toBeFocused();
+  expect(await modes.evaluate(element => element.scrollWidth <= element.clientWidth &&
+    element.getBoundingClientRect().right <= innerWidth)).toBe(true);
+
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#integration')).toBeVisible();
+  await expect(page.locator('#main')).toBeFocused();
+  await page.goBack();
+  await expect(cloud).toBeVisible();
+  await cloud.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#cloud')).toBeVisible();
+  await expect(page.locator('#main')).toBeFocused();
+});

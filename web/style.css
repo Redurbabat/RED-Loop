@@ -117,3 +117,5 @@
 .scene-usage-footer>span{color:var(--muted);font-size:10px;line-height:1.6}
 @media(max-width:550px){.scene-discovery-usage{padding:13px}.scene-usage-heading{flex-wrap:wrap;gap:10px}.scene-usage-heading>button{width:100%}.scene-usage-source{padding:12px;font-size:10px}.scene-usage-footer>button{width:100%}}
 @media(forced-colors:active){.scene-usage-source{background:Canvas;color:CanvasText;border-color:CanvasText}.scene-discovery-usage-toggle[aria-expanded=true]{border-color:Highlight}}
+
+.run-modes{margin-bottom:24px}.run-modes li+li{margin-top:.5rem}
