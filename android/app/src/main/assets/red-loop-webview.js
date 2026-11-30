@@ -23,6 +23,7 @@
   const MAX_WAITS = 12;
   const WAIT_DELAY = 600000;
   const MAX_PROMPT_LENGTH = 4000;
+  const DRAFT_STATUS = 'Entwurf erkannt – nicht überschrieben';
   // Set by the native host immediately before injection; unknown in Safari,
   // Edge and Chrome. It carries no credentials and cannot start a run.
   const hostConfig = window.__RED_LOOP_HOST__;
@@ -43,9 +44,11 @@
   root.setAttribute('aria-label', 'RED Loop Steuerung');
   root.innerHTML = `<div class="rl-head"><strong>RED <span>Loop</span></strong><button class="rl-collapse" aria-label="Panel minimieren" aria-expanded="true" type="button">−</button></div>
     <p class="rl-run-settings"></p>
+    <p class="rl-draft-guidance" hidden>Sende oder entferne deinen Chat-Entwurf selbst und drücke danach Start.</p>
     <div class="rl-body"><p class="rl-status" role="status" aria-live="polite">Bereit</p>
     <label class="rl-prompt-label" for="rl-prompt">Automatischer Folgetext</label>
-    <textarea id="rl-prompt" rows="4" maxlength="4000" aria-describedby="rl-prompt-help"></textarea>
+    <textarea id="rl-prompt" rows="4" maxlength="${MAX_PROMPT_LENGTH}" aria-describedby="rl-prompt-help rl-prompt-count"></textarea>
+    <p id="rl-prompt-count"></p>
     <button class="rl-work" type="button">Text für offene Aufgaben laden</button>
     <button class="rl-decide" type="button">Text: selbst entscheiden</button>
     <p id="rl-prompt-help">Wird nach jeder fertigen Antwort gesendet. Aktivieren mit Start.</p>
@@ -81,7 +84,16 @@
     const payload = { type: 'state', running: state.running, count: state.count, limit: state.limit, endless: state.endless, status: $('.rl-status').textContent };
     try { bridge.postMessage(bridgeWantsText ? JSON.stringify(payload) : payload); } catch {}
   };
-  const status = msg => { $('.rl-status').textContent = msg; report(); };
+  const status = msg => {
+    $('.rl-status').textContent = msg;
+    $('.rl-draft-guidance').hidden = msg !== DRAFT_STATUS;
+    report();
+  };
+  const showPromptCount = () => {
+    const value = $('#rl-prompt').value;
+    const hint = value.length >= MAX_PROMPT_LENGTH ? ' · Zeichenlimit erreicht' : value.trim() ? '' : ' · Folgetext eingeben';
+    $('#rl-prompt-count').textContent = value.length + ' von ' + MAX_PROMPT_LENGTH + ' Zeichen' + hint;
+  };
   const ratio = () => state.count + '/' + (state.endless ? '∞' : state.limit);
   const showCounter = () => { $('.rl-counter').textContent = state.count + ' / ' + (state.endless ? '∞' : state.limit) + ' Fortsetzungen'; };
   const persist = () => {
@@ -139,6 +151,7 @@
     } catch {}
     $('#rl-limit').value = String(state.limit);
     $('#rl-prompt').value = state.prompt;
+    showPromptCount();
     $('#rl-background').checked = state.background;
     $('#rl-endless').checked = state.endless;
     $('#rl-autostart').checked = state.autoStart;
@@ -266,7 +279,7 @@
     if (!state.endless && state.count >= state.limit) { state.autoBlocked = true; return stop('Limit erreicht'); }
     if (state.count >= MAX_COUNT) return stop('Zähler-Obergrenze erreicht');
     const draft = editor();
-    if (draft && (draft.innerText || draft.value || '').trim()) return stop('Entwurf erkannt – nicht überschrieben');
+    if (draft && (draft.innerText || draft.value || '').trim()) return stop(DRAFT_STATUS);
     if (hasQuotaNotice()) return stop('Kontingent erschöpft', false, true);
     if (hasResponseError()) return stop('Antwortfehler erkannt', true);
     // Generation counts as progress, so a long answer is not a stall.
@@ -289,7 +302,7 @@
     if (state.prompt.includes('[RED_LOOP_FERTIG]') && finalLine === '[RED_LOOP_FERTIG]') { state.autoBlocked = true; return stop('Auftrag abgeschlossen'); }
     const el = editor();
     if (!el) return stop('Eingabefeld nicht gefunden – bitte Oberfläche prüfen', true);
-    if ((el.innerText || el.value || '').trim()) return stop('Entwurf erkannt – nicht überschrieben');
+    if ((el.innerText || el.value || '').trim()) return stop(DRAFT_STATUS);
     if (state.pending) return;
     state.pending = true;
     if (!insertPrompt(el, state.prompt)) return stop('Eingabe fehlgeschlagen – ChatGPT-Oberfläche prüfen', true);
@@ -302,7 +315,7 @@
     if (!/^\/(?:g\/[^/]+\/)?c\/[^/]+/.test(location.pathname)) return status('Bitte eine bestehende Konversation öffnen');
     if (!$('#rl-background').checked && (document.hidden || !document.hasFocus())) return status('Bitte diesen Tab aktivieren');
     const el = editor();
-    if (el && (el.innerText || el.value || '').trim()) return status('Entwurf erkannt – nicht überschrieben');
+    if (el && (el.innerText || el.value || '').trim()) return status(DRAFT_STATUS);
     const endless = $('#rl-endless').checked;
     const n = Number($('#rl-limit').value);
     if (!endless && (!Number.isInteger(n) || n < 1 || n > MAX_STEPS)) return status('Bitte Limit von 1 bis 50 wählen');
@@ -316,6 +329,7 @@
     state.prompt = prompt; state.running = true; state.pending = false;
     state.background = $('#rl-background').checked;
     $('#rl-prompt').value = prompt; $('#rl-prompt').disabled = true;
+    showPromptCount();
     $('#rl-background').disabled = true; $('.rl-work').disabled = true; $('.rl-decide').disabled = true; $('#rl-endless').disabled = true;
     showCounter();
     state.lastMessage = signature(); state.lastChange = Date.now();
@@ -331,12 +345,12 @@
   $('.rl-start').addEventListener('click', () => begin(true));
   $('.rl-work').addEventListener('click', () => {
     if (state.running) return;
-    state.prompt = WORK_PROMPT; $('#rl-prompt').value = WORK_PROMPT; persist();
+    state.prompt = WORK_PROMPT; $('#rl-prompt').value = WORK_PROMPT; showPromptCount(); persist();
     status('Auftragstext geladen · Limit wählen und Start');
   });
   $('.rl-decide').addEventListener('click', () => {
     if (state.running) return;
-    state.prompt = DECIDE_PROMPT; $('#rl-prompt').value = DECIDE_PROMPT; persist();
+    state.prompt = DECIDE_PROMPT; $('#rl-prompt').value = DECIDE_PROMPT; showPromptCount(); persist();
     status('Selbstständig-Text geladen · hält nur bei echten Hindernissen');
   });
   $('#rl-background').addEventListener('change', () => {
@@ -346,7 +360,7 @@
   });
   $('#rl-prompt').addEventListener('input', () => {
     if (state.running) return;
-    state.prompt = $('#rl-prompt').value; persist();
+    state.prompt = $('#rl-prompt').value; showPromptCount(); persist();
   });
   $('#rl-autostart').addEventListener('change', () => {
     if (state.running) return;
@@ -464,7 +478,7 @@
   style.textContent += '#red-loop-root button{min-height:44px}#red-loop-root .rl-counter{font-size:12px;color:#d6deeb}#red-loop-root.rl-min .rl-stop{display:block}#red-loop-root.rl-min .rl-body{display:block}#red-loop-root.rl-min .rl-body>*:not(.rl-row){display:none}#red-loop-root.rl-min .rl-row>label,#red-loop-root.rl-min .rl-row>input{display:none}@media(prefers-reduced-motion:reduce){#red-loop-root *{animation:none!important;transition:none!important}}';
   style.textContent += '@media(prefers-color-scheme:light){#red-loop-root{background:rgba(250,249,247,.97);color:#27282d;border-color:#bfb6ba;box-shadow:0 12px 40px #38312a18;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}#red-loop-root .rl-head span{color:#a9233b}#red-loop-root button{background:#f4f2ee;color:#27282d;border-color:#c7bfc2}#red-loop-root .rl-start{background:#a9233b;color:#fff;border-color:#a9233b}#red-loop-root input{background:#fff;color:#27282d;border-color:#bfb6ba}#red-loop-root .rl-status,#red-loop-root .rl-counter{color:#45434b}#red-loop-root small{color:#65646c}#red-loop-root button:focus-visible,#red-loop-root input:focus-visible{outline-color:#a9233b}}';
   window.setInterval(tick, 1500);
-  style.textContent += '#red-loop-root.rl-min #rl-prompt{display:none}#red-loop-root .rl-run-settings{font-size:12px;overflow-wrap:anywhere;margin:6px 0}';
+  style.textContent += '#red-loop-root.rl-min #rl-prompt{display:none}#red-loop-root .rl-run-settings,#red-loop-root .rl-draft-guidance,#red-loop-root #rl-prompt-count{font-size:12px;overflow-wrap:anywhere;margin:6px 0}';
   // touch-action keeps a drag from scrolling the page underneath.
   style.textContent += '#red-loop-root .rl-head{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}#red-loop-root .rl-head:active{cursor:grabbing}#red-loop-root .rl-head button{cursor:pointer;touch-action:auto}';
   style.textContent += '#red-loop-root .rl-work,#red-loop-root .rl-decide{width:100%;margin-top:6px;font-size:12px}#red-loop-root .rl-background-label,#red-loop-root .rl-endless-label{display:flex;align-items:flex-start;gap:8px;font-size:12px}#red-loop-root #rl-background,#red-loop-root #rl-endless{width:18px;height:18px;flex-shrink:0;margin:0;accent-color:#b83c56}#red-loop-root #rl-background-help,#red-loop-root #rl-endless-help{font-size:11px;color:#bac2d0;margin:5px 0 12px}@media(prefers-color-scheme:light){#red-loop-root #rl-background-help,#red-loop-root #rl-endless-help{color:#65646c}}';

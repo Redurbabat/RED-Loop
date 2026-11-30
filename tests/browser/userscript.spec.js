@@ -17,6 +17,11 @@ test('contenteditable draft never overwritten',async({page})=>{
   await page.route('https://chatgpt.com/**',route=>route.fulfill({contentType:'text/html',body:'<html><body><div data-message-author-role="assistant">Done</div><div id="prompt-textarea" contenteditable="true">Keep my private draft</div><button data-testid="send-button">Send</button></body></html>'}));
   await page.goto('https://chatgpt.com/c/red-loop-draft');await page.addScriptTag({content:source});await page.locator('.rl-start').click();
   await expect(page.locator('#prompt-textarea')).toHaveText('Keep my private draft');await expect(page.locator('.rl-status')).toContainText('Entwurf');await expect(page.locator('.rl-stop')).toBeDisabled();
+  const guide = page.locator('.rl-draft-guidance');
+  await expect(guide).toHaveText('Sende oder entferne deinen Chat-Entwurf selbst und drücke danach Start.');
+  await expect(guide).toBeVisible();
+  await page.locator('.rl-collapse').click();
+  await expect(guide).toBeVisible();
 });
 
 test('in-app host injection uses the work preset and endless mode and reports counter-only status',async({page})=>{
@@ -62,4 +67,30 @@ test('run settings remain visible when the panel is collapsed at 320px',async({p
  await expect(settings).toBeVisible();
  await expect(settings).toHaveText('Endlos bis Pause · Hintergrund: an · Fehlerwiederholung: an');
  expect(await settings.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+});
+
+test('follow-up text shows the count and existing limit at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  await page.route('https://chatgpt.com/**', route => route.fulfill({
+    contentType: 'text/html', body: '<!doctype html><html><body><main>Synthetischer Chat</main></body></html>'
+  }));
+  await page.goto('https://chatgpt.com/c/prompt-count');
+  await page.addScriptTag({content: source});
+  const panel = page.locator('#red-loop-root');
+  const input = panel.getByRole('textbox', {name: 'Automatischer Folgetext'});
+  const count = panel.locator('#rl-prompt-count');
+  await expect(count).toContainText((await input.inputValue()).length + ' von 4000 Zeichen');
+  await input.fill(' ');
+  await expect(count).toHaveText('1 von 4000 Zeichen · Folgetext eingeben');
+  await input.fill('a'.repeat(4000));
+  await expect(count).toHaveText('4000 von 4000 Zeichen · Zeichenlimit erreicht');
+  await expect(input).toHaveAccessibleDescription(/4000 von 4000 Zeichen · Zeichenlimit erreicht/);
+  await input.press('End');
+  await input.press('KeyB');
+  await expect(input).toHaveValue('a'.repeat(4000));
+  expect(await count.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+
+  await panel.getByRole('button', {name: 'Text für offene Aufgaben laden'}).click();
+  await expect(count).toHaveText((await input.inputValue()).length + ' von 4000 Zeichen');
+  await expect(panel.locator('.rl-stop')).toBeDisabled();
 });
