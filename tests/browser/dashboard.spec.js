@@ -71,3 +71,36 @@ test('keyboard users can choose where an assignment runs at 320px', async ({page
   await expect(page.locator('#cloud')).toBeVisible();
   await expect(page.locator('#main')).toBeFocused();
 });
+
+test('run-mode links expose their visible context as accessible descriptions', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const modes = page.getByRole('region', {name: 'Wo läuft mein Auftrag?'});
+  await expect(modes.getByRole('link', {name: 'Cloud-Aufträge öffnen'}))
+    .toHaveAccessibleDescription('Servergespeicherte Aufträge laufen auch bei ausgeschaltetem Laptop.');
+  await expect(modes.getByRole('link', {name: 'Lokale Vorschau einrichten'}))
+    .toHaveAccessibleDescription('Repo-Aufträge laufen auf deinem lokalen Rechner, solange der Dienst dort läuft.');
+  await expect(modes.getByRole('link', {name: 'Chat-Integration öffnen'}))
+    .toHaveAccessibleDescription('Setzt eine Unterhaltung im geöffneten Chat fort.');
+});
+
+test('browser back resumes the keyboard sequence at the run-mode link', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const modes = page.getByRole('region', {name: 'Wo läuft mein Auftrag?'});
+  const cloud = modes.getByRole('link', {name: 'Cloud-Aufträge öffnen'});
+  const local = modes.getByRole('link', {name: 'Lokale Vorschau einrichten'});
+  const chat = modes.getByRole('link', {name: 'Chat-Integration öffnen'});
+
+  await cloud.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#cloud')).toBeVisible();
+  await page.goBack();
+  await expect(cloud).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(local).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(chat).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#integration')).toBeVisible();
+  await page.goBack();
+  await expect(chat).toBeFocused();
+});

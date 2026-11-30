@@ -36,13 +36,22 @@ $('#reset').addEventListener('click', () => loop.reset());
 $('#limit').addEventListener('change', () => loop.configure(Number($('#limit').value), $('#scenario').value));
 document.addEventListener('visibilitychange', () => { if (document.hidden) loop.stop('Gestoppt: Tab nicht sichtbar.'); });
 window.addEventListener('pagehide', () => loop.stop('Seite verlassen.'));
-function navigate() {
+for (const link of document.querySelectorAll('.run-modes a[href^="#"]')) {
+  link.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    history.replaceState({...history.state, runModeLink: link.id}, '');
+  });
+}
+function navigate(event) {
   const name = ['dashboard','cloud','integration','privacy'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
   if (name !== 'dashboard') loop.stop('Gestoppt: Dashboard verlassen.');
   document.querySelectorAll('.view').forEach(view => { view.hidden = view.id !== name; });
   cloudConsole.setVisible(name === 'cloud');
   document.querySelectorAll('nav a').forEach(a => { if (a.dataset.view === name) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
-  if (location.hash) { $('#main').focus({preventScroll:true}); window.scrollTo(0,0); }
+  const returnLink = event && name === 'dashboard' && typeof history.state?.runModeLink === 'string'
+    ? document.getElementById(history.state.runModeLink) : null;
+  if (returnLink?.closest('.run-modes')) returnLink.focus();
+  else if (location.hash) { $('#main').focus({preventScroll:true}); window.scrollTo(0,0); }
 }
 window.addEventListener('hashchange', navigate); navigate();
 let theme = 'system'; try { theme = localStorage.getItem('red-loop-theme') || 'system'; } catch {}
