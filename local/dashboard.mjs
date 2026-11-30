@@ -125,7 +125,13 @@ async function refresh(){
  repositories.sort((a,b)=>a.localeCompare(b,'de'));
  repositoryFilter.replaceChildren(new Option('Alle Repositories',''),...repositories.map(repo=>new Option(repo,repo)));
  repositoryFilter.value=selectedRepository;
- $('summary').textContent=jobs.length+' Aufträge · '+jobs.filter(j=>j.state==='ready').length+' bereit · '+jobs.reduce((n,j)=>n+j.done,0)+' von '+jobs.reduce((n,j)=>n+j.total,0)+' Aufgaben freigegeben';
+ const providerWaits=[];
+ for(const reason of ['usage_limit','request_limit','provider_hold']){
+  const count=jobs.filter(job=>job.assignments?.some(assignment=>assignment.wait===reason)).length;
+  if(count)providerWaits.push(waitLabels[reason]+': '+count+(count===1?' Auftrag wartet':' Aufträge warten'));
+ }
+ $('summary').textContent=jobs.length+' Aufträge · '+jobs.filter(j=>j.state==='ready').length+' bereit · '+jobs.reduce((n,j)=>n+j.done,0)+' von '+jobs.reduce((n,j)=>n+j.total,0)+' Aufgaben freigegeben'
+  +(providerWaits.length?' · '+providerWaits.join(' · '):'');
  renderJobs();
  const loadedAt=new Date();
  const time=el('time',loadedAt.toLocaleString('de-CH',{dateStyle:'short',timeStyle:'medium'}));

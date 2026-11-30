@@ -441,12 +441,15 @@ test('cards show assigned and manual tasks with observed provider holds', async 
  const provider='test:dashboard';
  const agent=automation.register({confirmed:true,requestId:randomUUID(),name:'Prüfagent',role:'testing',provider});
  const base={goal:'Anzeigedaten prüfen',repository:'example/review',tasks:[{title:'Bericht prüfen',acceptance:'Test vorhanden'}]};
- const assigned=store.create({...base,title:'Automatischer Auftrag',branch:'feature/auto'});
+ const otherAgent=automation.register({confirmed:true,requestId:randomUUID(),name:'Zweiter Prüfagent',role:'testing',provider});
  const manual=store.create({...base,title:'Manueller Auftrag',branch:'feature/manual'});
- automation.configure(assigned.job.id,{confirmed:true,revision:0,provider,maxTurns:4,contextChars:16000});
- const ready=store.action(assigned.job.id,{revision:store.get(assigned.job.id).job.revision,action:'start'});
- automation.enqueue(ready.job.id,{confirmed:true,requestId:randomUUID(),revision:ready.job.revision,
-  taskId:ready.tasks[0].id,agentId:agent.id});
+ for(const [branch,worker] of [['feature/auto',agent],['feature/second',otherAgent]]){
+  const {job}=store.create({...base,title:worker.name,branch});
+  automation.configure(job.id,{confirmed:true,revision:0,provider,maxTurns:4,contextChars:16000});
+  const ready=store.action(job.id,{revision:store.get(job.id).job.revision,action:'start'});
+  automation.enqueue(job.id,{confirmed:true,requestId:randomUUID(),revision:ready.job.revision,
+   taskId:ready.tasks[0].id,agentId:worker.id});
+ }
  const manualReady=store.action(manual.job.id,{revision:manual.job.revision,action:'start'});
  store.next(manual.job.id,{revision:manualReady.job.revision});
  store.db.prepare('INSERT INTO loop_provider_holds(provider,reason,created) VALUES(?,?,?)').run(provider,'usage_limit',Date.now());
@@ -459,7 +462,13 @@ test('cards show assigned and manual tasks with observed provider holds', async 
  await expect(autoCard).toContainText('Prüfagent · Bericht prüfen · Eingereiht · Anbieterkontingent erreicht');
  await expect(cards.filter({hasText:'Branch: feature/manual'})).toContainText('Manuell · Bericht prüfen · In Arbeit');
  await expect(autoCard).not.toContainText(provider);
+ const summary=page.locator('#summary');
+ await expect(summary).toContainText('Anbieterkontingent erreicht: 2 Aufträge warten');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ store.db.prepare('DELETE FROM loop_provider_holds WHERE provider=?').run(provider);
+ await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+ await expect(autoCard).toContainText('Wartet auf Zuteilung');
+ await expect(summary).not.toContainText('Anbieterkontingent erreicht');
 
  const readerJobs=await page.request.get(url+'/api/v1/jobs',{headers:{authorization:'Bearer '+reader}});
  const body=await readerJobs.json();
