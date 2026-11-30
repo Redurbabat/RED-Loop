@@ -16,6 +16,7 @@ async function connectDashboard(page, jobs, events = []) {
     return job ? route.fulfill({json: {job, tasks: job.tasks ?? []}}) : route.abort();
   });
   await page.goto('http://dashboard.test/');
+  await page.locator('#token').fill('synthetischer-test-token');
   await page.getByRole('button', {name: 'Verbinden', exact: true}).click();
 }
 
@@ -575,4 +576,30 @@ test('the detail explains why an otherwise ready next task waits', async ({page}
   await refresh();
   await expect(hint).toHaveCount(0);
   await expect(next).toBeVisible();
+});
+
+test('the inbox keeps its last reviews visible and explains a failed background refresh', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  await page.clock.install();
+  const event = {id: 1, kind: 'task_report', job_id: 'one', job_title: 'Erste Freigabe',
+    created: '2026-11-30T07:30:00Z'};
+  const events = [event];
+  await connectDashboard(page, [], events);
+  const inbox = page.locator('#inbox');
+  const notice = inbox.getByRole('status');
+  await expect(inbox).toContainText('Erste Freigabe');
+  await expect(page.locator('#status')).toHaveText('Bereit.');
+
+  await page.route('**/api/v1/events', route => route.fulfill({status: 503, json: {error: 'Testausfall'}}), {times: 1});
+  const failed = page.waitForResponse(response => response.url().endsWith('/api/v1/events') && response.status() === 503);
+  await page.clock.fastForward(31_000);
+  await failed;
+  await expect(notice).toHaveText('Posteingang konnte nicht aktualisiert werden. Die zuletzt geladenen Meldungen bleiben sichtbar.');
+  await expect(inbox).toContainText('Erste Freigabe');
+  expect(await notice.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+
+  events.unshift({...event, id: 2, job_title: 'Neue Freigabe'});
+  await page.clock.fastForward(31_000);
+  await expect(inbox).toContainText('Neue Freigabe');
+  await expect(notice).toBeEmpty();
 });

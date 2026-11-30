@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 let advisorEnabled=false;
 let detailRequest=0,foregroundDetailRequest=null,displayedJob=null,displayedDetail=null;
-let listRequest=0,periodicRefresh=null;
+let listRequest=0,inboxRequest=0,periodicRefresh=null;
 const pendingTaskActions=new Set();
 const pendingCardPauses=new Set();
 let token='',selected=null,epoch=0,inboxSeen=null,notificationOptIn=false,refreshTimer=null,knownJobs=[],jobRequest=null,creating=false;
@@ -37,7 +37,20 @@ const inboxTitles=new Map([
 ]);
 function inboxTitle(kind){return inboxTitles.get(kind)??'Neues Ereignis';}
 async function refreshInbox(){
- const [{events},status,{actions}]=await Promise.all([api('events'),api('status'),api('chat-actions')]);
+ const connection=epoch;
+ const request=++inboxRequest;
+ let events,status,actions;
+ try{
+  [{events},status,{actions}]=await Promise.all([api('events'),api('status'),api('chat-actions')]);
+ }catch(error){
+  if(connection===epoch&&request===inboxRequest){
+   $('inbox-status').textContent=inboxSeen===null?'Posteingang konnte nicht geladen werden.'
+    :'Posteingang konnte nicht aktualisiert werden. Die zuletzt geladenen Meldungen bleiben sichtbar.';
+  }
+  throw error;
+ }
+ if(connection!==epoch||request!==inboxRequest)return;
+ $('inbox-status').textContent='';
  $('chat-actions').replaceChildren(...actions.map(a=>{
   const card=el('article');card.append(el('h3',a.title),el('p',a.kind+' · '+a.state),el('pre',a.message));
   if(a.state==='pending'){
@@ -489,7 +502,7 @@ async function refreshPeriodically(){
  }
 }
 $('connect').onclick=()=>run(async()=>{const nextToken=$('token').value;if(token)$('disconnect').onclick();epoch++;token=nextToken;$('token').value='';const status=await api('status');if(status.role!=='owner')throw Error('Für das Dashboard ist der Owner-Token erforderlich.');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(refreshPeriodically,30000);});
-$('disconnect').onclick=()=>{epoch++;token='';closeDetail();clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('chat-actions').replaceChildren();$('inbox-recent').replaceChildren();$('inbox-older').replaceChildren();$('inbox-history').open=false;$('inbox-history').hidden=true;$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];clearJobFilters();$('job-repository').replaceChildren(new Option('Alle Repositories',''));$('job-results').textContent='';$('job-refresh-time').replaceChildren();$('job-refresh-error').textContent='';jobRequest=null;$('summary').textContent='';$('pause-all-result').replaceChildren();$('pause-all-result').hidden=true;$('chat-list').replaceChildren();$('jobs').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
+$('disconnect').onclick=()=>{epoch++;token='';closeDetail();clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('chat-actions').replaceChildren();$('inbox-status').textContent='';$('inbox-recent').replaceChildren();$('inbox-older').replaceChildren();$('inbox-history').open=false;$('inbox-history').hidden=true;$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];clearJobFilters();$('job-repository').replaceChildren(new Option('Alle Repositories',''));$('job-results').textContent='';$('job-refresh-time').replaceChildren();$('job-refresh-error').textContent='';jobRequest=null;$('summary').textContent='';$('pause-all-result').replaceChildren();$('pause-all-result').hidden=true;$('chat-list').replaceChildren();$('jobs').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
 $('notifications').onclick=()=>run(async()=>{if(!globalThis.Notification)throw Error('Browser-Hinweise sind hier nicht verfügbar.');notificationOptIn=(await Notification.requestPermission())==='granted';if(!notificationOptIn)throw Error('Browser-Hinweise wurden nicht erlaubt.');});
 $('refresh').onclick=()=>run(async()=>{
  const initialRequest=detailRequest;
