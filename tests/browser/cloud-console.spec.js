@@ -14,6 +14,7 @@ const baseJob = {
 async function fixture(page, options = {}) {
   const calls = [];
   let job = {...baseJob, ...options.job};
+  let resumeConflict = options.resumeConflict;
   await page.route('**/api/v1/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -28,6 +29,11 @@ async function fixture(page, options = {}) {
       return route.fulfill({status: 201, json: {job}});
     }
     if (url.pathname.endsWith('/jobs')) return route.fulfill({json: {jobs: options.jobs ?? [job]}});
+    if (url.pathname.endsWith('/resume') && resumeConflict) {
+      const message = resumeConflict;
+      resumeConflict = null;
+      return route.fulfill({status: 409, json: {error: message}});
+    }
     for (const [action, status] of [['pause', 'paused'], ['resume', 'running'], ['stop', 'stopped']]) {
       if (url.pathname.endsWith(`/${action}`)) { job = {...job, status}; return route.fulfill({json: {job}}); }
     }
@@ -225,4 +231,41 @@ test('the optional token budget explains measured usage and the limit at 320px',
   expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth &&
     el.getBoundingClientRect().right <= innerWidth)).toBe(true);
   expect(calls.every(call => call.method === 'GET')).toBe(true);
+});
+
+test('a temporarily blocked resume explains the wait and supports manual refresh at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const calls = await fixture(page, {
+    job: {status: 'paused'},
+    resumeConflict: 'Die vorherige Anfrage wird noch beendet. Bitte anschließend erneut fortsetzen.'
+  });
+  const resume = page.getByRole('button', {name: 'Auftrag fortsetzen', exact: true});
+  const posts = () => calls.filter(call => call.method === 'POST');
+  await expect(resume).toBeEnabled();
+  await resume.focus();
+  await page.keyboard.press('Enter');
+  const alert = page.locator('#cloud-error');
+  await expect(alert).toContainText('Die vorherige Anfrage läuft noch.');
+  await expect(alert).toContainText('Jetzt aktualisieren');
+  await expect(page.locator('#cloud-job-status')).toHaveText('Pausiert');
+  expect(posts()).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  const refreshed = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/jobs/' + baseJob.id));
+  await page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}).click();
+  await refreshed;
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await expect(alert).toBeHidden();
+  expect(posts()).toHaveLength(1);
+
+  await resume.click();
+  await expect(page.locator('#cloud-job-status')).toHaveText('Läuft');
+  expect(posts()).toHaveLength(2);
+});
+
+test('other resume conflicts retain the server error', async ({page}) => {
+  const message = 'Der KI-Zugang ist weiterhin nicht eingerichtet.';
+  await fixture(page, {job: {status: 'paused'}, resumeConflict: message});
+  await page.getByRole('button', {name: 'Auftrag fortsetzen', exact: true}).click();
+  await expect(page.locator('#cloud-error')).toHaveText(message);
 });

@@ -7,7 +7,7 @@ test('bounded start, stop, reset, messages and no duplicates',async({page})=>{
   await expect(page.locator('.message.assistant')).toHaveCount(2);await page.locator('#reset').click();await expect(page.locator('#count')).toHaveText('00');
   await page.locator('#limit').fill('50');await page.locator('#start').click();await page.locator('#stop').click();
   const stoppedAt=await page.locator('#count').textContent();await page.waitForTimeout(1800);
-  await expect(page.locator('#count')).toHaveText(stoppedAt);await expect(page.locator('#status')).toHaveText('Gestoppt');
+  await expect(page.locator('#count')).toHaveText(stoppedAt);await expect(page.locator('#status')).toHaveText('Demo manuell gestoppt.');
 });
 test('invalid limits and safe failure',async({page})=>{
   for(const value of ['0','51','1.5']){await page.locator('#limit').fill(value);await page.locator('#start').click();await expect(page.locator('#error')).toBeVisible();}
@@ -16,7 +16,7 @@ test('invalid limits and safe failure',async({page})=>{
 });
 test('navigation stops execution and history works',async({page})=>{
   await page.locator('#start').click();await page.getByRole('link',{name:'Integration',exact:true}).click();await expect(page.locator('#integration')).toBeVisible();
-  await page.goBack();await expect(page.locator('#dashboard')).toBeVisible();await expect(page.locator('#status')).toHaveText('Gestoppt');
+  await page.goBack();await expect(page.locator('#dashboard')).toBeVisible();await expect(page.locator('#status')).toHaveText('Demo gestoppt, weil das Dashboard verlassen wurde.');
   await page.getByRole('link',{name:'Datenschutz',exact:true}).click();await expect(page.locator('#privacy')).toBeVisible();
 });
 test('responsive layout, dark mode, accessibility and reduced motion',async({page},testInfo)=>{
@@ -34,11 +34,11 @@ test('responsive layout, dark mode, accessibility and reduced motion',async({pag
 });
 test('narrow 320px screen remains usable',async({page})=>{
   await page.setViewportSize({width:320,height:800});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await expect(page.locator('#start')).toBeVisible();await page.locator('#start').click();await page.locator('#stop').click();await expect(page.locator('#status')).toHaveText('Gestoppt');
+  await expect(page.locator('#start')).toBeVisible();await page.locator('#start').click();await page.locator('#stop').click();await expect(page.locator('#status')).toHaveText('Demo manuell gestoppt.');
 });
 test('keyboard control and health',async({page,request})=>{
   await page.locator('#start').focus();await page.keyboard.press('Enter');await expect(page.locator('#stop')).toBeEnabled();
-  await page.keyboard.press('Tab');await expect(page.locator('#stop')).toBeFocused();await page.keyboard.press('Enter');await expect(page.locator('#status')).toHaveText('Gestoppt');
+  await page.keyboard.press('Tab');await expect(page.locator('#stop')).toBeFocused();await page.keyboard.press('Enter');await expect(page.locator('#status')).toHaveText('Demo manuell gestoppt.');
   const health=await request.get('/health');expect(health.ok()).toBe(true);const data=await health.json();expect(data.mode).toBe('cloud-jobs-and-local-demo');expect(data.version).toBe('0.5.0');
 });
 
@@ -103,4 +103,17 @@ test('browser back resumes the keyboard sequence at the run-mode link', async ({
   await expect(page.locator('#integration')).toBeVisible();
   await page.goBack();
   await expect(chat).toBeFocused();
+});
+
+test('the demo announces the stop reason at 320px after returning to the dashboard', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const status = page.getByRole('region', {name: 'Loop-Steuerung'}).getByRole('status');
+  await page.getByRole('button', {name: 'Demo starten'}).click();
+  await page.getByRole('link', {name: 'Integration', exact: true}).click();
+  await expect(page.locator('#integration')).toBeVisible();
+  await page.goBack();
+  await expect(status).toHaveText('Demo gestoppt, weil das Dashboard verlassen wurde.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', {name: 'Zurücksetzen'}).click();
+  await expect(status).toHaveText('Bereit für deinen nächsten Schritt');
 });

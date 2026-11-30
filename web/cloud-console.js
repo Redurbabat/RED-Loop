@@ -5,6 +5,7 @@ const STATUS = {
 };
 // Fixed workspace limit exposed by the Cloud Jobs API contract (see docs/cloud-jobs.md).
 const WORKSPACE_JOB_LIMIT = 20;
+const RESUME_PENDING = 'Die vorherige Anfrage wird noch beendet. Bitte anschließend erneut fortsetzen.';
 const REPEATED_OUTPUT_NOTICE = 'Wiederholter KI-Schritt ohne neue Dateien oder Recherche.';
 const TERMINAL = new Set(['completed', 'stopped', 'failed', 'limit_reached']);
 const CAPABILITY = {
@@ -184,7 +185,7 @@ export class CloudConsole {
           const detail = typeof data.error === 'object' ? data.error?.message : data.message || data.error;
           if (typeof detail === 'string' && detail) message = detail;
         } catch { /* Keep the HTTP status when the server does not return JSON. */ }
-        throw new Error(message);
+        throw Object.assign(new Error(message), {status: response.status});
       }
       return text ? response.text() : response.json();
     } finally {
@@ -437,7 +438,15 @@ export class CloudConsole {
       if (this.#selected === id) { this.#job = result.job; await this.select(id, false); }
       await this.refresh();
       if (session === this.#session) this.#message({pause: 'Auftrag pausiert.', resume: 'Auftrag fortgesetzt.', stop: 'Auftrag gestoppt.'}[action]);
-    } catch (error) { if (session === this.#session || !this.#token && error?.name !== 'AbortError') this.#error(error); }
+    } catch (error) {
+      if (session === this.#session && action === 'resume' && error.status === 409 && error.message === RESUME_PENDING) {
+        if (this.#selected === id) {
+          this.#error(new Error('Die vorherige Anfrage läuft noch. Prüfe den Stand in Kürze mit „Jetzt aktualisieren“. Wenn der Auftrag weiterhin pausiert ist oder eine Eingabe erfordert, kannst du erneut „Auftrag fortsetzen“ wählen.'));
+        }
+      } else if (session === this.#session || !this.#token && error?.name !== 'AbortError') {
+        this.#error(error);
+      }
+    }
     finally { if (session === this.#session) { this.#busy = false; this.#renderConnection(); } }
   }
 
