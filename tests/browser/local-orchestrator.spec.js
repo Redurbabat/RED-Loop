@@ -404,3 +404,31 @@ test('an unsent review note remains available after another session closes the t
   await expect(saved).toBeHidden();
  }finally{await second.close();}
 });
+
+test('job cards show separate active and review counts at 320px', async ({page}) => {
+ await page.setViewportSize({width:320,height:900});
+ const fixture={goal:'Aufgabenzähler prüfen',repository:'example/review',
+  tasks:[{title:'Ergebnis prüfen',acceptance:'Bericht liegt vor'}]};
+ let current=store.create({...fixture,title:'Auftrag in Arbeit',branch:'feature/work'});
+ store.create({...fixture,title:'Pausierter Auftrag',branch:'main'});
+ const id=current.job.id, taskId=current.tasks[0].id;
+ current=store.action(id,{revision:current.job.revision,action:'start'});
+ current=store.next(id,{revision:current.job.revision});
+
+ await page.goto(url);
+ await page.locator('#token').fill(owner);
+ await page.getByRole('button',{name:'Verbinden',exact:true}).click();
+ const cards=page.locator('#jobs article');
+ const working=cards.filter({hasText:'Branch: feature/work'});
+ const paused=cards.filter({hasText:'Branch: main'});
+ await expect(working).toContainText('1 in Arbeit · 0 warten auf Prüfung');
+ await expect(paused).toContainText('0 in Arbeit · 0 warten auf Prüfung');
+ await expect(working).toContainText('0 von 1 freigegeben');
+
+ store.task(id,taskId,{revision:current.job.revision,action:'report',note:'Bericht liegt vor'});
+ await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+ await expect(working).toContainText('0 in Arbeit · 1 wartet auf Prüfung');
+ await expect(paused).toContainText('0 in Arbeit · 0 warten auf Prüfung');
+ await expect(working).toContainText('0 von 1 freigegeben');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

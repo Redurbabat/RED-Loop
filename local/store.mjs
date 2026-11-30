@@ -96,6 +96,8 @@ export class Store {
   jobs() {
     return this.db.prepare(`SELECT j.*, (SELECT count(*) FROM tasks WHERE job_id=j.id) AS total,
       (SELECT count(*) FROM tasks WHERE job_id=j.id AND state='done') AS done,
+      (SELECT count(*) FROM tasks WHERE job_id=j.id AND state='active') AS active_count,
+      (SELECT count(*) FROM tasks WHERE job_id=j.id AND state='review') AS review_count,
       EXISTS(SELECT 1 FROM tasks WHERE job_id=j.id AND state='review') AS has_review,
       EXISTS(SELECT 1 FROM tasks WHERE job_id=j.id AND state='queued') AS has_queued,
       CASE WHEN blocker.kind='task_block' THEN (

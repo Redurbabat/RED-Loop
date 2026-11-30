@@ -218,6 +218,12 @@ function renderJobs(){
   bar.value=job.done;
   bar.setAttribute('aria-label','Freigegebene Aufgaben');
   card.append(el('p',(jobStateLabels[job.state]??job.state)+' · '+job.done+' von '+job.total+' freigegeben'));
+  if(Number.isInteger(job.active_count)&&Number.isInteger(job.review_count)){
+   const reviewLabel=job.review_count===1?' wartet auf Prüfung':' warten auf Prüfung';
+   const counts=el('p',job.active_count+' in Arbeit · '+job.review_count+reviewLabel);
+   counts.className='job-context';
+   card.append(counts);
+  }
   const hint=jobStatusHint(job);
   if(hint){
    const status=el('p',hint);
