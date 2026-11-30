@@ -329,6 +329,23 @@ function githubEvidence(evidence){
  if(evidence.partial) section.append(line('GitHub hat nur einen Teil der Prüfdaten geliefert.'));
  return section;
 }
+function interruptionSummary(job,tasks,events){
+ if(!['blocked','paused'].includes(job.state))return null;
+ const index=events.findIndex(event=>event.kind==='automation_uncertain'||event.kind==='automation_reconciled');
+ if(index<0||events[index].kind!=='automation_uncertain')return null;
+
+ const lastApproval=events.slice(index+1).find(event=>event.kind==='task_approve');
+ const approvedTask=lastApproval&&tasks.find(task=>task.task_key===lastApproval.detail);
+ const section=el('section');
+ const heading=el('h3','Unterbrechung prüfen');
+ heading.id='detail-interruption-heading';
+ section.setAttribute('aria-labelledby',heading.id);
+ const approved=el('p',approvedTask?'Letzte Freigabe vor der Unterbrechung: '+approvedTask.title
+  :'Im geladenen Verlauf ist keine frühere Aufgabenfreigabe sichtbar.');
+ approved.className='job-context';
+ section.append(heading,approved,el('p','Prüfe die unterbrochene Ausführung, bevor du über die Fortsetzung entscheidest.'));
+ return section;
+}
 function render(d){
  const {job,tasks,chat}=d,root=$('detail');
  displayedJob=job.id;
@@ -342,6 +359,8 @@ function render(d){
  progress.append(el('li',counts.active+' in Arbeit'),el('li',counts.queued+' in der Warteschlange'),
   el('li',counts.review+' warten auf Prüfung'),el('li',counts.done+' von '+tasks.length+' freigegeben'));
  root.replaceChildren(el('h2',job.title),context,el('p',job.goal),progress);
+ const interruption=interruptionSummary(job,tasks,d.events??[]);
+ if(interruption)root.append(interruption);
  if(chat){const a=el('a','Chat im Browser öffnen');a.href=chat.url;a.target='_blank';a.rel='noopener noreferrer';root.append(a);}
  const mutate=async(path,body,taskId)=>{
   const trigger=document.activeElement;

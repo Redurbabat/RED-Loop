@@ -331,3 +331,32 @@ test('the periodic refresh shows another session’s blocker without losing the 
   await expect(draft).toHaveValue('Eigener Entwurf');
  }finally{await second.close();}
 });
+
+test('an interrupted job shows the last approval and the outstanding review at 320px', async ({page}) => {
+ await page.setViewportSize({width:320,height:900});
+ let data=store.create({title:'Unterbrochener Auftrag',goal:'Unterbrechung nachvollziehen',
+  repository:'example/review',branch:'main',
+  tasks:[{title:'Vorbereitung prüfen',acceptance:'Plan liegt vor'},{title:'Zweiten Schritt prüfen',acceptance:'Nachweis liegt vor'}]});
+ const id=data.job.id, first=data.tasks[0].id, second=data.tasks[1].id;
+ data=store.action(id,{revision:data.job.revision,action:'start'});
+ data=store.next(id,{revision:data.job.revision});
+ data=store.task(id,first,{revision:data.job.revision,action:'report',note:'Plan liegt vor'});
+ data=store.task(id,first,{revision:data.job.revision,action:'approve',note:'Plan geprüft'});
+ data=store.next(id,{revision:data.job.revision});
+ store.task(id,second,{revision:data.job.revision,action:'block',note:'Ausführung unterbrochen'});
+ store.event(id,'automation_uncertain','lease_expired_requires_reconciliation');
+ await page.goto(url);
+ await page.locator('#token').fill(owner);
+ await page.getByRole('button',{name:'Verbinden',exact:true}).click();
+ await page.locator('#jobs').getByRole('button',{name:/^Öffnen · Unterbrochener Auftrag/}).click();
+ const panel=page.getByRole('region',{name:'Unterbrechung prüfen'});
+ await expect(panel).toContainText('Letzte Freigabe vor der Unterbrechung: Vorbereitung prüfen');
+ await expect(panel).toContainText('Prüfe die unterbrochene Ausführung, bevor du über die Fortsetzung entscheidest.');
+ await expect(panel).not.toContainText('lease_expired_requires_reconciliation');
+ expect(await panel.evaluate(element=>element.scrollWidth<=element.clientWidth &&
+  element.getBoundingClientRect().right<=innerWidth)).toBe(true);
+
+ store.event(id,'automation_reconciled','Internes Testprotokoll');
+ await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+ await expect(panel).toHaveCount(0);
+});
