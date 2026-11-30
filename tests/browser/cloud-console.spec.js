@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {readFile} from 'node:fs/promises';
 
 // All API responses in this file are local fixtures. No production job is created.
 const token = 'fixture-private-token';
@@ -181,4 +182,47 @@ test('a repeated-output notice links to both affected steps at 320px', async ({p
   steps[1].output = 'Andere Ausgabe';
   await page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}).click();
   await expect(warning.getByRole('link')).toHaveCount(0);
+});
+
+test('the compact report at 320px downloads only status, dates and counts', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const calls = await fixture(page, {
+    job: {title: 'Privater Titel', prompt: 'Privater Auftragstext', status: 'completed', verification: 'model_reported'},
+    output: 'Private Schrittausgabe'
+  });
+  await expect(page.locator('#cloud-job-title')).toHaveText('Privater Titel');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  const before = calls.length;
+  const button = page.getByRole('button', {name: 'Kurzbericht (JSON) exportieren', exact: true});
+  await expect(button).toHaveAccessibleDescription('Der Kurzbericht enthält Status, Zeitpunkte und Schrittzahlen.');
+  await button.focus();
+  const pending = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('red-loop-kurzbericht.json');
+  expect(JSON.parse(await readFile(await download.path(), 'utf8'))).toEqual({
+    format: 'red-loop-job-summary', version: 1, exportedAt: expect.any(String),
+    status: 'completed', verification: 'model_reported',
+    createdAt: '2026-11-07T10:00:00.000Z', updatedAt: '2026-11-07T10:01:00.000Z',
+    steps: {started: 1, limit: 8}
+  });
+  expect(calls).toHaveLength(before);
+  await expect(page.getByRole('button', {name: 'Bericht (JSON) exportieren', exact: true})).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('the optional token budget explains measured usage and the limit at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const calls = await fixture(page);
+  const budget = page.getByRole('spinbutton', {name: 'Tokenbudget (optional)'});
+  const note = page.locator('#cloud-budget-note');
+  await expect(budget).toBeEnabled();
+  await expect(budget).toHaveAccessibleDescription(
+    'Das Budget zählt nur vom Anbieter gemeldete Tokens. Der letzte Schritt kann es überschreiten. Eine feste Kostengrenze ergibt sich daraus nicht.'
+  );
+  await budget.focus();
+  await expect(note).toBeVisible();
+  expect(await note.evaluate(el => el.scrollWidth <= el.clientWidth &&
+    el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  expect(calls.every(call => call.method === 'GET')).toBe(true);
 });

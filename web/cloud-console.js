@@ -55,6 +55,7 @@ export class CloudConsole {
     this.$('#cloud-refresh').addEventListener('click', () => { void this.refresh(); });
     this.$('#cloud-poll').addEventListener('click', () => this.togglePolling());
     this.$('#cloud-export').addEventListener('click', () => this.exportReport());
+    this.$('#cloud-export-summary').addEventListener('click', () => this.exportReport({compact: true}));
     for (const action of ['pause', 'resume', 'stop']) {
       this.$(`#cloud-${action}`).addEventListener('click', () => { void this.action(action); });
     }
@@ -385,6 +386,7 @@ export class CloudConsole {
     this.$('#cloud-resume').disabled = unavailable || !['paused', 'needs_input'].includes(status) || this.#service?.configured !== true;
     this.$('#cloud-stop').disabled = unavailable || TERMINAL.has(status);
     this.$('#cloud-export').disabled = unavailable || !this.#detail;
+    this.$('#cloud-export-summary').disabled = this.$('#cloud-export').disabled;
   }
 
   async create() {
@@ -439,21 +441,36 @@ export class CloudConsole {
     finally { if (session === this.#session) { this.#busy = false; this.#renderConnection(); } }
   }
 
-  exportReport() {
+  exportReport({compact = false} = {}) {
     if (!this.#detail || !this.#token || this.#busy) return;
     const {job, steps, artifacts, usage} = this.#detail;
-    // Export is local and opt-in. It contains the full private assignment and
-    // artifacts, but never the authorization token or browser login.
-    const report = {format:'red-loop-job-report',version:1,exportedAt:new Date().toISOString(),
-      verification:job.verification || 'not_independently_verified',
-      job,usage:usage || null,steps:Array.isArray(steps)?steps:[],artifacts:Array.isArray(artifacts)?artifacts:[]};
+    const exportedAt = new Date().toISOString();
+    const date = value => {
+      const parsed = Date.parse(string(value));
+      return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+    };
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+    const report = compact ? {
+      format: 'red-loop-job-summary', version: 1, exportedAt,
+      status: Object.hasOwn(STATUS, job.status) ? job.status : 'unknown',
+      verification: job.verification === 'model_reported' ? 'model_reported' : 'not_independently_verified',
+      createdAt: date(job.createdAt), updatedAt: date(job.updatedAt),
+      steps: {started: count(job.stepCount), limit: count(job.maxSteps)}
+    } : {
+      format: 'red-loop-job-report', version: 1, exportedAt,
+      verification: job.verification || 'not_independently_verified',
+      job, usage: usage || null, steps: Array.isArray(steps) ? steps : [], artifacts: Array.isArray(artifacts) ? artifacts : []
+    };
     const blob = new this.window.Blob([JSON.stringify(report,null,2)], {type:'application/json;charset=utf-8'});
     const url = this.window.URL.createObjectURL(blob);
     const anchor = this.#element('a');
     anchor.href=url;
-    anchor.download=downloadName('red-loop-'+job.id+'.json');
+    anchor.download = compact ? 'red-loop-kurzbericht.json' : downloadName('red-loop-'+job.id+'.json');
     this.document.body.append(anchor);
-    try { anchor.click(); this.#message('Privaten Auftragsbericht lokal exportiert. Datei sicher aufbewahren.'); }
+    try {
+      anchor.click();
+      this.#message(compact ? 'Kurzbericht lokal exportiert.' : 'Privaten Auftragsbericht lokal exportiert. Datei sicher aufbewahren.');
+    }
     finally { anchor.remove(); this.schedule(()=>this.window.URL.revokeObjectURL(url),1000); }
   }
 
