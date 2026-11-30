@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
 const source=readFileSync('userscripts/red-loop.user.js','utf8');
 test('real editor insertion, bounded send and duplicate guard on a local fixture',async({page})=>{
   await page.route('https://chatgpt.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><p id="untouched">Unrelated content</p><div data-message-author-role="assistant">An initial answer.</div><div id="prompt-textarea" contenteditable="true"></div><button data-testid="send-button">Send</button><script>window.sends=0;document.querySelector("button").onclick=()=>{window.sends++;document.querySelector("#prompt-textarea").textContent="";};</script></body></html>'}));
@@ -14,14 +15,29 @@ test('real editor insertion, bounded send and duplicate guard on a local fixture
   await page.locator('.rl-stop').click();await page.clock.fastForward(20000);expect(await page.evaluate(()=>window.sends)).toBe(1);
 });
 test('contenteditable draft never overwritten',async({page})=>{
+  await page.setViewportSize({width: 320, height: 760});
   await page.route('https://chatgpt.com/**',route=>route.fulfill({contentType:'text/html',body:'<html><body><div data-message-author-role="assistant">Done</div><div id="prompt-textarea" contenteditable="true">Keep my private draft</div><button data-testid="send-button">Send</button></body></html>'}));
   await page.goto('https://chatgpt.com/c/red-loop-draft');await page.addScriptTag({content:source});await page.locator('.rl-start').click();
   await expect(page.locator('#prompt-textarea')).toHaveText('Keep my private draft');await expect(page.locator('.rl-status')).toContainText('Entwurf');await expect(page.locator('.rl-stop')).toBeDisabled();
   const guide = page.locator('.rl-draft-guidance');
   await expect(guide).toHaveText('Sende oder entferne deinen Chat-Entwurf selbst und drücke danach Start.');
   await expect(guide).toBeVisible();
-  await page.locator('.rl-collapse').click();
+  const panel = page.getByRole('complementary', {name: 'RED Loop Steuerung'});
+  const minimise = panel.getByRole('button', {name: 'Panel minimieren', exact: true});
+  await expect(minimise).toHaveAttribute('aria-expanded', 'true');
+  await minimise.focus();
+  await page.keyboard.press('Enter');
+  const open = panel.getByRole('button', {name: 'Panel öffnen', exact: true});
+  await expect(open).toBeFocused();
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
   await expect(guide).toBeVisible();
+  const snapshot = await panel.ariaSnapshot();
+  expect(snapshot.indexOf('Panel öffnen')).toBeLessThan(snapshot.indexOf('Sende oder entferne'));
+  expect(snapshot.indexOf('Sende oder entferne')).toBeLessThan(snapshot.indexOf('Pause'));
+  expect(await guide.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(minimise).toBeFocused();
+  await expect(minimise).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('in-app host injection uses the work preset and endless mode and reports counter-only status',async({page})=>{
@@ -93,4 +109,111 @@ test('follow-up text shows the count and existing limit at 320px', async ({page}
   await panel.getByRole('button', {name: 'Text für offene Aufgaben laden'}).click();
   await expect(count).toHaveText((await input.inputValue()).length + ' von 4000 Zeichen');
   await expect(panel.locator('.rl-stop')).toBeDisabled();
+});
+
+test('a stored follow-up text has the correct count immediately after reload', async ({page}) => {
+  await page.route('https://chatgpt.com/**', route => route.fulfill({
+    contentType: 'text/html', body: '<!doctype html><html><body><main>Synthetischer Chat</main></body></html>'
+  }));
+  await page.goto('https://chatgpt.com/c/retained-prompt-count');
+  await page.addScriptTag({content: source});
+  const prompt = page.getByRole('textbox', {name: 'Automatischer Folgetext'});
+  const value = 'Bereits gespeicherter Folgetext';
+  await prompt.fill(value);
+  await page.reload();
+  await page.addScriptTag({content: source});
+  await expect(prompt).toHaveValue(value);
+  await expect(page.locator('#rl-prompt-count')).toHaveText(value.length + ' von 4000 Zeichen');
+});
+
+test('a manual attempt with an empty follow-up focuses the existing field and flags it', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  await page.route('https://chatgpt.com/**', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><html><body><div data-message-author-role="assistant">Fixture</div><div id="prompt-textarea" contenteditable="true"></div><button data-testid="send-button">Send</button></body></html>'
+  }));
+  await page.goto('https://chatgpt.com/c/empty-prompt');
+  await page.addScriptTag({content: source});
+  const panel = page.getByRole('complementary', {name: 'RED Loop Steuerung'});
+  const prompt = panel.getByRole('textbox', {name: 'Automatischer Folgetext'});
+  const start = panel.getByRole('button', {name: 'Start', exact: true});
+  await prompt.fill(' ');
+  await start.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel.locator('.rl-status')).toHaveText('Bitte einen Folgetext mit 1 bis 4000 Zeichen eingeben');
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveAttribute('aria-invalid', 'true');
+  await expect(panel.locator('.rl-stop')).toBeDisabled();
+  await prompt.fill('Lokaler Testtext');
+  await expect(prompt).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('panel hints and textarea focus contrast in both colour schemes', async ({page}) => {
+  await page.route('https://chatgpt.com/**', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><html lang="de"><head><title>Panel-Fixture</title></head><body style="background:white"><main>Synthetischer Chat</main></body></html>'
+  }));
+  await page.goto('https://chatgpt.com/c/panel-contrast');
+  await page.addScriptTag({content: source});
+  const input = page.getByRole('textbox', {name: 'Automatischer Folgetext'});
+  const minimise = page.getByRole('button', {name: 'Panel minimieren'});
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({colorScheme});
+    await minimise.focus();
+    await page.keyboard.press('Tab');
+    await expect(input).toBeFocused();
+    const result = await new AxeBuilder({page}).include('#red-loop-root').withRules(['color-contrast']).analyze();
+    expect(result.violations).toEqual([]);
+    const outline = await input.evaluate(element => {
+      const rgb = color => color.match(/[\d.]+/g).map(Number);
+      const luminance = colors => colors.slice(0, 3).map(value => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+      const style = getComputedStyle(element);
+      const background = rgb(getComputedStyle(element.closest('aside')).backgroundColor);
+      const alpha = background[3] ?? 1;
+      const surface = background.slice(0, 3).map(channel => channel * alpha + 255 * (1 - alpha));
+      const values = [luminance(rgb(style.outlineColor)), luminance(surface)];
+      return {style: style.outlineStyle, ratio: (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05)};
+    });
+    expect(outline.style).toBe('solid');
+    expect(outline.ratio).toBeGreaterThanOrEqual(3);
+  }
+});
+
+test('panel controls reflow at 200 percent emulation and with enlarged text', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'Chromium device metrics');
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setDeviceMetricsOverride', {
+    width: 320, height: 420, deviceScaleFactor: 2, mobile: false, screenWidth: 640, screenHeight: 840
+  });
+  await page.route('https://chatgpt.com/**', route => route.fulfill({
+    contentType: 'text/html', body: '<!doctype html><html><body><main>Synthetischer Chat</main></body></html>'
+  }));
+  await page.goto('https://chatgpt.com/c/panel-layout');
+  await page.addScriptTag({content: source});
+  const panel = page.getByRole('complementary', {name: 'RED Loop Steuerung'});
+  const input = panel.getByRole('textbox', {name: 'Automatischer Folgetext'});
+  const status = panel.locator('.rl-status');
+  await expect(status).toBeInViewport();
+  await panel.evaluate(element => {
+    const fields = [...element.querySelectorAll('p, label, textarea, button')];
+    const fontSizes = fields.map(field => parseFloat(getComputedStyle(field).fontSize) * 1.5 + 'px');
+    fields.forEach((field, index) => { field.style.fontSize = fontSizes[index]; });
+  });
+  await input.focus();
+  await expect(input).toBeInViewport();
+  await page.keyboard.press('Tab');
+  const next = panel.getByRole('button', {name: 'Text für offene Aufgaben laden'});
+  await expect(next).toBeFocused();
+  await expect(next).toBeInViewport();
+  const start = panel.getByRole('button', {name: 'Start', exact: true});
+  await start.focus();
+  await expect(start).toBeInViewport();
+  expect(await panel.evaluate(element => {
+    const status = element.querySelector('.rl-status').getBoundingClientRect();
+    const label = element.querySelector('.rl-prompt-label').getBoundingClientRect();
+    return status.bottom <= label.top && element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().right <= innerWidth;
+  })).toBe(true);
 });

@@ -382,20 +382,33 @@ test('older inbox messages can be expanded with the keyboard', async ({page}) =>
 test('GitHub evidence shows the exact commit and readable check results at 320px', async ({page}) => {
   await page.setViewportSize({width: 320, height: 760});
   const checkName = 'CI-'.repeat(42);
+  const unlinkedName = 'PrüfstatusOhneLink'.repeat(8);
   const job = {id: 'one', title: 'Testauftrag', repository: 'example/repo', branch: 'main',
     state: 'ready', done: 0, total: 1, github: {sha: 'a'.repeat(40),
-      checks: [{name: checkName, status: 'completed', conclusion: 'success', url: 'https://github.com/example/repo/runs/42'}],
-      statuses: [{name: 'Testbericht', state: 'pending'}], partial: true}};
+      checks: [
+        {name: checkName, status: 'completed', conclusion: 'success', url: 'https://github.com/example/repo/runs/42'},
+        {name: unlinkedName, status: 'completed', conclusion: 'failure'}
+      ],
+      statuses: [
+        {name: 'Testbericht', state: 'pending'},
+        {name: 'Ohne Status'}, {name: 'Unbekannter Status', state: 'unmapped_fixture_value'}
+      ], partial: true}};
   await connectDashboard(page, [job]);
   await page.getByRole('button', {name: 'Öffnen · Testauftrag · example/repo · main'}).click();
   const evidence = page.locator('#detail section');
   await expect(evidence).toContainText('Commit: ' + job.github.sha);
   await expect(evidence).toContainText(checkName + ' · Bestanden');
   await expect(evidence).toContainText('Testbericht · Ausstehend');
+  await expect(evidence).toContainText('Ohne Status · Nicht gemeldet');
+  await expect(evidence).toContainText('Unbekannter Status · Unbekannt');
   const check = evidence.getByRole('link', {name: checkName + ' · Bestanden'});
   await expect(check).toHaveAttribute('href', 'https://github.com/example/repo/runs/42');
   await expect(check).toHaveAttribute('target', '_blank');
   await expect(evidence.getByRole('link', {name: /Testbericht/})).toHaveCount(0);
+  const unlinked = evidence.getByText(unlinkedName + ' · Fehlgeschlagen', {exact: true});
+  await expect(unlinked).toBeVisible();
+  await expect(evidence.getByRole('link', {name: new RegExp(unlinkedName)})).toHaveCount(0);
+  expect(await unlinked.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(evidence).toContainText('keine Aufgabenfreigabe');
   await expect(evidence).toContainText('Teil der Prüfdaten');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -694,4 +707,77 @@ test('a local test receipt names the environment and marks stale or timed-out ev
   await page.getByRole('button', {name: 'Aktualisieren', exact: true}).click();
   await expect(evidence).toContainText('Ergebnis: Zeitlimit erreicht');
   await expect(evidence).not.toContainText('Exit-Code');
+
+  receipt = {state: 'finished', commit: 'b'.repeat(40), currentSource: true, scope: 'test_discovery', result: null};
+  await page.getByRole('button', {name: 'Aktualisieren', exact: true}).click();
+  await expect(evidence).toContainText('Ergebnis: Kein Prüfergebnis gemeldet');
+  await expect(evidence).toContainText('Geprüfter Commit: ' + receipt.commit);
+  await expect(evidence).toContainText('Prüfumfang: Node-Tests mit automatischer Testsuche.');
+  await expect(evidence).not.toContainText('Veraltet:');
+
+  receipt = {...receipt, result: {passed: false, exitCode: 1}};
+  await page.getByRole('button', {name: 'Aktualisieren', exact: true}).click();
+  await expect(evidence).toContainText('Ergebnis: Fehlgeschlagen');
+  await expect(evidence).toContainText('Exit-Code: 1');
+});
+
+test('provider waits count each job once per reason and wrap at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const jobs = [{
+    id: 'one', title: 'Erster Auftrag', repository: 'example/repo', branch: 'main',
+    state: 'paused', done: 10, total: 9999,
+    assignments: [{wait: 'usage_limit'}, {wait: 'usage_limit'}, {wait: 'request_limit'}, {wait: 'provider_hold'}]
+  }, {
+    id: 'two', title: 'Zweiter Auftrag', repository: 'example/repo', branch: 'review',
+    state: 'paused', done: 5, total: 9999,
+    assignments: [{wait: 'usage_limit'}, {wait: 'provider_hold'}]
+  }];
+  await connectDashboard(page, jobs);
+  const summary = page.locator('#summary');
+  await expect(summary).toContainText('Anbieterkontingent erreicht: 2 Aufträge warten');
+  await expect(summary).toContainText('Anfragegrenze des Anbieters erreicht: 1 Auftrag wartet');
+  await expect(summary).toContainText('Anbieter gesperrt: 2 Aufträge warten');
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+  expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('switching local job details shows the new title while the detail is loading', async ({page}) => {
+  const jobs = ['Erster Auftrag', 'Zweiter Auftrag'].map((title, id) => ({
+    id: String(id), title, repository: 'example/repo', branch: 'review', state: 'ready', done: 0, total: 0
+  }));
+  await connectDashboard(page, jobs);
+  const detail = page.locator('#detail');
+  const status = page.locator('#detail-status');
+  await page.getByRole('button', {name: /Öffnen · Erster Auftrag/}).click();
+  await expect(detail.getByText(jobs[0].title, {exact: true})).toBeVisible();
+  const reply = Promise.withResolvers();
+  await page.route('**/api/v1/jobs/1', async route => {
+    await reply.promise;
+    await route.fulfill({json: {job: jobs[1], tasks: []}});
+  }, {times: 1});
+  try {
+    await page.getByRole('button', {name: /Öffnen · Zweiter Auftrag/}).click();
+    await expect(status).toContainText('wird geladen');
+    await expect(status).toContainText(jobs[1].title);
+    await expect(detail.getByText(jobs[0].title, {exact: true})).toBeHidden();
+  } finally {
+    reply.resolve();
+  }
+  await expect(detail.getByRole('heading', {name: jobs[1].title, exact: true})).toBeVisible();
+});
+
+test('shared German job states match between the local list and detail', async ({page}) => {
+  const labels = {paused: 'Pausiert', completed: 'Abgeschlossen', stopped: 'Gestoppt'};
+  const jobs = Object.keys(labels).map(state => ({
+    id: state, state, title: 'Auftrag ' + state, repository: 'example/repo', branch: 'review', done: 0, total: 0
+  }));
+  await connectDashboard(page, jobs);
+  for (const [index, job] of jobs.entries()) {
+    const card = page.locator('#jobs article').nth(index);
+    await expect(card).toContainText(labels[job.state] + ' ·');
+    await card.getByRole('button', {name: /Öffnen/}).click();
+    await expect(page.locator('#detail .job-context').first()).toHaveText(labels[job.state] + ' · example/repo @ review');
+  }
 });

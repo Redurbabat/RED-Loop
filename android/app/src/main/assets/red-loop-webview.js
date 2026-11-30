@@ -90,7 +90,9 @@
     report();
   };
   const showPromptCount = () => {
-    const value = $('#rl-prompt').value;
+    const input = $('#rl-prompt');
+    const value = input.value;
+    if (value.trim() && value.length <= MAX_PROMPT_LENGTH) input.removeAttribute('aria-invalid');
     const hint = value.length >= MAX_PROMPT_LENGTH ? ' · Zeichenlimit erreicht' : value.trim() ? '' : ' · Folgetext eingeben';
     $('#rl-prompt-count').textContent = value.length + ' von ' + MAX_PROMPT_LENGTH + ' Zeichen' + hint;
   };
@@ -151,6 +153,7 @@
     } catch {}
     $('#rl-limit').value = String(state.limit);
     $('#rl-prompt').value = state.prompt;
+    $('#rl-prompt').removeAttribute('aria-invalid');
     showPromptCount();
     $('#rl-background').checked = state.background;
     $('#rl-endless').checked = state.endless;
@@ -319,8 +322,16 @@
     const endless = $('#rl-endless').checked;
     const n = Number($('#rl-limit').value);
     if (!endless && (!Number.isInteger(n) || n < 1 || n > MAX_STEPS)) return status('Bitte Limit von 1 bis 50 wählen');
-    const prompt = $('#rl-prompt').value.trim();
-    if (!prompt || prompt.length > MAX_PROMPT_LENGTH) return status('Bitte einen Folgetext mit 1 bis 4000 Zeichen eingeben');
+    const promptInput = $('#rl-prompt');
+    const prompt = promptInput.value.trim();
+    if (!prompt || prompt.length > MAX_PROMPT_LENGTH) {
+      status('Bitte einen Folgetext mit 1 bis 4000 Zeichen eingeben');
+      if (manual) {
+        promptInput.setAttribute('aria-invalid', 'true');
+        promptInput.focus();
+      }
+      return;
+    }
     if (state.count >= MAX_COUNT) return status('Zähler-Obergrenze erreicht – bitte Reset drücken');
     // Pause keeps the counter, so Start after a pause resumes the same run.
     if (!endless && state.count >= n) state.count = 0;

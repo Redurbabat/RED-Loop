@@ -37,7 +37,7 @@ async function fixture(page, options = {}) {
     for (const [action, status] of [['pause', 'paused'], ['resume', 'running'], ['stop', 'stopped']]) {
       if (url.pathname.endsWith(`/${action}`)) { job = {...job, status}; return route.fulfill({json: {job}}); }
     }
-    return route.fulfill({json: {job, steps: options.steps ?? [{index: 1, createdAt: job.updatedAt, summary: 'Lokaler Prüfschritt', output: options.output || 'Fixture-Ausgabe', status: 'completed'}], artifacts: [{name: 'plan.txt', content: 'Lokales Fixture-Artefakt'}]}});
+    return route.fulfill({json: {job, steps: options.steps ?? [{index: 1, createdAt: job.updatedAt, summary: 'Lokaler Prüfschritt', output: options.output || 'Fixture-Ausgabe', status: 'completed'}], artifacts: options.artifacts ?? [{name: 'plan.txt', content: 'Lokales Fixture-Artefakt'}]}});
   });
   await page.goto('/#cloud');
   await page.getByLabel('Privater Zugangstoken', {exact: true}).fill(token);
@@ -213,7 +213,9 @@ test('the compact report at 320px downloads only status, dates and counts', asyn
     steps: {started: 1, limit: 8}
   });
   expect(calls).toHaveLength(before);
-  await expect(page.getByRole('button', {name: 'Bericht (JSON) exportieren', exact: true})).toBeEnabled();
+  const full = page.getByRole('button', {name: 'Vollständigen Bericht (JSON) exportieren', exact: true});
+  await expect(full).toBeEnabled();
+  await expect(full).toHaveAccessibleDescription('Der vollständige Bericht enthält auch Auftragstext, Schrittausgaben und Dateiinhalte.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -268,4 +270,449 @@ test('other resume conflicts retain the server error', async ({page}) => {
   await fixture(page, {job: {status: 'paused'}, resumeConflict: message});
   await page.getByRole('button', {name: 'Auftrag fortsetzen', exact: true}).click();
   await expect(page.locator('#cloud-error')).toHaveText(message);
+});
+
+test('a failed detail refresh keeps the previous detail and last successful update', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  await page.clock.setFixedTime(new Date('2026-11-30T12:00:00Z'));
+  const calls = await fixture(page);
+  const status = page.locator('#cloud-message');
+  const lastUpdate = page.locator('#cloud-last-update');
+  const refresh = page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true});
+  await expect(status).toHaveText('Cloud-Daten aktualisiert.');
+  const previousUpdate = await lastUpdate.textContent();
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+
+  await page.clock.setFixedTime(new Date('2026-11-30T12:05:00Z'));
+  await page.route('**/api/v1/jobs/' + baseJob.id, route => route.fulfill({
+    status: 503, json: {error: 'Auftragsdetail vorübergehend nicht verfügbar.'}
+  }), {times: 1});
+  await refresh.click();
+  await expect(page.locator('#cloud-error')).toHaveText('Auftragsdetail vorübergehend nicht verfügbar.');
+  await expect(status).toHaveText('Auftragsdetails konnten nicht aktualisiert werden.');
+  await expect(lastUpdate).toHaveText(previousUpdate);
+  await expect(page.locator('#cloud-job-title')).toHaveText(baseJob.title);
+  const stale = page.getByText('Zuletzt geladener Stand. Aktualisiere die Auftragsdetails vor dem Export.', {exact: true});
+  const summary = page.getByRole('button', {name: 'Kurzbericht (JSON) exportieren', exact: true});
+  const report = page.getByRole('button', {name: 'Vollständigen Bericht (JSON) exportieren', exact: true});
+  await expect(stale).toBeVisible();
+  await expect(summary).toBeDisabled();
+  await expect(report).toBeDisabled();
+
+  await refresh.click();
+  await expect(status).toHaveText('Cloud-Daten aktualisiert.');
+  await expect(lastUpdate).not.toHaveText(previousUpdate);
+  await expect(stale).toBeHidden();
+  await expect(summary).toBeEnabled();
+  await expect(report).toBeEnabled();
+  await expect(page.locator('#cloud-error')).toBeHidden();
+  expect(calls.every(call => call.method === 'GET')).toBe(true);
+});
+
+
+test('the compact report follows the selected job when an older detail arrives late', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const nextJob = {...baseJob, id: 'second-fixture-job', title: 'Zweiter Auftrag', status: 'paused', stepCount: 3};
+  await fixture(page, {jobs: [baseJob, nextJob]});
+  const title = page.locator('#cloud-job-title');
+  const summary = page.getByRole('button', {name: 'Kurzbericht (JSON) exportieren', exact: true});
+  await expect(title).toHaveText(baseJob.title);
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  const oldDetail = '**/api/v1/jobs/' + baseJob.id;
+  const nextDetail = '**/api/v1/jobs/' + nextJob.id;
+  const oldReply = Promise.withResolvers();
+  const nextReply = Promise.withResolvers();
+  await page.route(oldDetail, async route => {
+    await oldReply.promise;
+    await route.fulfill({json: {job: baseJob, steps: [], artifacts: []}});
+  });
+  await page.route(nextDetail, async route => {
+    await nextReply.promise;
+    await route.fulfill({json: {job: nextJob, steps: [], artifacts: []}});
+  });
+  try {
+    const oldRequest = page.waitForRequest(oldDetail);
+    await page.getByRole('button', {name: new RegExp(baseJob.title)}).click();
+    await oldRequest;
+    const nextRequest = page.waitForRequest(nextDetail);
+    await page.getByRole('button', {name: new RegExp(nextJob.title)}).click();
+    await nextRequest;
+    await expect(summary).not.toBeVisible();
+    nextReply.resolve();
+    await expect(title).toHaveText(nextJob.title);
+
+    const lateResponse = page.waitForResponse(oldDetail);
+    oldReply.resolve();
+    await (await lateResponse).finished();
+    await expect(title).toHaveText(nextJob.title);
+    await summary.focus();
+    const pending = page.waitForEvent('download');
+    await page.keyboard.press('Enter');
+    const download = await pending;
+    expect(JSON.parse(await readFile(await download.path(), 'utf8'))).toMatchObject({
+      status: nextJob.status, steps: {started: nextJob.stepCount, limit: nextJob.maxSteps}
+    });
+  } finally {
+    oldReply.resolve();
+    nextReply.resolve();
+  }
+});
+
+test('closing cloud details returns keyboard focus to the selected job and keeps the details closed', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const nextJob = {...baseJob, id: 'second-fixture-job', title: 'Zweiter Auftrag'};
+  await fixture(page, {jobs: [baseJob, nextJob]});
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  await page.route('**/api/v1/jobs/' + nextJob.id, route => route.fulfill({json: {job: nextJob, steps: [], artifacts: []}}));
+
+  const card = page.getByRole('button', {name: new RegExp(nextJob.title)});
+  const close = page.getByRole('button', {name: 'Auftragsdetails schliessen', exact: true});
+  const details = page.locator('#cloud-details');
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await expect(details).toBeVisible();
+  await expect(page.locator('#cloud-job-title')).toHaveText(nextJob.title);
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(details).toBeHidden();
+  await expect(card).toBeFocused();
+  await expect(card).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Enter');
+  await expect(details).toBeVisible();
+  await expect(page.locator('#cloud-job-title')).toHaveText(nextJob.title);
+
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}).click();
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await expect(details).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('reordering the cloud list preserves focus and selection by job identity', async ({page}) => {
+  await page.clock.install();
+  const nextJob = {...baseJob, id: 'second-fixture-job', title: 'Zweiter Auftrag'};
+  await fixture(page, {jobs: [baseJob, nextJob]});
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  const cards = page.locator('#cloud-jobs').getByRole('button');
+  await expect(cards.first()).toContainText(baseJob.title);
+  const selected = page.getByRole('button', {name: new RegExp(baseJob.title)});
+  await selected.focus();
+  await page.route('**/api/v1/jobs', route => route.fulfill({json: {jobs: [nextJob, baseJob]}}), {times: 1});
+
+  await page.clock.runFor(6500);
+  await expect(cards.first()).toContainText(nextJob.title);
+  await expect(selected).toBeFocused();
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#cloud-job-title')).toHaveText(baseJob.title);
+});
+
+test('an empty cloud workspace and a failed list refresh have different messages', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  await fixture(page, {jobs: []});
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  const status = page.locator('#cloud-empty-jobs');
+  await expect(status).toHaveText('Es sind keine Cloud-Aufträge gespeichert.');
+  await page.route('**/api/v1/jobs', route => route.fulfill({
+    status: 503, json: {error: 'Lokaler Test: Liste vorübergehend nicht verfügbar.'}
+  }), {times: 1});
+  const refresh = page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true});
+  await refresh.click();
+  await expect(status).toHaveText('Die Auftragsliste konnte nicht geladen werden. Wähle „Jetzt aktualisieren“.');
+  await expect(page.locator('#cloud-error')).toBeVisible();
+  await refresh.click();
+  await expect(status).toHaveText('Es sind keine Cloud-Aufträge gespeichert.');
+});
+
+test('filtering the cloud job title is local and distinguishes no matches at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const calls = await fixture(page);
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  const filter = page.getByRole('searchbox', {name: 'Auftragstitel filtern'});
+  const status = page.locator('#cloud-empty-jobs');
+  const cards = page.locator('#cloud-jobs').getByRole('button');
+  const requests = calls.length;
+  await filter.fill('  DOKUMENTATION  ');
+  await expect(cards).toHaveCount(1);
+  await filter.fill('kein Treffer');
+  await expect(cards).toHaveCount(0);
+  await expect(status).toHaveText('Kein Cloud-Auftrag passt zu diesem Filter.');
+  await expect(filter).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await expect(cards).toHaveCount(1);
+  await expect(status).toHaveText('');
+  expect(calls).toHaveLength(requests);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('automatic refresh announces a repeated error once and announces a changed error', async ({page}) => {
+  await page.clock.install();
+  await fixture(page);
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  const alert = page.locator('#cloud-error');
+  await alert.evaluate(element => {
+    const messages = [];
+    window.fixtureCloudAnnouncements = messages;
+    new MutationObserver(() => messages.push(element.textContent)).observe(element, {childList: true});
+  });
+  const first = 'Lokaler Test: Liste vorübergehend nicht verfügbar.';
+  const changed = 'Lokaler Test: Ein anderer Fehler.';
+  let requests = 0;
+  await page.route('**/api/v1/jobs', route => route.fulfill({
+    status: 503, json: {error: ++requests <= 2 ? first : changed}
+  }));
+  for (let poll = 0; poll < 3; poll++) {
+    const response = page.waitForResponse('**/api/v1/jobs');
+    await page.clock.runFor(6500);
+    await (await response).finished();
+    if (poll === 0) await expect(alert).toHaveText(first);
+  }
+  await expect(alert).toHaveText(changed);
+  expect(requests).toBe(3);
+  expect(await page.evaluate(() => window.fixtureCloudAnnouncements)).toEqual([first, changed]);
+});
+
+test('cloud cards keep long names and their status readable at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const title = 'Dokumentationszusammenfassung'.repeat(4);
+  await fixture(page, {job: {title, status: 'needs_input'}});
+  const card = page.locator('#cloud-jobs').getByRole('button', {name: new RegExp(title)});
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Eingabe erforderlich');
+  expect(await card.evaluate(element => {
+    return [...element.querySelectorAll('strong, .cloud-job-meta')].every(part =>
+      part.clientWidth >= part.scrollWidth && part.clientHeight >= part.scrollHeight
+    );
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('cloud job dates use readable local dates and show missing values separately', async ({browser}) => {
+  const context = await browser.newContext({timezoneId: 'UTC'});
+  try {
+    const page = await context.newPage();
+    await fixture(page, {job: {updatedAt: null}});
+    await expect(page.locator('#cloud-job-dates')).toHaveText('Erstellt 07.11.2026, 10:00 · Aktualisiert —');
+  } finally {
+    await context.close();
+  }
+});
+
+test('a new cloud selection distinguishes pending and failed details from no selection', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const nextJob = {...baseJob, id: 'second-fixture-job', title: 'Zweiter Auftrag'};
+  await fixture(page, {jobs: [baseJob, nextJob]});
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  const reply = Promise.withResolvers();
+  const detailPath = '**/api/v1/jobs/' + nextJob.id;
+  await page.route(detailPath, async route => {
+    await reply.promise;
+    await route.fulfill({status: 503, json: {error: 'Lokale Fixture: Details nicht verfügbar.'}});
+  }, {times: 1});
+  const selector = page.getByRole('button', {name: new RegExp(nextJob.title)});
+  const placeholder = page.locator('#cloud-selection-empty');
+  try {
+    await selector.focus();
+    await page.keyboard.press('Enter');
+    await expect(placeholder).toContainText('Auftragsdetails werden geladen …');
+    await expect(page.locator('#cloud-details')).toBeHidden();
+    reply.resolve();
+    await expect(placeholder).toContainText('Auftragsdetails konnten nicht geladen werden.');
+    await expect(page.locator('#cloud-error')).toBeVisible();
+    await expect(page.locator('#cloud-details')).toBeHidden();
+  } finally {
+    reply.resolve();
+  }
+  await page.route(detailPath, route => route.fulfill({json: {job: nextJob, steps: [], artifacts: []}}));
+  await selector.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#cloud-details')).toBeVisible();
+  await expect(page.locator('#cloud-job-title')).toHaveText(nextJob.title);
+  await expect(placeholder).toBeHidden();
+  await expect(page.locator('#cloud-error')).toBeHidden();
+});
+
+test('unknown cloud step limits expose counts without announcing a fabricated percentage', async ({page}) => {
+  await fixture(page, {job: {maxSteps: null}});
+  await expect(page.locator('#cloud-details')).toBeVisible();
+  await expect(page.getByRole('progressbar', {name: 'Gestartete Cloud-Schritte'})).toHaveCount(0);
+  await expect(page.locator('#cloud-job-limits')).toContainText('1 gestarteter Schritt · Schrittgrenze unbekannt');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  await page.route('**/api/v1/jobs/' + baseJob.id, route => route.fulfill({json: {job: baseJob, steps: [], artifacts: []}}));
+  await page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}).click();
+  const progress = page.getByRole('progressbar', {name: 'Gestartete Cloud-Schritte'});
+  await expect(progress).toBeVisible();
+  await expect(progress).toHaveAttribute('max', '8');
+  await expect(progress).toHaveAttribute('value', '1');
+});
+
+test('a queued cloud job with no steps has a neutral empty state', async ({page}) => {
+  await fixture(page, {job: {status: 'queued', stepCount: 0}, steps: []});
+  await expect(page.locator('#cloud-job-status')).toHaveText('Wartet');
+  await expect(page.locator('#cloud-steps-empty')).toHaveText('Noch keine Schritte vorhanden.');
+  await expect(page.locator('#cloud-steps-empty')).toBeVisible();
+  await expect(page.locator('#cloud-steps > li')).toHaveCount(0);
+});
+
+test('cloud steps with the same timestamp keep their numeric order', async ({page}) => {
+  const steps = [1, 2, 10].map(index => ({index, createdAt: baseJob.updatedAt, summary: 'Synthetischer Schritt', status: 'completed'}));
+  await fixture(page, {steps});
+  await expect(page.locator('#cloud-steps').getByRole('heading')).toHaveText([
+    'Schritt 1 · Synthetischer Schritt', 'Schritt 2 · Synthetischer Schritt', 'Schritt 10 · Synthetischer Schritt'
+  ]);
+});
+
+test('completed cloud jobs distinguish the status from model-reported verification', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  await fixture(page, {job: {status: 'completed', verification: 'model_reported'}});
+  await expect(page.locator('#cloud-job-status')).toHaveText('Abgeschlossen');
+  await expect(page.locator('#cloud-job-verification')).toHaveText('Abschluss von der KI gemeldet. Das Ergebnis ist ungeprüft.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('a long artifact name is readable and names its download button at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const name = 'Dokumentation'.repeat(5) + '.txt';
+  await fixture(page, {artifacts: [{name, content: 'Synthetische Textdatei'}]});
+  const file = page.locator('#cloud-artifacts').getByText(name, {exact: true});
+  await expect(file).toBeVisible();
+  await expect(page.getByRole('button', {name: name + ' herunterladen', exact: true})).toBeVisible();
+  expect(await file.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('a cloud job without artifacts explains that there are no files to download', async ({page}) => {
+  await fixture(page, {artifacts: []});
+  await expect(page.locator('#cloud-artifacts-empty')).toHaveText('Für diesen Auftrag gibt es keine Dateien zum Herunterladen.');
+  await expect(page.locator('#cloud-artifacts').getByRole('button')).toHaveCount(0);
+});
+
+test('cloud and dashboard navigation announce only the current page', async ({page}) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', {name: 'Hauptnavigation'});
+  const dashboard = nav.getByRole('link', {name: 'Dashboard', exact: true});
+  const cloud = nav.getByRole('link', {name: 'Cloud-Aufträge', exact: true});
+  await expect(dashboard).toHaveAttribute('aria-current', 'page');
+  await cloud.focus();
+  await page.keyboard.press('Enter');
+  await expect(cloud).toHaveAttribute('aria-current', 'page');
+  await expect(dashboard).not.toHaveAttribute('aria-current', 'page');
+  await dashboard.focus();
+  await page.keyboard.press('Enter');
+  await expect(dashboard).toHaveAttribute('aria-current', 'page');
+  await expect(cloud).not.toHaveAttribute('aria-current', 'page');
+});
+
+test('the local cloud access form remains keyboard reachable with 200 percent layout scaling', async ({page, browserName}) => {
+  test.skip(browserName !== 'chromium', 'Chromium device metrics');
+  const session = await page.context().newCDPSession(page);
+  // A 640px output width at 200% leaves 320 CSS pixels for reflow.
+  await session.send('Emulation.setDeviceMetricsOverride', {
+    width: 320, height: 500, deviceScaleFactor: 2, mobile: false, screenWidth: 640, screenHeight: 1000
+  });
+  await page.goto('/#cloud');
+  const input = page.getByLabel('Privater Zugangstoken', {exact: true});
+  const connect = page.getByRole('button', {name: 'Verbinden', exact: true});
+  await expect(input).toBeVisible();
+  await expect(connect).toBeVisible();
+  await input.focus();
+  await page.keyboard.press('Tab');
+  await expect(connect).toBeFocused();
+  expect(await page.evaluate(() => ({
+    cssWidth: innerWidth, density: devicePixelRatio, reflows: document.documentElement.scrollWidth <= innerWidth
+  }))).toEqual({cssWidth: 320, density: 2, reflows: true});
+});
+
+test('a paused cloud view explains how to refresh manually', async ({page}) => {
+  await fixture(page);
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  await expect(page.locator('#cloud-poll-state')).toContainText('Manuell mit „Jetzt aktualisieren“.');
+  const refresh = page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true});
+  await expect(refresh).toBeEnabled();
+  await refresh.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await expect(page.getByRole('button', {name: 'Anzeigeaktualisierung fortsetzen', exact: true})).toBeVisible();
+});
+
+test('a late action error does not appear on a newly selected cloud job', async ({page}) => {
+  const nextJob = {...baseJob, id: 'second-fixture-job', title: 'Zweiter Auftrag'};
+  await fixture(page, {jobs: [baseJob, nextJob]});
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  const reply = Promise.withResolvers();
+  const actionPath = '**/api/v1/jobs/' + baseJob.id + '/pause';
+  await page.route(actionPath, async route => {
+    await reply.promise;
+    await route.fulfill({status: 503, json: {error: 'Lokaler Testfehler zum früheren Auftrag.'}});
+  }, {times: 1});
+  await page.route('**/api/v1/jobs/' + nextJob.id, route => route.fulfill({json: {job: nextJob, steps: [], artifacts: []}}));
+  const pause = page.getByRole('button', {name: 'Auftrag pausieren', exact: true});
+  try {
+    const action = page.waitForRequest(actionPath);
+    await pause.click();
+    await action;
+    await page.getByRole('button', {name: new RegExp(nextJob.title)}).click();
+    await expect(page.locator('#cloud-job-title')).toHaveText(nextJob.title);
+    reply.resolve();
+    await expect(pause).toBeEnabled();
+    await expect(page.locator('#cloud-error')).toBeHidden();
+  } finally {
+    reply.resolve();
+  }
+});
+
+test('keyboard flow selects a cloud job, waits, exports and returns to its card at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  const selected = {...baseJob, id: 'review-fixture-job', title: 'Synthetischer Prüfauftrag', status: 'paused', stepCount: 3};
+  await fixture(page, {jobs: [baseJob, selected]});
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  await page.getByRole('button', {name: 'Anzeigeaktualisierung pausieren', exact: true}).click();
+  await page.route('**/api/v1/jobs/' + selected.id, route => route.fulfill({json: {job: selected, steps: [], artifacts: []}}));
+  let attempts = 0;
+  await page.route('**/api/v1/jobs/' + selected.id + '/resume', route => {
+    if (++attempts === 1) return route.fulfill({
+      status: 409, json: {error: 'Die vorherige Anfrage wird noch beendet. Bitte anschließend erneut fortsetzen.'}
+    });
+    selected.status = 'running';
+    return route.fulfill({json: {job: selected}});
+  });
+  const press = async locator => {
+    await locator.focus();
+    await page.keyboard.press('Enter');
+  };
+  const card = page.getByRole('button', {name: new RegExp(selected.title)});
+  const resume = page.getByRole('button', {name: 'Auftrag fortsetzen', exact: true});
+  const status = page.locator('#cloud-job-status');
+  await press(card);
+  await expect(card).toContainText('Pausiert');
+  await expect(status).toHaveText('Pausiert');
+  await press(resume);
+  await expect(page.locator('#cloud-error')).toContainText('Die vorherige Anfrage läuft noch.');
+  await press(page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}));
+  await expect(page.locator('#cloud-error')).toBeHidden();
+  await expect(page.locator('#cloud-message')).toHaveText('Cloud-Daten aktualisiert.');
+  expect(attempts).toBe(1);
+  await press(resume);
+  await expect(page.locator('#cloud-message')).toHaveText('Auftrag fortgesetzt.');
+  await expect(card).toContainText('Läuft');
+  await expect(status).toHaveText('Läuft');
+
+  const downloadEvent = page.waitForEvent('download');
+  await press(page.getByRole('button', {name: 'Kurzbericht (JSON) exportieren', exact: true}));
+  const download = await downloadEvent;
+  expect(JSON.parse(await readFile(await download.path(), 'utf8'))).toMatchObject({
+    status: 'running', steps: {started: 3}
+  });
+  await press(page.getByRole('button', {name: 'Auftragsdetails schliessen', exact: true}));
+  await expect(page.locator('#cloud-details')).toBeHidden();
+  await expect(card).toBeFocused();
 });

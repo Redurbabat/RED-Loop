@@ -13,6 +13,7 @@ const CAPABILITY = {
   public_documentation_read: 'Öffentliche Dokumentation', pause_resume_stop: 'Pause, Fortsetzen und Stopp'
 };
 const dateLabel = value => {
+  if (value == null) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('de-CH', {dateStyle: 'medium', timeStyle: 'short'});
 };
@@ -27,6 +28,7 @@ export class CloudConsole {
   #session = 0;
   #selected = null;
   #detailVersion = 0;
+  #detailClosed = false;
   #visible = false;
   #pollPaused = false;
   #pollTimer = null;
@@ -37,6 +39,7 @@ export class CloudConsole {
   #job = null;
   #detail = null;
   #jobs = [];
+  #listState = 'idle';
   #busy = false;
   #draftKey = null;
   #draftSignature = null;
@@ -55,6 +58,8 @@ export class CloudConsole {
     this.$('#cloud-create').addEventListener('submit', event => { event.preventDefault(); void this.create(); });
     this.$('#cloud-refresh').addEventListener('click', () => { void this.refresh(); });
     this.$('#cloud-poll').addEventListener('click', () => this.togglePolling());
+    this.$('#cloud-job-filter').addEventListener('input', () => this.#renderJobs());
+    this.$('#cloud-close-details').addEventListener('click', () => this.#closeDetails());
     this.$('#cloud-export').addEventListener('click', () => this.exportReport());
     this.$('#cloud-export-summary').addEventListener('click', () => this.exportReport({compact: true}));
     for (const action of ['pause', 'resume', 'stop']) {
@@ -80,8 +85,11 @@ export class CloudConsole {
     if (error?.name === 'AbortError') return;
     const raw = error instanceof Error ? error.message : 'Die Cloud-Anfrage ist fehlgeschlagen.';
     const message = this.#token ? raw.split(this.#token).join('[entfernt]') : raw;
-    this.$('#cloud-error').textContent = message.slice(0, 1000);
-    this.$('#cloud-error').hidden = false;
+    const alert = this.$('#cloud-error');
+    const text = message.slice(0, 1000);
+    if (!alert.hidden && alert.textContent === text) return;
+    alert.textContent = text;
+    alert.hidden = false;
   }
 
   #clearError() {
@@ -130,7 +138,7 @@ export class CloudConsole {
     this.$('#cloud-poll').textContent = this.#pollPaused ? 'Anzeigeaktualisierung fortsetzen' : 'Anzeigeaktualisierung pausieren';
     this.$('#cloud-poll').setAttribute('aria-pressed', String(this.#pollPaused));
     this.$('#cloud-poll-state').textContent = !this.#token ? 'Noch nicht verbunden.' : this.#pollPaused
-      ? 'Anzeige pausiert · Serveraufträge laufen weiter.'
+      ? 'Anzeige pausiert. Manuell mit „Jetzt aktualisieren“. Serveraufträge laufen weiter.'
       : this.#visible && !this.document.hidden ? 'Anzeige wird alle 6 Sekunden aktualisiert.' : 'Anzeige ruht, solange dieser Tab nicht sichtbar ist.';
   }
 
@@ -216,21 +224,21 @@ export class CloudConsole {
     this.#job = null;
     this.#detail = null;
     this.#jobs = [];
+    this.#listState = 'idle';
     this.#busy = false;
     this.#detailVersion += 1;
+    this.#detailClosed = false;
     this.#refreshPromise = null;
     this.#draftKey = null;
     this.#draftSignature = null;
     this.#clearPoll();
     for (const controller of this.#controllers) controller.abort();
     this.$('#cloud-token').value = '';
-    this.$('#cloud-jobs').replaceChildren();
-    this.$('#cloud-job-count').textContent = '0 AUFTRÄGE';
+    this.$('#cloud-job-filter').value = '';
+    this.#renderJobs();
     this.$('#cloud-capacity').hidden = true;
     this.$('#cloud-capacity').textContent = '';
-    this.$('#cloud-details').hidden = true;
-    this.$('#cloud-selection-empty').hidden = false;
-    this.$('#cloud-empty-jobs').hidden = false;
+    this.#showDetailPlaceholder();
     this.#renderConnection();
     if (announce) {
       this.#clearError();
@@ -244,6 +252,10 @@ export class CloudConsole {
     if (this.#refreshPromise) return this.#refreshPromise;
     const session = this.#session;
     if (!automatic) this.#clearError();
+    if (this.#listState === 'idle') {
+      this.#listState = 'loading';
+      this.#renderJobs();
+    }
     const work = (async () => {
       try {
         const [service, result] = await Promise.all([this.#request('status'), this.#request('jobs')]);
@@ -252,19 +264,30 @@ export class CloudConsole {
         if (!service || !Array.isArray(result.jobs)) throw new Error('Der Cloud-Dienst hat ein unerwartetes Antwortformat geliefert.');
         this.#renderService(service);
         this.#jobs = result.jobs.filter(job => job && typeof job.id === 'string');
+        this.#listState = 'ready';
         const capacity = this.$('#cloud-capacity');
         const message = `${this.#jobs.length} von ${WORKSPACE_JOB_LIMIT} Auftragsplätzen belegt.` +
           (this.#jobs.length >= WORKSPACE_JOB_LIMIT ? ' Der Arbeitsbereich ist voll.' : '');
         capacity.hidden = false;
         if (capacity.textContent !== message) capacity.textContent = message;
         this.#renderJobs();
-        if (!this.#selected && this.#jobs.length) this.#selected = this.#jobs[0].id;
-        if (this.#selected) await this.select(this.#selected, false);
+        if (!this.#selected && !this.#detailClosed && this.#jobs.length) this.#selected = this.#jobs[0].id;
+        const detailLoaded = !this.#selected || await this.select(this.#selected, false);
         if (session !== this.#session) return;
+        if (!detailLoaded) {
+          if (detailLoaded === false && !automatic) this.#message('Auftragsdetails konnten nicht aktualisiert werden.');
+          return;
+        }
         this.$('#cloud-last-update').textContent = `Zuletzt aktualisiert: ${dateLabel(new Date().toISOString())}`;
         if (!automatic) this.#message('Cloud-Daten aktualisiert.');
       } catch (error) {
-        if (session === this.#session || error?.name !== 'AbortError' && !this.#token) this.#error(error);
+        if (session === this.#session && error?.name !== 'AbortError') {
+          this.#listState = 'error';
+          this.#renderJobs();
+          this.#error(error);
+        } else if (!this.#token) {
+          this.#error(error);
+        }
       } finally {
         if (session === this.#session) this.#queuePoll();
       }
@@ -275,9 +298,16 @@ export class CloudConsole {
 
   #renderJobs() {
     const focused = this.document.activeElement?.dataset.cloudJob;
-    this.$('#cloud-job-count').textContent = `${this.#jobs.length} ${this.#jobs.length === 1 ? 'AUFTRAG' : 'AUFTRÄGE'}`;
-    this.$('#cloud-empty-jobs').hidden = this.#jobs.length !== 0;
-    this.$('#cloud-jobs').replaceChildren(...this.#jobs.map(job => {
+    const query = this.$('#cloud-job-filter').value.trim().toLocaleLowerCase('de-CH');
+    const jobs = query ? this.#jobs.filter(job => (string(job.title) || 'Ohne Titel').toLocaleLowerCase('de-CH').includes(query)) : this.#jobs;
+    this.$('#cloud-job-filter-wrap').hidden = this.#jobs.length === 0;
+    this.$('#cloud-job-count').textContent = query ? `${jobs.length} VON ${this.#jobs.length}`
+      : `${jobs.length} ${jobs.length === 1 ? 'AUFTRAG' : 'AUFTRÄGE'}`;
+    const notice = this.$('#cloud-empty-jobs');
+    const text = this.#listMessage(jobs.length);
+    if (notice.textContent !== text) notice.textContent = text;
+    notice.hidden = !text;
+    this.$('#cloud-jobs').replaceChildren(...jobs.map(job => {
       const item = this.#element('li');
       const button = this.#element('button', 'cloud-job');
       button.type = 'button';
@@ -288,19 +318,61 @@ export class CloudConsole {
       item.append(button);
       return item;
     }));
-    if (focused) Array.from(this.$('#cloud-jobs').querySelectorAll('button')).find(button => button.dataset.cloudJob === focused)?.focus({preventScroll: true});
+    if (focused) this.#jobCard(focused)?.focus({preventScroll: true});
+  }
+
+  #listMessage(visibleCount) {
+    switch (this.#listState) {
+      case 'idle': return 'Nach dem Verbinden erscheinen hier deine servergespeicherten Aufträge.';
+      case 'loading': return 'Auftragsliste wird geladen …';
+      case 'error': return this.#jobs.length
+        ? 'Die Auftragsliste konnte nicht aktualisiert werden. Der zuletzt geladene Stand bleibt verfügbar.'
+        : 'Die Auftragsliste konnte nicht geladen werden. Wähle „Jetzt aktualisieren“.';
+      default:
+        if (!this.#jobs.length) return 'Es sind keine Cloud-Aufträge gespeichert.';
+        return visibleCount ? '' : 'Kein Cloud-Auftrag passt zu diesem Filter.';
+    }
+  }
+
+  #jobCard(id) {
+    return Array.from(this.$('#cloud-jobs').querySelectorAll('button')).find(button => button.dataset.cloudJob === id);
+  }
+
+  #closeDetails() {
+    if (!this.#selected) return;
+    const id = this.#selected;
+    this.#detailVersion += 1;
+    this.#detailClosed = true;
+    this.#selected = null;
+    this.#job = null;
+    this.#detail = null;
+    this.#showDetailPlaceholder();
+    this.#renderActions();
+    this.#renderJobs();
+    this.#message('Auftragsdetails geschlossen.');
+    (this.#jobCard(id) || this.$('#cloud-jobs-title')).focus();
+  }
+
+  #showDetailPlaceholder(title = 'Auftrag auswählen', text = 'Wähle einen Auftrag, um Status, Schritte und erstellte Dateien anzusehen.') {
+    this.$('#cloud-details').hidden = true;
+    this.$('#cloud-selection-empty').hidden = false;
+    this.$('#cloud-detail-placeholder-title').textContent = title;
+    const description = this.$('#cloud-detail-placeholder-text');
+    description.textContent = text;
+    description.hidden = !text;
   }
 
   async select(id, announce = true) {
     if (!this.#token || !this.#visible || this.document.hidden) return;
+    if (announce && id !== this.#selected) this.#message();
     if (id !== this.#selected || this.#job?.id !== id) {
       this.#job = null;
-    this.#detail = null;
-      this.$('#cloud-details').hidden = true;
-      this.$('#cloud-selection-empty').hidden = false;
+      this.#detail = null;
+      this.#showDetailPlaceholder('Auftragsdetails werden geladen …', '');
       this.#renderActions();
     }
     this.#selected = id;
+    this.#detailClosed = false;
     const version = ++this.#detailVersion;
     const session = this.#session;
     this.#renderJobs();
@@ -311,22 +383,47 @@ export class CloudConsole {
       if (!result.job || result.job.id !== id) throw new Error('Die Auftragsdetails konnten nicht gelesen werden.');
       this.#renderDetails(result);
       if (announce) this.#message('Auftragsdetails geladen.');
-    } catch (error) { if (session === this.#session || !this.#token && error?.name !== 'AbortError') this.#error(error); }
+      return true;
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      if ((session === this.#session && version === this.#detailVersion) || !this.#token) {
+        if (this.#detail?.job.id === id) {
+          this.#detail.stale = true;
+          this.#renderActions();
+        } else if (session === this.#session) {
+          this.#showDetailPlaceholder('Auftragsdetails konnten nicht geladen werden.', 'Wähle den Auftrag erneut oder nutze „Jetzt aktualisieren“.');
+        }
+        this.#error(error);
+        return false;
+      }
+    }
   }
 
   #renderDetails({job, steps, artifacts, usage}) {
     this.#job = job;
-    this.#detail = {job, steps, artifacts, usage};
+    this.#detail = {job, steps, artifacts, usage, stale: false};
     this.$('#cloud-selection-empty').hidden = true;
     this.$('#cloud-details').hidden = false;
     this.$('#cloud-job-title').textContent = job.title || 'Ohne Titel';
     this.$('#cloud-job-id').textContent = job.id;
-    this.$('#cloud-job-status').textContent = job.status === 'completed' ? 'Abgeschlossen · KI-Meldung (ungeprüft)' : STATUS[job.status] || job.status || 'Unbekannt';
+    this.$('#cloud-job-status').textContent = STATUS[job.status] || job.status || 'Unbekannt';
+    const verification = this.$('#cloud-job-verification');
+    verification.hidden = job.status !== 'completed';
+    verification.textContent = verification.hidden ? '' : job.verification === 'model_reported'
+      ? 'Abschluss von der KI gemeldet. Das Ergebnis ist ungeprüft.'
+      : 'Das Ergebnis ist nicht unabhängig geprüft.';
     this.$('#cloud-job-summary').textContent = job.summary || 'Noch keine Zusammenfassung vorhanden.';
     this.$('#cloud-job-prompt').textContent = job.prompt || '';
-    this.$('#cloud-job-progress').max = Math.max(1, Number(job.maxSteps) || 1);
-    this.$('#cloud-job-progress').value = Number(job.stepCount) || 0;
-    this.$('#cloud-job-limits').textContent = `${job.stepCount ?? 0} / ${job.maxSteps ?? '—'} Schritte · maximal ${job.maxDurationMinutes ?? '—'} Minuten` + (usage?.totalTokens == null ? ' · Tokenverbrauch nicht gemeldet' : ` · ${usage.totalTokens.toLocaleString('de-CH')} Token gemeldet (${usage.reportedSteps ?? 0}/${job.stepCount ?? 0} Schritte)`) + (job.maxTotalTokens ? ` · Budget ${job.maxTotalTokens.toLocaleString('de-CH')} Token (nur gemessene Schritte)` : '');
+    const startedSteps = Number(job.stepCount) || 0;
+    const stepLimit = Number(job.maxSteps);
+    const hasStepLimit = Number.isSafeInteger(stepLimit) && stepLimit > 0;
+    const progress = this.$('#cloud-job-progress');
+    progress.hidden = !hasStepLimit;
+    progress.max = hasStepLimit ? stepLimit : 1;
+    progress.value = startedSteps;
+    const stepsLabel = hasStepLimit ? `${startedSteps} / ${stepLimit} Schritte`
+      : `${startedSteps} ${startedSteps === 1 ? 'gestarteter Schritt' : 'gestartete Schritte'} · Schrittgrenze unbekannt`;
+    this.$('#cloud-job-limits').textContent = `${stepsLabel} · maximal ${job.maxDurationMinutes ?? '—'} Minuten` + (usage?.totalTokens == null ? ' · Tokenverbrauch nicht gemeldet' : ` · ${usage.totalTokens.toLocaleString('de-CH')} Token gemeldet (${usage.reportedSteps ?? 0}/${job.stepCount ?? 0} Schritte)`) + (job.maxTotalTokens ? ` · Budget ${job.maxTotalTokens.toLocaleString('de-CH')} Token (nur gemessene Schritte)` : '');
     this.$('#cloud-job-dates').textContent = `Erstellt ${dateLabel(job.createdAt)} · Aktualisiert ${dateLabel(job.updatedAt)}`;
     const warning = this.$('#cloud-job-error');
     warning.hidden = !job.error;
@@ -386,7 +483,8 @@ export class CloudConsole {
     this.$('#cloud-pause').disabled = unavailable || !['queued', 'running'].includes(status);
     this.$('#cloud-resume').disabled = unavailable || !['paused', 'needs_input'].includes(status) || this.#service?.configured !== true;
     this.$('#cloud-stop').disabled = unavailable || TERMINAL.has(status);
-    this.$('#cloud-export').disabled = unavailable || !this.#detail;
+    this.$('#cloud-detail-stale').hidden = !this.#detail?.stale;
+    this.$('#cloud-export').disabled = unavailable || !this.#detail || this.#detail.stale;
     this.$('#cloud-export-summary').disabled = this.$('#cloud-export').disabled;
   }
 
@@ -437,12 +535,13 @@ export class CloudConsole {
       if (!result.job) throw new Error('Die Auftragsänderung konnte nicht bestätigt werden. Bitte Anzeige aktualisieren.');
       if (this.#selected === id) { this.#job = result.job; await this.select(id, false); }
       await this.refresh();
-      if (session === this.#session) this.#message({pause: 'Auftrag pausiert.', resume: 'Auftrag fortgesetzt.', stop: 'Auftrag gestoppt.'}[action]);
+      if (session === this.#session && this.#selected === id) {
+        this.#message({pause: 'Auftrag pausiert.', resume: 'Auftrag fortgesetzt.', stop: 'Auftrag gestoppt.'}[action]);
+      }
     } catch (error) {
+      if (session === this.#session && this.#selected !== id) return;
       if (session === this.#session && action === 'resume' && error.status === 409 && error.message === RESUME_PENDING) {
-        if (this.#selected === id) {
-          this.#error(new Error('Die vorherige Anfrage läuft noch. Prüfe den Stand in Kürze mit „Jetzt aktualisieren“. Wenn der Auftrag weiterhin pausiert ist oder eine Eingabe erfordert, kannst du erneut „Auftrag fortsetzen“ wählen.'));
-        }
+        this.#error(new Error('Die vorherige Anfrage läuft noch. Prüfe den Stand in Kürze mit „Jetzt aktualisieren“. Wenn der Auftrag weiterhin pausiert ist oder eine Eingabe erfordert, kannst du erneut „Auftrag fortsetzen“ wählen.'));
       } else if (session === this.#session || !this.#token && error?.name !== 'AbortError') {
         this.#error(error);
       }
@@ -451,7 +550,7 @@ export class CloudConsole {
   }
 
   exportReport({compact = false} = {}) {
-    if (!this.#detail || !this.#token || this.#busy) return;
+    if (!this.#detail || this.#detail.stale || this.#detail.job.id !== this.#selected || !this.#token || this.#busy) return;
     const {job, steps, artifacts, usage} = this.#detail;
     const exportedAt = new Date().toISOString();
     const date = value => {

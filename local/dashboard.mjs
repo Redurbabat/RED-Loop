@@ -287,11 +287,17 @@ async function detail(id,trigger,blockReason,{background=false}={}){
  const status=$('detail-status');
  const statusTriggerFocused=trigger&&status.contains(trigger)&&document.activeElement===trigger;
  $('detail-panel').hidden=false;
- $('detail').inert=displayedJob!==null&&displayedJob!==id;
+ const sameJob=displayedJob===id;
+ const previousHeading=$('detail').querySelector('h2');
+ if(previousHeading)previousHeading.hidden=!sameJob;
+ $('detail').inert=displayedJob!==null&&!sameJob;
  if(!background){
   foregroundDetailRequest=request;
   delete status.dataset.loadFailed;
-  status.textContent=displayedJob===id?'Auftragsdetail wird aktualisiert …':'Auftragsdetail wird geladen …';
+  const title=knownJobs.find(job=>job.id===id)?.title;
+  const loading=title?'Auftragsdetail wird geladen … '+title:'Auftragsdetail wird geladen …';
+  const previous=displayedJob!==null?' Darunter bleibt der bisherige Stand sichtbar.':'';
+  status.textContent=sameJob?'Auftragsdetail wird aktualisiert …':loading+previous;
  }
  let data;
  try{
@@ -380,7 +386,9 @@ function githubEvidence(evidence){
  const rows=[...(evidence.checks??[]),...(evidence.statuses??[])];
  if(rows.length===0) section.append(line('Kein Prüflauf oder Commit-Status im Nachweis vorhanden.'));
  for(const row of rows){
-  const label=(row.name||'Prüfung ohne Namen')+' · '+(checkResults.get(row.conclusion??row.state??row.status)??'Unbekannt');
+  const reported=row.conclusion??row.state??row.status;
+  const result=reported?(checkResults.get(reported)??'Unbekannt'):'Nicht gemeldet';
+  const label=(row.name||'Prüfung ohne Namen')+' · '+result;
   if(typeof row.url==='string'&&row.url.startsWith('https://github.com/')){
    const link=el('a',label);
    link.href=row.url;
@@ -446,9 +454,14 @@ function localVerificationEvidence(receipt){
  section.append(heading);
  const states={preparing:'Wird vorbereitet',running:'Läuft',cancelled:'Abgebrochen',uncertain:'Prüfergebnis unklar'};
  const result=receipt.result;
- const outcome=receipt.reason==='timeout'?'Zeitlimit erreicht':receipt.state==='finished'
-  ?result?.passed?'Bestanden':result?.exitCode===0?'Beendet ohne gültigen Erfolgsnachweis':'Fehlgeschlagen'
-  :states[receipt.state]??'Unbekannt';
+ let outcome=states[receipt.state]??'Unbekannt';
+ if(receipt.reason==='timeout')outcome='Zeitlimit erreicht';
+ else if(receipt.state==='finished'){
+  if(!result)outcome='Kein Prüfergebnis gemeldet';
+  else if(result.passed)outcome='Bestanden';
+  else if(result.exitCode===0)outcome='Beendet ohne gültigen Erfolgsnachweis';
+  else outcome='Fehlgeschlagen';
+ }
  line('Ergebnis: '+outcome);
  if(receipt.commit)line('Geprüfter Commit: '+receipt.commit);
  if(receipt.createdAt)line('Erfasst: '+receipt.createdAt);

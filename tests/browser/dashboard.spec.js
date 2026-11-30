@@ -117,3 +117,54 @@ test('the demo announces the stop reason at 320px after returning to the dashboa
   await page.getByRole('button', {name: 'Zurücksetzen'}).click();
   await expect(status).toHaveText('Bereit für deinen nächsten Schritt');
 });
+
+test('a demo that has not started stays ready across reset and navigation', async ({page}) => {
+  const status = page.getByRole('region', {name: 'Loop-Steuerung'}).getByRole('status');
+  await expect(status).toHaveText('Bereit für deinen nächsten Schritt');
+  await expect(page.locator('#event-count')).toHaveText('0 EREIGNISSE');
+  await expect(page.locator('#events')).toContainText('Noch keine Demo-Ereignisse.');
+  await page.getByRole('button', {name: 'Zurücksetzen', exact: true}).click();
+  await expect(status).toHaveText('Bereit für deinen nächsten Schritt');
+  await page.getByRole('link', {name: 'Integration', exact: true}).click();
+  await page.goBack();
+  await expect(status).toHaveText('Bereit für deinen nächsten Schritt');
+});
+
+test('the narrow reduced-motion demo keeps recent events first and its history keyboard-scrollable', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 780});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.clock.install();
+  await page.locator('#limit').fill('6');
+  await page.getByRole('button', {name: 'Demo starten', exact: true}).click();
+  await page.clock.runFor(10500);
+  await expect(page.locator('#status')).toHaveText('Limit erreicht');
+  const events = page.getByRole('list', {name: 'Aktivitätsprotokoll'});
+  const rows = events.getByRole('listitem');
+  await expect(rows.first()).toContainText('Limit erreicht');
+  await expect(rows.nth(1)).toContainText('Fortsetzung 6');
+  await expect(rows.last()).toContainText('Demo gestartet.');
+  await expect(events).toHaveAttribute('tabindex', '0');
+  await events.focus();
+  await expect(events).toBeFocused();
+  await page.keyboard.press('End');
+  await page.clock.runFor(500);
+  await expect.poll(() => events.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('demo and cloud views identify where the displayed work happens', async ({page}) => {
+  await expect(page.locator('#dashboard .demo-label')).toContainText('Demo-Modus');
+  await expect(page.locator('#dashboard .demo-label')).toContainText('Lokal in deinem Browser');
+  await page.getByRole('link', {name: 'Cloud-Aufträge', exact: true}).click();
+  await expect(page.getByRole('heading', {name: /Dein Auftrag.*In der Cloud/})).toBeVisible();
+  await expect(page.locator('#cloud .demo-label')).toContainText('Servergespeichert');
+});
+
+test('going back from the integration help restores focus to the inline demo link', async ({page}) => {
+  const help = page.getByRole('link', {name: /Integration einrichten/});
+  await help.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#integration')).toBeVisible();
+  await page.goBack();
+  await expect(help).toBeFocused();
+});

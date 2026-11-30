@@ -37,7 +37,7 @@ $('#reset').addEventListener('click', () => loop.reset());
 $('#limit').addEventListener('change', () => loop.configure(Number($('#limit').value), $('#scenario').value));
 document.addEventListener('visibilitychange', () => { if (document.hidden) loop.stop('Demo gestoppt, weil der Tab nicht mehr sichtbar ist.'); });
 window.addEventListener('pagehide', () => loop.stop('Demo gestoppt, weil die Seite verlassen wurde.'));
-for (const link of document.querySelectorAll('.run-modes a[href^="#"]')) {
+for (const link of document.querySelectorAll('.run-modes a[href^="#"], #demo-integration-link')) {
   link.addEventListener('click', event => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     history.replaceState({...history.state, runModeLink: link.id}, '');
@@ -51,7 +51,7 @@ function navigate(event) {
   document.querySelectorAll('nav a').forEach(a => { if (a.dataset.view === name) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
   const returnLink = event && name === 'dashboard' && typeof history.state?.runModeLink === 'string'
     ? document.getElementById(history.state.runModeLink) : null;
-  if (returnLink?.closest('.run-modes')) returnLink.focus();
+  if (returnLink?.closest('#dashboard') && returnLink.getClientRects().length) returnLink.focus();
   else if (location.hash) { $('#main').focus({preventScroll:true}); window.scrollTo(0,0); }
 }
 window.addEventListener('hashchange', navigate); navigate();

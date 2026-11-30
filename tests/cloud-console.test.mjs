@@ -232,7 +232,8 @@ test('verified status is not implied, token usage is qualified and private JSON 
   });
   try{
     await app.connect();
-    assert.match(app.$('#cloud-job-status').textContent,/ungeprüft/);
+    assert.equal(app.$('#cloud-job-status').textContent,'Abgeschlossen');
+    assert.match(app.$('#cloud-job-verification').textContent,/KI gemeldet.*ungeprüft/);
     assert.match(app.$('#cloud-job-limits').textContent,/30 Token gemeldet \(1\/2 Schritte\)/);
     assert.equal(app.$('#cloud-export').disabled,false);
     let source='',file='';
