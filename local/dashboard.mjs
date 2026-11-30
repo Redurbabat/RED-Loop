@@ -65,19 +65,31 @@ async function refreshInbox(){
  advisorEnabled=status.localAdvisor?.enabled===true;
  const m=status.monitor;
  $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden'+(m.lastError?' · letzte Prüfung fehlgeschlagen':''):'GitHub-Monitor deaktiviert.';
+ const active=document.activeElement;
+ const focusedEvent=$('inbox').contains(active)?active.dataset.inboxEvent:undefined;
  const eventCard=e=>{
   const card=el('article');
   const source=e.kind?.startsWith('automation_')?'Automatisierung'
    :inboxTitles.has(e.kind)?'Auftragsverwaltung':'Posteingang';
   const jobTitle=el('p',e.job_title);
   jobTitle.className='job-context';
+  const open=button('Auftrag öffnen',()=>detail(e.job_id));
+  open.dataset.inboxEvent=String(e.id);
   card.append(el('strong',inboxTitle(e.kind)),el('p','Quelle: '+source),jobTitle,
-   el('small',e.created),button('Auftrag öffnen',()=>detail(e.job_id)));
+   el('small',e.created),open);
   return card;
  };
  $('inbox-recent').replaceChildren(...events.slice(0,10).map(eventCard));
  $('inbox-older').replaceChildren(...events.slice(10).map(eventCard));
- $('inbox-history').hidden=events.length<=10;
+ const history=$('inbox-history');
+ history.hidden=events.length<=10;
+ if(focusedEvent!==undefined){
+  const replacement=[...$('inbox').querySelectorAll('button[data-inbox-event]')]
+   .find(control=>control.dataset.inboxEvent===focusedEvent);
+  const target=!replacement?$('inbox-heading')
+   :!history.open&&history.contains(replacement)?history.querySelector('summary'):replacement;
+  target.focus();
+ }
  const newest=events[0]?.id??0;
  if(inboxSeen!==null&&notificationOptIn&&globalThis.Notification?.permission==='granted'){
    for(const e of events.filter(e=>e.id>inboxSeen).slice(0,3))try{new Notification('RED LOOP – '+inboxTitle(e.kind),{body:'Ein Auftrag benötigt Aufmerksamkeit.'});}catch{}

@@ -603,3 +603,28 @@ test('the inbox keeps its last reviews visible and explains a failed background 
   await expect(inbox).toContainText('Neue Freigabe');
   await expect(notice).toBeEmpty();
 });
+
+test('inbox refresh keeps keyboard focus on the same event or its history control', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  await page.clock.install();
+  const events = Array.from({length: 9}, (_, i) => ({id: 9-i, kind: 'task_report', job_id: 'one',
+    job_title: 'Freigabe ' + (9-i), created: '2026-11-30T07:30:00Z'}));
+  await connectDashboard(page, [], events);
+  await expect(page.locator('#status')).toHaveText('Bereit.');
+  const inbox = page.locator('#inbox');
+  const opener = inbox.locator('article').filter({hasText: 'Freigabe 1'}).getByRole('button', {name: 'Auftrag öffnen'});
+  await opener.focus();
+  const refresh = async (id, title) => {
+    events.unshift({...events[0], id, job_title: title});
+    await page.clock.fastForward(31_000);
+    await expect(inbox).toContainText(title);
+  };
+  await refresh(10, 'Neuer Prüfbericht');
+  await expect(opener).toBeFocused();
+  await refresh(11, 'Weitere Rückfrage');
+  const history = page.locator('#inbox-history');
+  await expect(history.locator('summary')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(history.getByRole('button', {name: 'Auftrag öffnen'})).toBeFocused();
+});
