@@ -376,7 +376,22 @@ function render(d){
  };
  if(!['completed','stopped'].includes(job.state)){
    for(const action of [...(job.state==='paused'?['start']:job.state==='ready'?['pause']:[]),'stop'])root.append(button(({start:'Starten',pause:'Pausieren',stop:'Stoppen'})[action],()=>mutate('action',{action})));
-   if(job.state==='ready'&&!tasks.some(t=>['queued','active','review','blocked'].includes(t.state)))root.append(button('Nächste Aufgabe vorbereiten',()=>mutate('next',{})));
+   if(job.state==='ready'){
+    const waitReasons={
+     queued:'steht in der Warteschlange',
+     active:'ist noch in Arbeit',
+     review:'wartet auf Freigabe',
+     blocked:'ist blockiert'
+    };
+    const waitingFor=tasks.find(task=>Object.hasOwn(waitReasons,task.state));
+    if(!waitingFor){
+     root.append(button('Nächste Aufgabe vorbereiten',()=>mutate('next',{})));
+    }else if(tasks.some(task=>task.state==='pending')){
+     const hint=el('p','Vor dem nächsten manuellen Schritt: „'+waitingFor.title+'“ '+waitReasons[waitingFor.state]+'.');
+     hint.className='job-context manual-next-wait';
+     root.append(hint);
+    }
+   }
  }
  root.append(button('GitHub prüfen',()=>mutate('github',{})));
  if(advisorEnabled)root.append(button('Lokale KI: offene Aufgaben analysieren',async()=>{

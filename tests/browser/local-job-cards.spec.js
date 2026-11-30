@@ -548,3 +548,31 @@ test('a pending task names only the prerequisites that still need approval', asy
   await page.getByRole('button', {name: 'Aktualisieren', exact: true}).click();
   await expect(dependent.getByText('Wartet auf Freigabe von:', {exact: false})).toHaveCount(0);
 });
+
+test('the detail explains why an otherwise ready next task waits', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 760});
+  const first = {id: 'first', title: 'Vorherigen Bericht prüfen', acceptance: 'Bericht liegt vor', state: 'review'};
+  const second = {id: 'second', title: 'Nächsten Bericht vorbereiten', acceptance: 'Entwurf liegt vor', state: 'pending'};
+  const job = {id: 'one', title: 'Testauftrag', repository: 'example/repo', branch: 'main',
+    state: 'ready', done: 0, total: 2, tasks: [first, second]};
+  await connectDashboard(page, [job]);
+  await page.getByRole('button', {name: 'Öffnen · Testauftrag · example/repo · main'}).click();
+  const detail = page.locator('#detail');
+  const hint = detail.locator('.manual-next-wait');
+  const next = detail.getByRole('button', {name: 'Nächste Aufgabe vorbereiten'});
+  const refresh = () => page.getByRole('button', {name: 'Aktualisieren', exact: true}).click();
+  await expect(next).toHaveCount(0);
+  await expect(hint).toHaveText('Vor dem nächsten manuellen Schritt: „Vorherigen Bericht prüfen“ wartet auf Freigabe.');
+  expect(await hint.evaluate(element => element.scrollWidth <= element.clientWidth &&
+    element.getBoundingClientRect().right <= innerWidth)).toBe(true);
+
+  first.state = 'queued';
+  await refresh();
+  await expect(hint).toContainText('steht in der Warteschlange');
+  await expect(next).toHaveCount(0);
+
+  first.state = 'done';
+  await refresh();
+  await expect(hint).toHaveCount(0);
+  await expect(next).toBeVisible();
+});
