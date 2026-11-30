@@ -26,11 +26,11 @@ async function fixture(page, options = {}) {
       job = {...job, ...request.postDataJSON(), status: 'queued'};
       return route.fulfill({status: 201, json: {job}});
     }
-    if (url.pathname.endsWith('/jobs')) return route.fulfill({json: {jobs: [job]}});
+    if (url.pathname.endsWith('/jobs')) return route.fulfill({json: {jobs: options.jobs ?? [job]}});
     for (const [action, status] of [['pause', 'paused'], ['resume', 'running'], ['stop', 'stopped']]) {
       if (url.pathname.endsWith(`/${action}`)) { job = {...job, status}; return route.fulfill({json: {job}}); }
     }
-    return route.fulfill({json: {job, steps: [{index: 1, createdAt: job.updatedAt, summary: 'Lokaler Prüfschritt', output: options.output || 'Fixture-Ausgabe', status: 'completed'}], artifacts: [{name: 'plan.txt', content: 'Lokales Fixture-Artefakt'}]}});
+    return route.fulfill({json: {job, steps: options.steps ?? [{index: 1, createdAt: job.updatedAt, summary: 'Lokaler Prüfschritt', output: options.output || 'Fixture-Ausgabe', status: 'completed'}], artifacts: [{name: 'plan.txt', content: 'Lokales Fixture-Artefakt'}]}});
   });
   await page.goto('/#cloud');
   await page.getByLabel('Privater Zugangstoken', {exact: true}).fill(token);
@@ -127,4 +127,58 @@ test('missing AI and denied private access are reported without claiming a job s
   await expect(page.locator('#cloud-error')).toContainText('Zugang abgelehnt');
   await expect(page.locator('#cloud-login')).toBeVisible();
   await expect(page.locator('#cloud-token')).toHaveValue('');
+});
+
+test('cloud capacity is readable and announced with the create control at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const jobs = [baseJob, ...Array.from({length: 18}, (_, i) => ({...baseJob, id: 'fixture-' + i}))];
+  const calls = await fixture(page, {jobs});
+  const capacity = page.locator('#cloud-capacity');
+  const start = page.getByRole('button', {name: 'Cloud-Auftrag starten', exact: true});
+  await expect(capacity).toHaveText('19 von 20 Auftragsplätzen belegt.');
+  await expect(start).toHaveAccessibleDescription('19 von 20 Auftragsplätzen belegt.');
+
+  jobs.push({...baseJob, id: 'fixture-last'});
+  await page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}).click();
+  await expect(capacity).toHaveText('20 von 20 Auftragsplätzen belegt. Der Arbeitsbereich ist voll.');
+  await expect(start).toHaveAccessibleDescription('20 von 20 Auftragsplätzen belegt. Der Arbeitsbereich ist voll.');
+  expect(await capacity.evaluate(element => element.scrollWidth <= element.clientWidth &&
+    element.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  expect(calls.every(call => call.method === 'GET')).toBe(true);
+  await page.getByRole('button', {name: 'Abmelden', exact: true}).click();
+  await expect(capacity).toBeHidden();
+  await expect(capacity).toBeEmpty();
+});
+
+test('a repeated-output notice links to both affected steps at 320px', async ({page}) => {
+  await page.setViewportSize({width: 320, height: 800});
+  const notice = 'Wiederholter KI-Schritt ohne neue Dateien oder Recherche. Automatisch angehalten, um Kontingent zu schützen. Bitte Ergebnis prüfen.';
+  const steps = [
+    {index: 1, createdAt: baseJob.updatedAt, status: 'completed', summary: 'Erste Ausgabe', output: 'Gleicher Text'},
+    {index: 2, createdAt: baseJob.updatedAt, status: 'completed', summary: notice, output: 'Gleicher Text'}
+  ];
+  const calls = await fixture(page, {job: {status: 'needs_input', stepCount: 2, summary: notice, error: notice}, steps});
+  const warning = page.locator('#cloud-job-error');
+  await expect(warning).toContainText(notice);
+  expect(await warning.evaluate(element => element.scrollWidth <= element.clientWidth &&
+    element.getBoundingClientRect().right <= innerWidth)).toBe(true);
+
+  await expect(warning.getByRole('link')).toHaveText(['Schritt 1', 'Schritt 2']);
+  const first = warning.getByRole('link', {name: 'Schritt 1', exact: true});
+  await first.focus();
+  await page.keyboard.press('Tab');
+  await expect(warning.getByRole('link', {name: 'Schritt 2', exact: true})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', {name: 'Schritt 2 · ' + notice})).toBeFocused();
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', {name: 'Schritt 1 · Erste Ausgabe'})).toBeFocused();
+  expect(calls.every(call => call.method === 'GET')).toBe(true);
+  expect(new URL(page.url()).hash).toBe('#cloud');
+  await page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}).click();
+  await expect(warning.getByRole('link')).toHaveCount(2);
+
+  steps[1].output = 'Andere Ausgabe';
+  await page.getByRole('button', {name: 'Jetzt aktualisieren', exact: true}).click();
+  await expect(warning.getByRole('link')).toHaveCount(0);
 });

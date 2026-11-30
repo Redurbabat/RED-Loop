@@ -3,6 +3,9 @@ const STATUS = {
   needs_input: 'Eingabe erforderlich', stopped: 'Gestoppt', failed: 'Fehlgeschlagen', limit_reached: 'Limit erreicht',
   discarded: 'Verworfen', interrupted: 'Unterbrochen'
 };
+// Fixed workspace limit exposed by the Cloud Jobs API contract (see docs/cloud-jobs.md).
+const WORKSPACE_JOB_LIMIT = 20;
+const REPEATED_OUTPUT_NOTICE = 'Wiederholter KI-Schritt ohne neue Dateien oder Recherche.';
 const TERMINAL = new Set(['completed', 'stopped', 'failed', 'limit_reached']);
 const CAPABILITY = {
   persistent_jobs: 'Gespeicherte Aufträge', bounded_steps: 'Schrittlimits', text_artifacts: 'Textdateien',
@@ -221,6 +224,8 @@ export class CloudConsole {
     this.$('#cloud-token').value = '';
     this.$('#cloud-jobs').replaceChildren();
     this.$('#cloud-job-count').textContent = '0 AUFTRÄGE';
+    this.$('#cloud-capacity').hidden = true;
+    this.$('#cloud-capacity').textContent = '';
     this.$('#cloud-details').hidden = true;
     this.$('#cloud-selection-empty').hidden = false;
     this.$('#cloud-empty-jobs').hidden = false;
@@ -245,6 +250,11 @@ export class CloudConsole {
         if (!service || !Array.isArray(result.jobs)) throw new Error('Der Cloud-Dienst hat ein unerwartetes Antwortformat geliefert.');
         this.#renderService(service);
         this.#jobs = result.jobs.filter(job => job && typeof job.id === 'string');
+        const capacity = this.$('#cloud-capacity');
+        const message = `${this.#jobs.length} von ${WORKSPACE_JOB_LIMIT} Auftragsplätzen belegt.` +
+          (this.#jobs.length >= WORKSPACE_JOB_LIMIT ? ' Der Arbeitsbereich ist voll.' : '');
+        capacity.hidden = false;
+        if (capacity.textContent !== message) capacity.textContent = message;
         this.#renderJobs();
         if (!this.#selected && this.#jobs.length) this.#selected = this.#jobs[0].id;
         if (this.#selected) await this.select(this.#selected, false);
@@ -316,15 +326,44 @@ export class CloudConsole {
     this.$('#cloud-job-progress').value = Number(job.stepCount) || 0;
     this.$('#cloud-job-limits').textContent = `${job.stepCount ?? 0} / ${job.maxSteps ?? '—'} Schritte · maximal ${job.maxDurationMinutes ?? '—'} Minuten` + (usage?.totalTokens == null ? ' · Tokenverbrauch nicht gemeldet' : ` · ${usage.totalTokens.toLocaleString('de-CH')} Token gemeldet (${usage.reportedSteps ?? 0}/${job.stepCount ?? 0} Schritte)`) + (job.maxTotalTokens ? ` · Budget ${job.maxTotalTokens.toLocaleString('de-CH')} Token (nur gemessene Schritte)` : '');
     this.$('#cloud-job-dates').textContent = `Erstellt ${dateLabel(job.createdAt)} · Aktualisiert ${dateLabel(job.updatedAt)}`;
-    this.$('#cloud-job-error').hidden = !job.error;
-    this.$('#cloud-job-error').textContent = job.error ? String(job.error).slice(0, 3000) : '';
+    const warning = this.$('#cloud-job-error');
+    warning.hidden = !job.error;
+    warning.textContent = job.error ? String(job.error).slice(0, 3000) : '';
     const stepList = Array.isArray(steps) ? steps : [];
+    const stepsElement = this.$('#cloud-steps');
+    const active = this.document.activeElement;
+    const previousFocus = stepsElement.contains(active) ? active.id : '';
     this.$('#cloud-steps-empty').hidden = stepList.length !== 0;
-    this.$('#cloud-steps').replaceChildren(...stepList.map(step => {
+    stepsElement.replaceChildren(...stepList.map(step => {
       const item = this.#element('li', 'cloud-step');
-      item.append(this.#element('h4', '', `Schritt ${step.index} · ${step.summary || 'Ohne Zusammenfassung'}`), this.#element('p', 'cloud-step-meta', `${dateLabel(step.createdAt)} · ${STATUS[step.status] || step.status || '—'}`), this.#element('pre', 'cloud-output', step.output || ''));
+      const heading = this.#element('h4', '', `Schritt ${step.index} · ${step.summary || 'Ohne Zusammenfassung'}`);
+      if (Number.isSafeInteger(step.index) && step.index > 0) {
+        heading.id = `cloud-step-heading-${step.index}`;
+        heading.tabIndex = -1;
+      }
+      item.append(heading, this.#element('p', 'cloud-step-meta', `${dateLabel(step.createdAt)} · ${STATUS[step.status] || step.status || '—'}`), this.#element('pre', 'cloud-output', step.output || ''));
       return item;
     }));
+    if (previousFocus) this.document.getElementById(previousFocus)?.focus({preventScroll: true});
+    if (job.status === 'needs_input' && string(job.error).startsWith(REPEATED_OUTPUT_NOTICE) && Number.isSafeInteger(job.stepCount)) {
+      const previous = stepList.find(step => step.index === job.stepCount - 1 && step.status === 'completed');
+      const latest = stepList.find(step => step.index === job.stepCount && step.status === 'completed');
+      if (previous?.index > 0 && typeof latest?.output === 'string' && latest.output && previous.output === latest.output) {
+        const links = this.#element('p', '', 'Ausgaben vergleichen: ');
+        for (const [index, step] of [previous, latest].entries()) {
+          if (index) links.append(' · ');
+          const id = `cloud-step-heading-${step.index}`;
+          const link = this.#element('a', '', `Schritt ${step.index}`);
+          link.href = '#' + id;
+          link.addEventListener('click', event => {
+            event.preventDefault();
+            this.document.getElementById(id)?.focus();
+          });
+          links.append(link);
+        }
+        warning.append(links);
+      }
+    }
     const artifactList = Array.isArray(artifacts) ? artifacts.filter(artifact => typeof artifact?.name === 'string') : [];
     this.$('#cloud-artifacts-empty').hidden = artifactList.length !== 0;
     this.$('#cloud-artifacts').replaceChildren(...artifactList.map(artifact => {

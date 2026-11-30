@@ -42,6 +42,7 @@
   root.id = 'red-loop-root';
   root.setAttribute('aria-label', 'RED Loop Steuerung');
   root.innerHTML = `<div class="rl-head"><strong>RED <span>Loop</span></strong><button class="rl-collapse" aria-label="Panel minimieren" aria-expanded="true" type="button">−</button></div>
+    <p class="rl-run-settings"></p>
     <div class="rl-body"><p class="rl-status" role="status" aria-live="polite">Bereit</p>
     <label class="rl-prompt-label" for="rl-prompt">Automatischer Folgetext</label>
     <textarea id="rl-prompt" rows="4" maxlength="4000" aria-describedby="rl-prompt-help"></textarea>
@@ -64,6 +65,15 @@
   document.documentElement.append(style);
   document.body.append(root);
   const $ = s => root.querySelector(s);
+  const updateRunSettings = () => {
+    const limit = Number($('#rl-limit').value);
+    const mode = $('#rl-endless').checked ? 'Endlos bis Pause'
+      : Number.isInteger(limit) && limit >= 1 && limit <= MAX_STEPS ? 'Limit: ' + limit : 'Limit: 1–50 wählen';
+    const background = embedded ? 'Hintergrund: durch App geregelt'
+      : $('#rl-background').checked ? 'Hintergrund: an' : 'Hintergrund: aus';
+    const retry = $('#rl-retry').checked ? 'Fehlerwiederholung: an' : 'Fehlerwiederholung: aus';
+    $('.rl-run-settings').textContent = [mode, background, retry].join(' · ');
+  };
   const report = () => {
     if (!bridge) return;
     // One-way status for the native host: counters and the panel's own status
@@ -133,6 +143,7 @@
     $('#rl-endless').checked = state.endless;
     $('#rl-autostart').checked = state.autoStart;
     $('#rl-retry').checked = state.autoRetry;
+    updateRunSettings();
     showCounter();
     stop('Bereit');
     status('Bereit · ' + ratio());
@@ -365,6 +376,10 @@
     showCounter();
     status('Bereit · ' + ratio());
   });
+  for (const field of ['#rl-endless', '#rl-background', '#rl-retry']) {
+    $(field).addEventListener('change', updateRunSettings);
+  }
+  $('#rl-limit').addEventListener('input', updateRunSettings);
   $('.rl-stop').addEventListener('click', () => {
     // A pause the user asked for stays a pause; nothing restarts it by itself.
     state.autoBlocked = true; state.retries = 0; state.waits = 0; state.retryAt = 0;
@@ -449,7 +464,7 @@
   style.textContent += '#red-loop-root button{min-height:44px}#red-loop-root .rl-counter{font-size:12px;color:#d6deeb}#red-loop-root.rl-min .rl-stop{display:block}#red-loop-root.rl-min .rl-body{display:block}#red-loop-root.rl-min .rl-body>*:not(.rl-row){display:none}#red-loop-root.rl-min .rl-row>label,#red-loop-root.rl-min .rl-row>input{display:none}@media(prefers-reduced-motion:reduce){#red-loop-root *{animation:none!important;transition:none!important}}';
   style.textContent += '@media(prefers-color-scheme:light){#red-loop-root{background:rgba(250,249,247,.97);color:#27282d;border-color:#bfb6ba;box-shadow:0 12px 40px #38312a18;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}#red-loop-root .rl-head span{color:#a9233b}#red-loop-root button{background:#f4f2ee;color:#27282d;border-color:#c7bfc2}#red-loop-root .rl-start{background:#a9233b;color:#fff;border-color:#a9233b}#red-loop-root input{background:#fff;color:#27282d;border-color:#bfb6ba}#red-loop-root .rl-status,#red-loop-root .rl-counter{color:#45434b}#red-loop-root small{color:#65646c}#red-loop-root button:focus-visible,#red-loop-root input:focus-visible{outline-color:#a9233b}}';
   window.setInterval(tick, 1500);
-  style.textContent += '#red-loop-root.rl-min #rl-prompt{display:none}';
+  style.textContent += '#red-loop-root.rl-min #rl-prompt{display:none}#red-loop-root .rl-run-settings{font-size:12px;overflow-wrap:anywhere;margin:6px 0}';
   // touch-action keeps a drag from scrolling the page underneath.
   style.textContent += '#red-loop-root .rl-head{cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}#red-loop-root .rl-head:active{cursor:grabbing}#red-loop-root .rl-head button{cursor:pointer;touch-action:auto}';
   style.textContent += '#red-loop-root .rl-work,#red-loop-root .rl-decide{width:100%;margin-top:6px;font-size:12px}#red-loop-root .rl-background-label,#red-loop-root .rl-endless-label{display:flex;align-items:flex-start;gap:8px;font-size:12px}#red-loop-root #rl-background,#red-loop-root #rl-endless{width:18px;height:18px;flex-shrink:0;margin:0;accent-color:#b83c56}#red-loop-root #rl-background-help,#red-loop-root #rl-endless-help{font-size:11px;color:#bac2d0;margin:5px 0 12px}@media(prefers-color-scheme:light){#red-loop-root #rl-background-help,#red-loop-root #rl-endless-help{color:#65646c}}';

@@ -44,3 +44,22 @@ test('in-app host injection uses the work preset and endless mode and reports co
   await page.locator('.rl-stop').click();
   await expect.poll(()=>page.evaluate(()=>window.redLoopMessages.at(-1).running)).toBe(false);
 });
+
+test('run settings remain visible when the panel is collapsed at 320px',async({page})=>{
+ await page.setViewportSize({width:320,height:760});
+ await page.route('https://chatgpt.com/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main>Synthetischer Chat</main></body></html>'}));
+ await page.goto('https://chatgpt.com/c/review-panel');
+ await page.addScriptTag({content:source});
+ const root=page.locator('#red-loop-root');
+ const settings=root.locator('.rl-run-settings');
+ await expect(settings).toHaveText('Limit: 10 · Hintergrund: aus · Fehlerwiederholung: aus');
+ await root.locator('#rl-limit').fill('7');
+ await expect(settings).toContainText('Limit: 7');
+ await root.locator('#rl-endless').check();
+ await root.locator('#rl-background').check();
+ await root.locator('#rl-retry').check();
+ await root.getByRole('button',{name:'Panel minimieren'}).click();
+ await expect(settings).toBeVisible();
+ await expect(settings).toHaveText('Endlos bis Pause · Hintergrund: an · Fehlerwiederholung: an');
+ expect(await settings.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+});
