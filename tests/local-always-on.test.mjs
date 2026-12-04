@@ -177,3 +177,59 @@ test('disabled wake SDK provider does not keep authorizing new dispatch',()=>wit
   assert.equal(wake.signal(r.id,{confirmed:true,requestId:randomUUID()}).reason,'authorization_changed');
   assert.equal(f.automation.runs().length,0);wake.stop();
 }));
+
+test('disabled always-on lane cannot claim previously queued wake work',()=>withFixture(f=>{
+  const r=f.create('manual'),e=f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  assert.equal(f.automation.claim(provider,'disabled-wake',['manual'],{excludeWake:true}),null);
+  assert.equal(f.automation.get(e.run_id).state,'queued');
+  assert.equal(f.automation.claim(provider,'enabled-wake').id,e.run_id);
+}));
+test('normal work remains claimable when the wake lane is disabled',()=>withFixture(f=>{
+  const d=f.store.get(f.job.id),t=d.tasks.find(t=>t.task_key==='base');
+  const r=f.automation.enqueue(f.job.id,{confirmed:true,revision:d.job.revision,taskId:t.id,agentId:f.agent.id,requestId:randomUUID()});
+  assert.equal(f.automation.claim(provider,'manual-only',['manual'],{excludeWake:true}).id,r.id);
+}));
+test('grant change invalidates an undispatched rule',()=>withFixture(f=>{
+  const w=makeAlwaysOn(f.store,f.automation,{enabled:true,provider,providerGrants:{[provider]:'budget-1'},clock:f.clock});
+  const d=f.store.get(f.job.id),r=w.create({confirmed:true,requestId:randomUUID(),jobId:f.job.id,agentId:f.agent.id,revision:d.job.revision,taskIds:[d.tasks[0].id],trigger:'manual'});
+  const changed=makeAlwaysOn(f.store,f.automation,{enabled:true,provider,providerGrants:{[provider]:'budget-2'},clock:f.clock});
+  assert.equal(changed.signal(r.id,{confirmed:true,requestId:randomUUID()}).reason,'authorization_changed');
+  assert.equal(f.automation.runs().length,0);w.stop();changed.stop();
+}));
+test('queued wake work cannot run with a changed SDK grant',()=>withFixture(f=>{
+  const w=makeAlwaysOn(f.store,f.automation,{enabled:true,provider,providerGrants:{[provider]:'budget-1'},clock:f.clock});
+  const d=f.store.get(f.job.id),r=w.create({confirmed:true,requestId:randomUUID(),jobId:f.job.id,agentId:f.agent.id,revision:d.job.revision,taskIds:[d.tasks[0].id],trigger:'manual'});
+  const e=w.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  assert.equal(f.automation.claim(provider,'sdk-worker',['manual'],{wakeOnly:true,wakeGrant:'budget-2'}),null);
+  assert.equal(f.automation.get(e.run_id).reason,'wake_provider_grant_changed');
+  assert.equal(f.automation.get(e.run_id).state,'blocked');w.stop();
+}));
+test('matching SDK grant permits the original bounded review',()=>withFixture(f=>{
+  const w=makeAlwaysOn(f.store,f.automation,{enabled:true,provider,providerGrants:{[provider]:'budget-1'},clock:f.clock});
+  const d=f.store.get(f.job.id),r=w.create({confirmed:true,requestId:randomUUID(),jobId:f.job.id,agentId:f.agent.id,revision:d.job.revision,taskIds:[d.tasks[0].id],trigger:'manual'});
+  const e=w.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  assert.equal(f.automation.claim(provider,'sdk-worker',['manual'],{wakeOnly:true,wakeGrant:'budget-1'}).id,e.run_id);w.stop();
+}));
+test('invalid provider grants and conflicting worker modes fail closed',()=>withFixture(f=>{
+  assert.throws(()=>makeAlwaysOn(f.store,f.automation,{enabled:true,provider,providerGrants:{other:'bad'}}),/Invalid wake provider grants/);
+  assert.throws(()=>f.automation.claim(provider,'worker',['manual'],{wakeOnly:true,excludeWake:true}),/exklusiv/);
+  assert.throws(()=>f.automation.claim(provider,'worker',['manual'],{wakeGrant:'not-a-wake-worker'}),/exklusiv/);
+}));
+test('execution policy can be read but not changed by reader/reporter credentials',async()=>{
+  const f=fixture(),owner='o'.repeat(64),reader='r'.repeat(64),reporter='p'.repeat(64);
+  const server=makeServer({store:f.store,token:owner,readToken:reader,reportToken:reporter,automation:f.automation,alwaysOn:f.wake});
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const url='http://127.0.0.1:'+server.address().port+'/api/v1/jobs/'+f.job.id+'/automation';
+    for(const token of [owner,reader,reporter]){
+      const res=await fetch(url,{headers:{Authorization:'Bearer '+token}});
+      assert.equal(res.status,200);
+      const data=await res.json();assert.equal(data.policy.provider,provider);assert.equal(data.job.id,f.job.id);
+    }
+    assert.equal((await fetch(url)).status,401);
+    for(const token of [reader,reporter]){
+      const res=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});
+      assert.equal(res.status,403);
+    }
+  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));f.wake.stop();f.store.close();}
+});

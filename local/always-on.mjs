@@ -41,9 +41,12 @@ const taskSpec=t=>digest([t.id,t.task_key,t.title,t.acceptance,t.priority,t.depe
 // Owner-approved wakeups only enqueue exact existing tasks; the original
 // bounded runner, review gate, provider limits and authority remain unchanged.
 // Store.tx uses savepoints, so an event and queue insertion commit atomically.
-export function makeAlwaysOn(store,automation,{enabled=false,provider=null,providers=provider?[provider]:[],clock=Date.now,pollMs=5000}={}){
+export function makeAlwaysOn(store,automation,{enabled=false,provider=null,providers=provider?[provider]:[],providerGrants={},clock=Date.now,pollMs=5000}={}){
   if(!Array.isArray(providers)||providers.length>8||providers.some(p=>typeof p!=='string'||!p.trim()||p!==p.trim()||p.length>300||/[\u0000-\u001f\u007f]/.test(p))||new Set(providers).size!==providers.length||enabled&&!providers.length)throw Error('Always-on requires explicit text providers.');
   const allowedProviders=new Set(providers);
+  if(!providerGrants||typeof providerGrants!=='object'||Array.isArray(providerGrants)||Object.entries(providerGrants).some(([p,g])=>!allowedProviders.has(p)||typeof g!=='string'||!g||g.length>100||/[\x00-\x1f\x7f]/.test(g)))throw Error('Invalid wake provider grants.');
+  const grants=new Map(Object.entries(providerGrants));
+  const grantFor=p=>grants.get(p)??null;
   if(!int(pollMs,1000,60000))throw Error('Invalid wake poll interval.');
   const db=store.db;
   db.exec(
@@ -70,7 +73,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,provi
   };
   const runCount=id=>db.prepare('SELECT COUNT(*) AS n FROM loop_runs WHERE task_id=?').get(id).n;
   const policyFor=id=>db.prepare('SELECT policy FROM loop_policies WHERE job_id=?').get(id)?.policy;
-  const scope=(d,a,p)=>digest([d.job.id,d.job.title,d.job.goal,d.job.repository,d.job.branch,d.job.pr,a.id,a.name,a.role,a.provider,p]);
+  const scope=(d,a,p)=>digest([d.job.id,d.job.title,d.job.goal,d.job.repository,d.job.branch,d.job.pr,a.id,a.name,a.role,a.provider,p,...(grantFor(a.provider)?[grantFor(a.provider)]:[])]);
   function state(r,next,reason){
     db.prepare('UPDATE wake_rules SET state=?,reason=?,version=version+1,updated=? WHERE id=?').run(next,reason,clock(),r.id);
   }
@@ -127,7 +130,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,provi
       run=automation.enqueue(r.job_id,{confirmed:true,revision:detail.job.revision,taskId:task.id,agentId:r.agent_id,requestId:'wake-'+randomUUID()});
     }catch(e){if(!(e instanceof LoopError))throw e;return event(r,key,'ignored','queue_rejected');}
     const result=event(r,key,'queued','owner_authorized_task',task.id,run.id);
-    db.prepare('INSERT INTO wake_run_context(run_id,context) VALUES(?,?)').run(run.id,JSON.stringify(wakeContext(r,key,result.created,result.id,detail.job.github)));
+    db.prepare('INSERT INTO wake_run_context(run_id,context) VALUES(?,?)').run(run.id,JSON.stringify({...wakeContext(r,key,result.created,result.id,detail.job.github),...(grantFor(agent.provider)?{providerGrant:grantFor(agent.provider)}:{})}));
     db.prepare('UPDATE loop_runs SET deadline=MIN(deadline,?) WHERE id=?').run(r.expires_at,run.id);
     store.event(r.job_id,'automation_wake_queued','Always-on: freigegebene Aufgabe eingereiht ('+r.trigger+').');
     if(remaining.length===1)state(r,'exhausted','all_authorized_tasks_dispatched');
@@ -166,7 +169,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,provi
     return {processed,lastError};
   }
   const api={
-    status:()=>({enabled:active(),provider:providers[0]??null,providers:[...allowedProviders],pollMs,limits:WAKE_LIMITS,lastTick,lastError,rules:db.prepare('SELECT state,COUNT(*) AS count FROM wake_rules GROUP BY state').all()}),
+    status:()=>({enabled:active(),provider:providers[0]??null,providers:[...allowedProviders],providerGrants:Object.fromEntries(grants),pollMs,limits:WAKE_LIMITS,lastTick,lastError,rules:db.prepare('SELECT state,COUNT(*) AS count FROM wake_rules GROUP BY state').all()}),
     list:()=>({rules:db.prepare('SELECT * FROM wake_rules ORDER BY created DESC,id').all().map(publicRule),events:db.prepare('SELECT * FROM wake_events ORDER BY created DESC,rowid DESC LIMIT 100').all(),status:api.status()}),
     create(body){
       if(!active())fail(503,'Always-on ist nicht ausdrücklich aktiviert.');

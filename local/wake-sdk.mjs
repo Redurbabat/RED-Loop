@@ -27,6 +27,12 @@ export function wakeSdkConfig(env=process.env){
   return settings;
 }
 
+export function wakeSdkGrant(config){
+  if(!config||!['claude','codex'].includes(config.kind)||!validModel(config.model)||config.provider!==config.kind+':wake:'+config.model)throw Error('Invalid wake SDK grant.');
+  if(config.kind==='claude'&&(!Number.isFinite(config.maxBudgetUsd)||config.maxBudgetUsd<0.05||config.maxBudgetUsd>5))throw Error('Invalid Claude wake grant budget.');
+  return config.kind==='claude'?'wake-review-v1:USD:'+config.maxBudgetUsd:'wake-review-v1';
+}
+
 export function makeWakeSdkExecutor(config,planner){
   if(!config||!['claude','codex'].includes(config.kind)||!validModel(config.model)||config.provider!==config.kind+':wake:'+config.model||planner?.kind!==config.kind||planner?.model!==config.model||typeof planner.plan!=='function')throw Error('Explicit matched wake SDK planner required.');
   return async(claim,signal)=>{

@@ -137,6 +137,7 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
       providerHolds: db.prepare('SELECT * FROM loop_provider_holds').all()}),
     agents: () => db.prepare('SELECT * FROM loop_agents ORDER BY created,id').all(),
     agent,
+    getPolicy(id) {store.get(id);const raw=db.prepare('SELECT policy FROM loop_policies WHERE job_id=?').get(id)?.policy;return json(raw);},
     runs: () => db.prepare('SELECT * FROM loop_runs ORDER BY created DESC,id LIMIT 500').all(),
     get(id) {
       return {...run(id), sessions: db.prepare('SELECT * FROM loop_sessions WHERE run_id=? ORDER BY sequence').all(id).map(s => ({...s, handover: json(s.handover)})),
@@ -211,9 +212,9 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
         return api.get(id);
       });
     },
-    claim(provider, workerId, supportedModes = ['manual'],{codingOnly=false,wakeOnly=false}={}) {
+    claim(provider, workerId, supportedModes = ['manual'],{codingOnly=false,wakeOnly=false,excludeWake=false,wakeGrant=null}={}) {
       text(provider, 300, 'Anbieter'); text(workerId, 100, 'Worker');
-      if(codingOnly&&wakeOnly)fail(400,'Ausführungskanäle sind exklusiv.');
+      if(codingOnly&&wakeOnly||excludeWake&&wakeOnly||wakeGrant!==null&&(!wakeOnly||typeof wakeGrant!=='string'||!wakeGrant||wakeGrant.length>100))fail(400,'Ausführungskanäle sind exklusiv.');
       if (!Array.isArray(supportedModes) || supportedModes.some(m => !managerModes.includes(m))) fail(400, 'Manager-Fähigkeiten ungültig.');
       reconcile();
       return store.tx(() => {
@@ -224,8 +225,9 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
         const hasWake=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='wake_run_context'").get();
         for (const r of rows) {
           const coding=hasCoding&&db.prepare('SELECT run_id FROM loop_coding_policies WHERE run_id=?').get(r.id);
-          const wake=hasWake&&db.prepare('SELECT run_id FROM wake_run_context WHERE run_id=?').get(r.id);
-          if(codingOnly&&!coding||wakeOnly&&(!wake||coding))continue;
+          const wake=hasWake&&db.prepare('SELECT context FROM wake_run_context WHERE run_id=?').get(r.id);
+          if(codingOnly&&(!coding||wake)||wakeOnly&&(!wake||coding)||excludeWake&&wake)continue;
+          if(wakeOnly&&wakeGrant!==null&&json(wake.context)?.providerGrant!==wakeGrant){block(r,'wake_provider_grant_changed');continue;}
           const {tasks} = store.get(r.job_id), t = tasks.find(t => t.id === r.task_id), p = policy(r.job_id);
           if (store.get(r.job_id).job.state !== 'ready' || t.state !== 'queued') continue;
           if (!supportedModes.includes(p.managerMode)) continue;

@@ -15,7 +15,7 @@ import {makeAlwaysOn} from './always-on.mjs';
 import {makeRunner,makeRunnerGroup} from './runner.mjs';
 import {makeManager} from './manager.mjs';
 import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
-import {wakeSdkConfig,makeWakeSdkExecutor} from './wake-sdk.mjs';
+import {wakeSdkConfig,makeWakeSdkExecutor,wakeSdkGrant} from './wake-sdk.mjs';
 import {loadRepositories} from './repositories.mjs';
 import {makeModelCapacity} from './model-capacity.mjs';
 import {makeWorkspaces} from './workspaces.mjs';
@@ -40,7 +40,7 @@ function roleOf(req,{token,readToken,reportToken}) {
 }
 function allow(role,method,path,body){
   if(role==='owner')return true;
-  if(method==='GET')return /^\/api\/v1\/(status|events|always-on|chats|manager-plans(?:\/[0-9a-f-]{36}(?:\/report)?)?|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36}(?:\/workspace)?)?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36})?)$/i.test(path);
+  if(method==='GET')return /^\/api\/v1\/(status|events|always-on|chats|manager-plans(?:\/[0-9a-f-]{36}(?:\/report)?)?|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36}(?:\/workspace)?)?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36}(?:\/automation)?)?)$/i.test(path);
   if(role!=='reporter'||method!=='POST')return false;
   if(path==='/api/v1/chats'||path==='/api/v1/jobs'||path==='/api/v1/chat-actions'||path==='/api/v1/local-chats')return true;
   if(/^\/api\/v1\/local-chats\/[0-9a-f-]{36}\/(send|action)$/i.test(path))return true;
@@ -181,6 +181,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       if(m) {
         const [,id,action,taskId]=m;
         if(req.method==='GET'&&!action&&!taskId) return json(res,200,store.get(id));
+        if(req.method==='GET'&&action==='automation')return json(res,200,{policy:automation.getPolicy(id),...store.get(id)});
         if(req.method==='POST') {
           if(taskId) return json(res,200,store.task(id,taskId,body));
           if(action==='action') return json(res,200,store.action(id,body));
@@ -232,14 +233,14 @@ export async function main() {
   const wakeConfigs=wakeSdkConfig(process.env);
   if((wakeEnabled||wakeConfigs.length)&&!automationEnabled||wakeConfigs.length&&!wakeEnabled)throw Error('Wake-SDK benötigt beide ausdrücklichen Automationsfreigaben.');
   if(automationEnabled&&!chatProvider&&!wakeConfigs.length)throw Error('Automation benötigt einen ausdrücklich konfigurierten Anbieter.');
-  const workers=automationEnabled&&chatProvider?[makeRunner({automation,provider:providerKey(chatProvider),execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})})]:[];
+  const workers=automationEnabled&&chatProvider?[makeRunner({automation,provider:providerKey(chatProvider),excludeWake:!wakeEnabled,execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})})]:[];
   const providers={};
   const privateDirectory=resolve('red-loop-local-data');
   for(const config of wakeConfigs){
     mkdirSync(privateDirectory,{recursive:true,mode:0o700});
     const workingDirectory=mkdtempSync(resolve(privateDirectory,'wake-review-'));
     const planner=config.kind==='claude'?await makeClaudePlanner({model:config.model,workingDirectory,maxBudgetUsd:config.maxBudgetUsd}):await makeCodexPlanner({model:config.model,workingDirectory});
-    workers.push(makeRunner({automation,provider:config.provider,wakeOnly:true,execute:makeWakeSdkExecutor(config,planner)}));
+    workers.push(makeRunner({automation,provider:config.provider,wakeOnly:true,wakeGrant:wakeSdkGrant(config),execute:makeWakeSdkExecutor(config,planner)}));
   }
   if(process.env.RED_LOOP_CODEX_MANAGER_MODEL||process.env.RED_LOOP_CLAUDE_MANAGER_MODEL) {
     mkdirSync(privateDirectory,{recursive:true,mode:0o700});
@@ -264,7 +265,7 @@ export async function main() {
   for(const provider of Object.keys(codingProviders))workers.push(makeRunner({automation,provider,codingOnly:true,execute:(claim,signal)=>coding.execute(claim,signal),verify:claim=>coding.observe(claim.id)}));
   const runner=workers.length?makeRunnerGroup(workers):null;
   const wakeProviders=[...(automationEnabled&&chatProvider?[providerKey(chatProvider)]:[]),...wakeConfigs.map(c=>c.provider)];
-  const alwaysOn=makeAlwaysOn(store,automation,{enabled:wakeEnabled,providers:wakeProviders});
+  const alwaysOn=makeAlwaysOn(store,automation,{enabled:wakeEnabled,providers:wakeProviders,providerGrants:Object.fromEntries(wakeConfigs.map(c=>[c.provider,wakeSdkGrant(c)]))});
   const server=makeServer({store,token,advisor,chatProvider,automation,runner,manager,workspaces,coding,commits,verification,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor,alwaysOn});
   server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();runner?.start();alwaysOn.start();});
   let closing=false;

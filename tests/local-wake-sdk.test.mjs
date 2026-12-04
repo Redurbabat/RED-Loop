@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {wakeSdkConfig,makeWakeSdkExecutor,WAKE_REVIEW_SCHEMA} from '../local/wake-sdk.mjs';
+import {wakeSdkConfig,makeWakeSdkExecutor,WAKE_REVIEW_SCHEMA,wakeSdkGrant} from '../local/wake-sdk.mjs';
 
 test('wake SDK configuration is empty by default',()=>assert.deepEqual(wakeSdkConfig({}),[]));
 test('Claude and Codex wake lanes have distinct provider keys',()=>{
@@ -32,4 +32,15 @@ for(const bad of [null,{}, {summary:' '},{summary:'x'.repeat(16001)},{summary:42
 test('SDK quota error is propagated to existing runner hold mechanism',async()=>{
   const err=Object.assign(new Error('limited'),{code:'usage_limit',status:429});
   await assert.rejects(makeWakeSdkExecutor(cfg,{...planner(),plan:async()=>{throw err;}})(claim),e=>e===err);
+});
+
+test('Claude SDK grant identifies the exact approved request budget',()=>{
+  const [a]=wakeSdkConfig({RED_LOOP_CLAUDE_WAKE_MODEL:'model',RED_LOOP_CLAUDE_WAKE_BUDGET_USD:'0.25'});
+  assert.equal(wakeSdkGrant(a),'wake-review-v1:USD:0.25');
+  assert.notEqual(wakeSdkGrant({...a,maxBudgetUsd:0.5}),wakeSdkGrant(a));
+});
+test('Codex SDK grant does not invent a monetary spending limit',()=>assert.equal(wakeSdkGrant(cfg),'wake-review-v1'));
+test('malformed or out-of-range SDK grant fails closed',()=>{
+  assert.throws(()=>wakeSdkGrant({...cfg,provider:'other'}),/Invalid wake SDK grant/);
+  assert.throws(()=>wakeSdkGrant({kind:'claude',model:'model',provider:'claude:wake:model',maxBudgetUsd:6}),/budget/);
 });

@@ -5,8 +5,8 @@ import {freemem} from 'node:os';
 // observed commits/tests/progress; raw model output is stored for owner review.
 export function makeRunner({automation, provider, execute, verify = async () => null,
   concurrency = 2, timeoutMs = 90000, minFreeMemoryBytes = 512 * 1024 * 1024,
-  availableMemory = freemem, intervalMs = 1000, workerId = randomUUID(), supportedModes = ['manual'],codingOnly=false,wakeOnly=false}) {
-  if(codingOnly&&wakeOnly)throw Error('Exclusive runner lanes required.');
+  availableMemory = freemem, intervalMs = 1000, workerId = randomUUID(), supportedModes = ['manual'],codingOnly=false,wakeOnly=false,excludeWake=false,wakeGrant=null}) {
+  if(codingOnly&&wakeOnly||excludeWake&&wakeOnly||wakeGrant!==null&&(!wakeOnly||typeof wakeGrant!=='string'||!wakeGrant||wakeGrant.length>100))throw Error('Exclusive runner lanes required.');
   if (typeof provider !== 'string' || !provider || typeof execute !== 'function') throw Error('Explicit provider and executor required.');
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 16 || !Number.isSafeInteger(timeoutMs) || timeoutMs < 10 || timeoutMs > 300000 || !Number.isSafeInteger(intervalMs) || intervalMs < 10 || intervalMs > 60000 || !Number.isSafeInteger(minFreeMemoryBytes) || minFreeMemoryBytes < 0) throw Error('Invalid runner limits.');
   const active = new Map();
@@ -39,7 +39,7 @@ export function makeRunner({automation, provider, execute, verify = async () => 
       }
       if (availableMemory() < minFreeMemoryBytes) return;
       while (!stopped && active.size < concurrency) {
-        const claim = automation.claim(provider, workerId, supportedModes,{codingOnly,wakeOnly});
+        const claim = automation.claim(provider, workerId, supportedModes,{codingOnly,wakeOnly,excludeWake,wakeGrant});
         if (!claim) break;
         const controller = new AbortController(), entry = {claim, controller, promise:null};
         active.set(claim.id, entry);
@@ -50,7 +50,7 @@ export function makeRunner({automation, provider, execute, verify = async () => 
   }
   return {
     tick,
-    status: () => ({enabled:!stopped, provider, concurrency, active:active.size, minFreeMemoryBytes, supportedModes, codingOnly, wakeOnly, lastError}),
+    status: () => ({enabled:!stopped, provider, concurrency, active:active.size, minFreeMemoryBytes, supportedModes, codingOnly, wakeOnly, excludeWake, lastError}),
     start() {
       if (timer || stopped) return;
       timer = setInterval(() => { void tick(); }, intervalMs); timer.unref?.();
