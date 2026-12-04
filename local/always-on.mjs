@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { LoopError } from './store.mjs';
+import { providerHeld } from './model-capacity.mjs';
 
 const fail=(status,message)=>{throw new LoopError(status,message);};
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -10,13 +11,30 @@ const exact=(body,keys)=>body&&typeof body==='object'&&!Array.isArray(body)&&Obj
 const triggers=['timer','github_change','github_failure','manual'];
 export const WAKE_LIMITS=Object.freeze({rules:500,active:100,events:10000,tasks:20,minIntervalSeconds:300,maxIntervalSeconds:86400,maxLifetimeHours:720});
 
-function snapshotOf(s){
+function snapshotOf(s,trigger='github_change'){
   if(!s||!/^[a-f0-9]{40}$/i.test(s.sha||'')||s.verification!=='observed_only')return null;
   const order=rows=>rows.map(r=>JSON.stringify(r)).sort();
   const checks=(Array.isArray(s.checks)?s.checks:[]).map(c=>[c.name,c.status,c.conclusion]);
   const statuses=(Array.isArray(s.statuses)?s.statuses:[]).map(c=>[c.name,c.state]);
-  const failed=checks.some(c=>c[1]==='completed'&&['failure','timed_out','startup_failure','action_required'].includes(c[2]))||statuses.some(s=>['failure','error'].includes(s[1]))||['failure','error'].includes(s.combinedStatus);
-  return {key:digest([s.sha,order(checks),order(statuses),s.combinedStatus,s.partial,s.pr]),failed};
+  const badChecks=checks.filter(c=>c[1]==='completed'&&['failure','timed_out','startup_failure','action_required'].includes(c[2]));
+  const badStatuses=statuses.filter(row=>['failure','error'].includes(row[1]));
+  const badCombined=['failure','error'].includes(s.combinedStatus)?s.combinedStatus:null;
+  const failed=badChecks.length>0||badStatuses.length>0||badCombined!==null;
+  const key=trigger==='github_failure'?digest([s.sha,order(badChecks),order(badStatuses),badCombined]):digest([s.sha,order(checks),order(statuses),s.combinedStatus,s.partial,s.pr]);
+  return {key,failed};
+}
+function wakeContext(r,key,at,id,snapshot){
+  const result={eventId:id,ruleId:r.id,trigger:r.trigger,recordedAt:new Date(at).toISOString()};
+  if(r.trigger==='timer')result.scheduledAt=new Date(Number(key.slice(6))).toISOString();
+  if(['github_change','github_failure'].includes(r.trigger)&&snapshotOf(snapshot,r.trigger)){
+    const bad=new Set(['failure','error','timed_out','startup_failure','action_required']);
+    result.github={verification:'observed_only',sha:snapshot.sha,partial:snapshot.partial===true,observedAt:typeof snapshot.observedAt==='string'?snapshot.observedAt.slice(0,40):null,
+      failure:snapshotOf(snapshot,r.trigger).failed,
+      failedChecks:(Array.isArray(snapshot.checks)?snapshot.checks:[]).filter(c=>c.status==='completed'&&bad.has(c.conclusion)).slice(0,20).map(c=>({name:String(c.name??'').slice(0,120),conclusion:c.conclusion})),
+      failedStatuses:(Array.isArray(snapshot.statuses)?snapshot.statuses:[]).filter(c=>bad.has(c.state)).slice(0,20).map(c=>({name:String(c.name??'').slice(0,120),state:c.state}))};
+  }
+  return result;
+
 }
 const taskSpec=t=>digest([t.id,t.task_key,t.title,t.acceptance,t.priority,t.dependencies]);
 
@@ -38,6 +56,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
     'id TEXT PRIMARY KEY,rule_id TEXT NOT NULL REFERENCES wake_rules(id),source_key TEXT NOT NULL,'+
     'state TEXT NOT NULL,reason TEXT NOT NULL,task_id TEXT REFERENCES tasks(id),run_id TEXT REFERENCES loop_runs(id),'+
     'created INTEGER NOT NULL,UNIQUE(rule_id,source_key));'+
+    'CREATE TABLE IF NOT EXISTS wake_run_context (run_id TEXT PRIMARY KEY REFERENCES loop_runs(id),context TEXT NOT NULL);'+
     'CREATE INDEX IF NOT EXISTS wake_rules_state ON wake_rules(state,next_at);'+
     'CREATE INDEX IF NOT EXISTS wake_events_recent ON wake_events(created);'
   );
@@ -99,6 +118,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
     }
     if(detail.job.state!=='ready'||agent.state!=='ready')return event(r,key,'ignored','project_or_agent_not_ready');
     if(detail.tasks.some(t=>['queued','active','review'].includes(t.state)))return event(r,key,'ignored','existing_work_or_review');
+    if(providerHeld(db,provider))return event(r,key,'ignored','provider_hold');
     const task=remaining.find(t=>t.dependencies.every(dep=>detail.tasks.some(d=>d.task_key===dep&&d.state==='done')));
     if(!task)return event(r,key,'ignored','dependencies_not_approved');
     let run;
@@ -106,6 +126,8 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
       run=automation.enqueue(r.job_id,{confirmed:true,revision:detail.job.revision,taskId:task.id,agentId:r.agent_id,requestId:'wake-'+randomUUID()});
     }catch(e){if(!(e instanceof LoopError))throw e;return event(r,key,'ignored','queue_rejected');}
     const result=event(r,key,'queued','owner_authorized_task',task.id,run.id);
+    db.prepare('INSERT INTO wake_run_context(run_id,context) VALUES(?,?)').run(run.id,JSON.stringify(wakeContext(r,key,result.created,result.id,detail.job.github)));
+    db.prepare('UPDATE loop_runs SET deadline=MIN(deadline,?) WHERE id=?').run(r.expires_at,run.id);
     store.event(r.job_id,'automation_wake_queued','Always-on: freigegebene Aufgabe eingereiht ('+r.trigger+').');
     if(remaining.length===1)state(r,'exhausted','all_authorized_tasks_dispatched');
     return result;
@@ -122,7 +144,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
         return dispatch(r,'timer:'+r.next_at);
       }
       if(r.trigger==='manual')return null;
-      const snap=snapshotOf(store.get(r.job_id).job.github);
+      const snap=snapshotOf(store.get(r.job_id).job.github,r.trigger);
       if(!snap||snap.key===r.last_snapshot)return null;
       db.prepare('UPDATE wake_rules SET last_snapshot=?,updated=? WHERE id=?').run(snap.key,now,r.id);
       if(r.last_snapshot===null||(r.trigger==='github_failure'&&!snap.failed))return null;
@@ -167,7 +189,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
         });
         const now=clock(),id=randomUUID();
         db.prepare("INSERT INTO wake_rules(id,request_id,payload_hash,job_id,agent_id,trigger,interval_seconds,next_at,expires_at,state,scope_hash,tasks_json,last_snapshot,created,updated) VALUES(?,?,?,?,?,?,?,?,?,'active',?,?,?,?,?)")
-          .run(id,body.requestId,payload,body.jobId,body.agentId,body.trigger,interval,interval===null?null:now+interval*1000,now+hours*3600000,scope(detail,agent,raw),JSON.stringify(tasks),snapshotOf(detail.job.github)?.key??null,now,now);
+          .run(id,body.requestId,payload,body.jobId,body.agentId,body.trigger,interval,interval===null?null:now+interval*1000,now+hours*3600000,scope(detail,agent,raw),JSON.stringify(tasks),snapshotOf(detail.job.github,body.trigger)?.key??null,now,now);
         store.event(body.jobId,'automation_wake_created','Always-on-Regel mit expliziter Aufgabenfreigabe gespeichert.');
         return publicRule(rule(id));
       });
@@ -182,7 +204,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
         if(body.action==='resume'){
           if(!active()||!verified(r)||r.reason==='event_archive_full')fail(409,'Neue Freigabe oder Konfiguration erforderlich.');
           const now=clock();
-          db.prepare('UPDATE wake_rules SET next_at=?,last_snapshot=? WHERE id=?').run(r.interval_seconds===null?null:now+r.interval_seconds*1000,snapshotOf(store.get(r.job_id).job.github)?.key??null,id);
+          db.prepare('UPDATE wake_rules SET next_at=?,last_snapshot=? WHERE id=?').run(r.interval_seconds===null?null:now+r.interval_seconds*1000,snapshotOf(store.get(r.job_id).job.github,r.trigger)?.key??null,id);
         }
         state(r,{pause:'paused',resume:'active',stop:'stopped'}[body.action],'owner_'+body.action);
         store.event(r.job_id,'automation_wake_control','Always-on-Regel: '+body.action);

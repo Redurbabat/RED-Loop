@@ -26,3 +26,7 @@ Run node --test tests/local-always-on.test.mjs and npm run test:local. Verify Wi
 ## Dashboard
 
 The local web dashboard includes an Always-on panel. Load existing jobs and agents, select exact pending tasks, select a trigger and expiration, and confirm the rule. Review its state, next timer and recorded event history. Pause/stop a rule or signal a manual event there. The existing owner-only provider policy and agent setup remain prerequisites. New setup files default both automation switches to off; existing files are not overwritten.
+
+## Evidence, provider limits and MCP
+
+A queued wake event stores an immutable, bounded context linked to its run. Agent session handover carries the trigger, time and (for GitHub triggers) observed commit SHA and failing CI names as **data**, not new instructions or authority. The run deadline is capped by the rule's original expiry. Provider holds suppress new wake dispatches until the owner releases the hold; suppressed events are recorded and not replayed. A GitHub failure rule fingerprints failure evidence, so unrelated passing checks do not trigger another dispatch. `loop_list_always_on` exposes read-only rules and recent events through the existing authenticated MCP adapter; rule mutations remain owner HTTP/dashboard actions only.

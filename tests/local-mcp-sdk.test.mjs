@@ -18,6 +18,9 @@ for(const writeEnabled of [false,true])test('official SDK client/server subproce
     await client.connect(transport);
     const tools=(await client.listTools()).tools;
     assert.ok(tools.some(t=>t.name==='loop_server_status'));
+    assert.ok(tools.some(t=>t.name==='loop_list_always_on'&&t.annotations.readOnlyHint===true));
+    const wake=await client.callTool({name:'loop_list_always_on',arguments:{}});
+    assert.deepEqual(JSON.parse(wake.content[0].text).rules,[]);
     assert.equal(tools.some(t=>t.name==='loop_create_job'),writeEnabled);
     assert.equal(tools.some(t=>t.name==='loop_approve_task'),false);
     const status=await client.callTool({name:'loop_server_status',arguments:{}});

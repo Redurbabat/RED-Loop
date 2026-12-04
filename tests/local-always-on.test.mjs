@@ -110,3 +110,42 @@ test('HTTP exposes read-only status and rejects non-owner mutations',async()=>{
     assert.equal(status.events.length,1);assert.equal(status.rules[0].jobTitle,'Fixture');
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));f.wake.stop();f.store.close();}
 });
+
+test('provider hold does not consume an authorized task or enqueue model work',()=>withFixture(f=>{
+  const r=f.create('manual');
+  f.store.db.prepare('INSERT INTO loop_provider_holds VALUES(?,?,?)').run(provider,'usage_limit',f.clock());
+  assert.equal(f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()}).reason,'provider_hold');
+  assert.equal(f.automation.runs().length,0);
+  f.automation.releaseProvider({confirmed:true,provider});
+  assert.equal(f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()}).state,'queued');
+  assert.equal(f.automation.runs().length,1);
+}));
+test('failure trigger ignores unrelated successful checks and hands durable evidence to the agent',()=>withFixture(f=>{
+  const r=f.create('github_failure');
+  observe(f,github('a','success'));f.wake.tick();
+  observe(f,github('a','failure'));f.wake.tick();
+  const first=f.automation.runs()[0],claim=f.automation.claim(provider,'test-worker');
+  assert.equal(claim.id,first.id);
+  const handover=f.automation.get(first.id).sessions[0].handover;
+  assert.equal(handover.wakeEvent.ruleId,r.id);
+  assert.equal(handover.wakeEvent.github.sha,'a'.repeat(40));
+  assert.equal(handover.wakeEvent.github.verification,'observed_only');
+  assert.equal(handover.wakeEvent.github.failedChecks[0].name,'CI');
+  f.automation.finish(claim,{outcome:'review',summary:'Needs owner review.'});
+  f.store.task(f.job.id,claim.task_id,{action:'approve',revision:f.store.get(f.job.id).job.revision,note:'Checked evidence.'});
+  const s=github('a','failure');
+  observe(f,{...s,checks:[...s.checks,{name:'Other',status:'completed',conclusion:'success'}]});f.wake.tick();
+  assert.equal(f.automation.runs().length,1);
+  observe(f,github('b','failure'));f.wake.tick();
+  assert.equal(f.automation.runs().length,2);
+}));
+test('run deadline cannot extend beyond the rule authorization expiry',()=>withFixture(f=>{
+  const r=f.create('manual',{expiresInHours:1});
+  f.advance(3599000);
+  const event=f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  const run=f.automation.get(event.run_id);
+  assert.equal(run.deadline,r.expires_at);
+  f.advance(1001);
+  assert.equal(f.automation.claim(provider,'late-worker'),null);
+  assert.equal(f.automation.get(run.id).state,'blocked');
+}));

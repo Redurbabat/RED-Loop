@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const triggers={timer:'Zeitintervall',github_change:'GitHub-Änderung',github_failure:'GitHub-CI-Fehler',manual:'Manuell'};
 const states={active:'Aktiv',paused:'Pausiert',expired:'Abgelaufen',stopped:'Gestoppt',exhausted:'Freigabe verbraucht'};
-const reasons={owner_authorized_task:'Freigegebene Aufgabe eingereiht',project_or_agent_not_ready:'Auftrag oder Agent nicht bereit',existing_work_or_review:'Arbeit oder Prüfung läuft',dependencies_not_approved:'Abhängigkeiten noch nicht freigegeben',authorization_changed:'Berechtigung geändert',authorization_expired:'Freigabe abgelaufen',event_archive_full:'Ereignisarchiv voll',all_authorized_tasks_dispatched:'Alle freigegebenen Aufgaben eingereiht',no_unused_authorized_tasks:'Keine unbenutzte Aufgabenfreigabe',project_terminal:'Auftrag beendet',queue_rejected:'Warteschlange hat Auftrag abgelehnt'};
+const reasons={owner_authorized_task:'Freigegebene Aufgabe eingereiht',project_or_agent_not_ready:'Auftrag oder Agent nicht bereit',existing_work_or_review:'Arbeit oder Prüfung läuft',dependencies_not_approved:'Abhängigkeiten noch nicht freigegeben',authorization_changed:'Berechtigung geändert',authorization_expired:'Freigabe abgelaufen',event_archive_full:'Ereignisarchiv voll',all_authorized_tasks_dispatched:'Alle freigegebenen Aufgaben eingereiht',no_unused_authorized_tasks:'Keine unbenutzte Aufgabenfreigabe',project_terminal:'Auftrag beendet',queue_rejected:'Warteschlange hat Auftrag abgelehnt',provider_hold:'Anbieter gesperrt; Freigabe erforderlich'};
 const describe=v=>reasons[v]??v;
 export function mountAlwaysOn({api,run,button,el}){
   let detail=null,epoch=0,creating=false,pending=null,provider=null;
