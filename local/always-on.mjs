@@ -46,7 +46,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
   const rule=id=>db.prepare('SELECT * FROM wake_rules WHERE id=?').get(id)??fail(404,'Always-on-Regel nicht gefunden.');
   const publicRule=r=>{
     const {payload_hash,scope_hash,tasks_json,last_snapshot,...rest}=r;
-    return {...rest,taskIds:JSON.parse(tasks_json).map(t=>t.id)};
+    return {...rest,jobTitle:db.prepare('SELECT title FROM jobs WHERE id=?').get(r.job_id)?.title,agentName:automation.agent(r.agent_id).name,taskIds:JSON.parse(tasks_json).map(t=>t.id)};
   };
   const runCount=id=>db.prepare('SELECT COUNT(*) AS n FROM loop_runs WHERE task_id=?').get(id).n;
   const policyFor=id=>db.prepare('SELECT policy FROM loop_policies WHERE job_id=?').get(id)?.policy;

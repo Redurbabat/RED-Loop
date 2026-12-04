@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {Store} from '../local/store.mjs';
 import {makeAutomation} from '../local/automation.mjs';
 import {makeAlwaysOn} from '../local/always-on.mjs';
+import {makeServer} from '../local/server.mjs';
 
 const provider='test:controlled';
 function fixture(path=':memory:',enabled=true){
@@ -86,3 +87,26 @@ test('overlapping rule cannot run the same task twice',()=>withFixture(f=>{
   const run=f.automation.runs()[0];f.approve(run);
   const queued=f.wake.signal(second.id,{confirmed:true,requestId:randomUUID()});assert.notEqual(queued.task_id,run.task_id);assert.equal(f.automation.runs().length,2);
 }));
+
+test('HTTP exposes read-only status and rejects non-owner mutations',async()=>{
+  const f=fixture(),owner='o'.repeat(64),reader='r'.repeat(64),reporter='p'.repeat(64);
+  const server=makeServer({store:f.store,token:owner,readToken:reader,reportToken:reporter,automation:f.automation,alwaysOn:f.wake});
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const base='http://127.0.0.1:'+server.address().port+'/api/v1/';
+    const request=(route,token,body)=>fetch(base+route,{method:body===undefined?'GET':'POST',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const detail=f.store.get(f.job.id);
+    const body={confirmed:true,requestId:randomUUID(),jobId:f.job.id,revision:detail.job.revision,agentId:f.agent.id,taskIds:[detail.tasks[0].id],trigger:'manual'};
+    assert.equal((await request('always-on',null)).status,401);
+    assert.equal((await request('always-on',reader)).status,200);
+    assert.equal((await request('always-on',reporter,body)).status,403);
+    assert.equal((await request('always-on',reader,body)).status,403);
+    const response=await request('always-on',owner,body);assert.equal(response.status,201);
+    const rule=await response.json(),signal={confirmed:true,requestId:randomUUID()};
+    assert.equal((await request('always-on/'+rule.id+'/signal',reporter,signal)).status,403);
+    assert.equal((await request('always-on/'+rule.id+'/signal',reader,signal)).status,403);
+    assert.equal((await request('always-on/'+rule.id+'/signal',owner,signal)).status,200);
+    const status=await (await request('always-on',reader)).json();
+    assert.equal(status.events.length,1);assert.equal(status.rules[0].jobTitle,'Fixture');
+  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));f.wake.stop();f.store.close();}
+});

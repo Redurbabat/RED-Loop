@@ -15,6 +15,8 @@ export function setupLocal(file=resolve('red-loop-local-data/local.env')){
   'RED_LOOP_REPORT_TOKEN='+secret(),
   'RED_LOOP_LOCAL_PORT=8790',
   'RED_LOOP_GITHUB_POLL_SECONDS=0',
+  'RED_LOOP_AUTOMATION=0',
+  'RED_LOOP_ALWAYS_ON=0',
   '# Optional: RED_LOOP_GITHUB_TOKEN=...',
   '# Optional: RED_LOOP_OLLAMA_MODEL=qwen3:4b',
   '# Choose only one chat provider after setup:',

@@ -22,3 +22,7 @@ Rules bind the exact project goal/repository/branch, agent, tasks and execution 
 ## Test
 
 Run node --test tests/local-always-on.test.mjs and npm run test:local. Verify Windows/Linux CI and actual host restarts before unattended use. No provider call, installation, deployment or physical 24-hour test is included. Direct signed webhooks, native iPhone push, autonomous manager staffing, new task generation, encrypted backups, external publishing and retention/export remain separate work. No automatic commit/push/merge/deploy is added.
+
+## Dashboard
+
+The local web dashboard includes an Always-on panel. Load existing jobs and agents, select exact pending tasks, select a trigger and expiration, and confirm the rule. Review its state, next timer and recorded event history. Pause/stop a rule or signal a manual event there. The existing owner-only provider policy and agent setup remain prerequisites. New setup files default both automation switches to off; existing files are not overwritten.
