@@ -11,6 +11,19 @@ async function api(path,body){
 }
 async function run(fn){try{await fn();$('status').textContent='Bereit.';}catch(e){$('status').textContent=e.message;}}
 const wakeUI=mountAlwaysOn({api,run,button,el});
+function renderHostHealth(health){
+ const states={unknown:'Nicht beobachtet',stale:'Watchdog-Signal veraltet',critical:'Kritisch',warning:'Warnung',healthy:'Beobachtete Prüfungen in Ordnung'};
+ const labels={watchdog_not_observed:'Unabhängiger Watchdog noch nicht verbunden.',watchdog_stale:'Keine frische Watchdog-Beobachtung.',watchdog_clock_invalid:'Zeitstempel ungültig.',sqlite_integrity_failed:'SQLite-Integritätsprüfung fehlgeschlagen.',memory_not_observed:'Arbeitsspeicher nicht beobachtet.',disk_not_observed:'Speicherplatz nicht beobachtet.',low_memory:'Wenig freier Arbeitsspeicher.',low_disk:'Wenig freier Speicherplatz.'};
+ const report=health?.latest;
+ $('host-health-status').textContent=states[health?.state]??states.unknown;
+ $('host-health-status').dataset.state=health?.state??'unknown';
+ const bytes=v=>typeof v==='number'?(v/1024**3).toFixed(1)+' GiB':'Unbekannt';
+ const card=(name,value)=>{const c=el('article');c.append(el('small',name),el('strong',value));return c;};
+ $('host-health-metrics').replaceChildren(card('Arbeitsspeicher frei',report?.memory?bytes(report.memory.availableBytes)+' / '+bytes(report.memory.totalBytes):'Unbekannt'),card('Speicherplatz frei',report?.storage?bytes(report.storage.availableBytes)+' / '+bytes(report.storage.totalBytes):'Unbekannt'),card('Logische CPUs',String(report?.cpuCount??'Unbekannt')),card('Systemlaufzeit',report?.uptimeSeconds==null?'Unbekannt':Math.floor(report.uptimeSeconds/3600)+' h'));
+ $('host-health-alerts').textContent=(health?.alerts??['watchdog_not_observed']).map(code=>labels[code]??code).join(' · ');
+ $('host-health-recovery').textContent=report?'Letzte Prüfung: '+(report.recovery.expired??'–')+' abgelaufene Agenten-Leases · '+(report.recovery.managersExpired??'–')+' Manager-Ausführungen · '+(report.recovery.reservationsExpired??'–')+' Modellreservierungen':'';
+ $('host-health-observed').textContent=report?'Beobachtet: '+new Date(report.observedAt).toLocaleString()+' · Netzwerk und Backup nicht unabhängig geprüft.':'Watchdog separat starten. Ein erreichbarer Server allein bestätigt keine Host-Gesundheit.';
+}
 async function refreshInbox(){
  const [{events},status,{actions}]=await Promise.all([api('events'),api('status'),api('chat-actions')]);
  $('chat-actions').replaceChildren(...actions.map(a=>{
@@ -23,6 +36,7 @@ async function refreshInbox(){
    card.append(button('Manuell gesendet bestätigen',async()=>{if(!confirm('Hast du die Nachricht selbst gesendet?'))return;await api('chat-actions/'+a.id,{action:'acknowledge',confirmed:true,revision:a.revision,...(field?{url:field.value}:{})});await refresh();await refreshInbox();}),button('Anfrage verwerfen',async()=>{await api('chat-actions/'+a.id,{action:'cancel',confirmed:true,revision:a.revision});await refreshInbox();}));
   }return card;
  }));
+ renderHostHealth(status.hostHealth);
  advisorEnabled=status.localAdvisor?.enabled===true;
  const m=status.monitor;
  $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden'+(m.lastError?' · letzte Prüfung fehlgeschlagen':''):'GitHub-Monitor deaktiviert.';
@@ -85,7 +99,7 @@ function render(d){
  }
 }
 $('connect').onclick=()=>run(async()=>{const nextToken=$('token').value;if(token)$('disconnect').onclick();epoch++;token=nextToken;$('token').value='';const status=await api('status');if(status.role!=='owner')throw Error('Für das Dashboard ist der Owner-Token erforderlich.');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
-$('disconnect').onclick=()=>{wakeUI.reset();epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('chat-actions').replaceChildren();$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
+$('disconnect').onclick=()=>{wakeUI.reset();renderHostHealth(null);epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('chat-actions').replaceChildren();$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
 $('notifications').onclick=()=>run(async()=>{if(!globalThis.Notification)throw Error('Browser-Hinweise sind hier nicht verfügbar.');notificationOptIn=(await Notification.requestPermission())==='granted';if(!notificationOptIn)throw Error('Browser-Hinweise wurden nicht erlaubt.');});
 $('refresh').onclick=()=>run(async()=>{await refresh();await refreshInbox();if(selected)await detail(selected);});
 $('chat').onsubmit=e=>{e.preventDefault();run(async()=>{await api('chats',Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();});};

@@ -84,7 +84,7 @@ test('local MCP defaults read-only and requires explicit confirmation for enable
  const call=(h,id,method,params)=>h({jsonrpc:'2.0',id,method,params});
  const setup=async h=>{await call(h,1,'initialize',{protocolVersion:'2025-11-25'});await h({jsonrpc:'2.0',method:'notifications/initialized'});};
  const ro=adapter({request});await setup(ro);
- const list=await call(ro,2,'tools/list');assert.equal(list.result.tools.length,14);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint===true));
+ const list=await call(ro,2,'tools/list');assert.equal(list.result.tools.length,15);assert.ok(list.result.tools.every(t=>t.annotations.readOnlyHint===true));
  const denied=await call(ro,3,'tools/call',{name:'loop_create_job',arguments:{confirmed:true}});assert.equal(denied.result.isError,true);assert.equal(calls.length,0);
  const rw=adapter({request,writeEnabled:true});await setup(rw);
  const missing=await call(rw,4,'tools/call',{name:'loop_register_chat',arguments:{title:'A',url:'https://chatgpt.com/c/12345678'}});assert.equal(missing.result.isError,true);

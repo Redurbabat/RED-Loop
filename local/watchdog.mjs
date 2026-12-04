@@ -4,6 +4,7 @@ import {resolve, dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {Store} from './store.mjs';
 import {makeAutomation} from './automation.mjs';
+import {makeHostHealth} from './host-health.mjs';
 import {makeDockerRuntime} from './docker-runtime.mjs';
 import {makeVerificationRecovery} from './verification.mjs';
 
@@ -30,6 +31,7 @@ export async function main() {
   // Watchdog must never create a fresh empty database when the service is down.
   if (!lstatSync(file).isFile() || lstatSync(file).isSymbolicLink()) throw Error('Existing regular database required.');
   const store = new Store(file), automation = makeAutomation(store,{maxConcurrent:Number(process.env.RED_LOOP_MAX_CONCURRENT??2),providerConcurrency:Number(process.env.RED_LOOP_PROVIDER_CONCURRENT??1)});
+  const hostHealth=makeHostHealth(store);
   const verificationRecovery=process.env.RED_LOOP_VERIFY_IMAGE?makeVerificationRecovery(store,{runtime:makeDockerRuntime({socketPath:process.env.RED_LOOP_DOCKER_SOCKET}),directory:resolve('red-loop-local-data/verification-snapshots')}):null;
   let currentCheck=null,closing=false;
   const inspect = () => {
@@ -38,6 +40,7 @@ export async function main() {
     try {
       const verification=await verificationRecovery?.tick();
       const report = inspectHost({store, automation, directory:dirname(file)});
+      hostHealth.record(report);
       // Diagnostics are intentionally generic: no tasks, chats or credentials.
       console.log(JSON.stringify({...report,verification:verification??{configured:false}}));
       if (!report.integrity) process.exitCode = 1;

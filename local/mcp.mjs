@@ -12,6 +12,7 @@ const defs=[
  {name:'loop_get_agent',description:'Read a registered RED LOOP agent by durable ID.',inputSchema:schema({agentId:id},['agentId']),annotations:{readOnlyHint:true}},
  {name:'loop_get_progress',description:'Read actual stored task states and observed GitHub evidence; model reports do not certify completion.',inputSchema:schema({jobId:id},['jobId']),annotations:{readOnlyHint:true}},
  {name:'loop_get_logs',description:'Read bounded project audit events; contains private project data.',inputSchema:schema({jobId:id},['jobId']),annotations:{readOnlyHint:true}},
+ {name:'loop_get_host_health',description:'Read independent watchdog observations and bounded recent history. A stale or absent observation is not a healthy server.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:'loop_list_always_on',description:'Read owner-authorized wake rules and durable event decisions. Does not create or activate rules.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:'loop_get_notifications',description:'Read persisted local notification inbox. Does not claim push delivery.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:'loop_list_local_chats',description:'List independent RED LOOP managed sessions, not ChatGPT account conversations.',inputSchema:schema({}),annotations:{readOnlyHint:true}},
@@ -63,6 +64,7 @@ export function adapter({request:sendRequest,writeEnabled=false}){
     case 'loop_get_logs':if(!validId(a.jobId))throw Error('Invalid job ID');result={events:(await request('jobs/'+a.jobId)).events};break;
     case 'loop_get_notifications':result=await request('events');break;
     case 'loop_list_always_on':result=await request('always-on');break;
+    case 'loop_get_host_health':result=await request('host-health');break;
     case 'loop_list_local_chats':result=await request('local-chats');break;
     case 'loop_get_local_chat':if(!validId(a.chatId))throw Error('Invalid local chat ID');result=await request('local-chats/'+a.chatId);break;
     case 'loop_create_local_chat':if(a.confirmed!==true)throw Error('Explicit user approval required');result=await request('local-chats',{confirmed:true,requestId:a.requestId,title:a.title});break;
