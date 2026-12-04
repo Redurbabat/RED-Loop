@@ -22,6 +22,10 @@ export function setupLocal(file=resolve('red-loop-local-data/local.env')){
   '# Choose only one chat provider after setup:',
   '# RED_LOOP_CHAT_MODEL=qwen3:4b',
   '# RED_LOOP_CHATGPT_PLAN_MODEL=<authorized-model-slug>',
+  '# Optional tool-free wake review via official SDK (both automation switches must be 1):',
+  '# RED_LOOP_CLAUDE_WAKE_MODEL=<authorized-model>',
+  '# RED_LOOP_CLAUDE_WAKE_BUDGET_USD=0.25',
+  '# RED_LOOP_CODEX_WAKE_MODEL=<authorized-model>',
   ''
  ].join('\n');
  writeFileSync(file,env,{mode:0o600,flag:'wx'});

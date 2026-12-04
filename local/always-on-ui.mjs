@@ -4,7 +4,7 @@ const states={active:'Aktiv',paused:'Pausiert',expired:'Abgelaufen',stopped:'Ges
 const reasons={owner_authorized_task:'Freigegebene Aufgabe eingereiht',project_or_agent_not_ready:'Auftrag oder Agent nicht bereit',existing_work_or_review:'Arbeit oder Prüfung läuft',dependencies_not_approved:'Abhängigkeiten noch nicht freigegeben',authorization_changed:'Berechtigung geändert',authorization_expired:'Freigabe abgelaufen',event_archive_full:'Ereignisarchiv voll',all_authorized_tasks_dispatched:'Alle freigegebenen Aufgaben eingereiht',no_unused_authorized_tasks:'Keine unbenutzte Aufgabenfreigabe',project_terminal:'Auftrag beendet',queue_rejected:'Warteschlange hat Auftrag abgelehnt',provider_hold:'Anbieter gesperrt; Freigabe erforderlich'};
 const describe=v=>reasons[v]??v;
 export function mountAlwaysOn({api,run,button,el}){
-  let detail=null,epoch=0,creating=false,pending=null,provider=null;
+  let detail=null,epoch=0,creating=false,pending=null,providers=[];
   const signals=new Map(),mutating=new Set();
   const clearTasks=()=>{$('wake-tasks').replaceChildren();detail=null;};
   async function loadTasks(){
@@ -20,7 +20,7 @@ export function mountAlwaysOn({api,run,button,el}){
     const [{jobs},{agents}]=await Promise.all([api('jobs'),api('agents')]);
     if(current!==epoch)return;
     $('wake-job').replaceChildren(new Option('Auftrag auswählen',''),...jobs.filter(j=>['ready','paused'].includes(j.state)).map(j=>new Option(j.title,j.id)));
-    $('wake-agent').replaceChildren(new Option('Agent auswählen',''),...agents.filter(a=>a.state==='ready'&&a.provider===provider).map(a=>new Option(a.name+' · '+a.provider,a.id)));
+    $('wake-agent').replaceChildren(new Option('Agent auswählen',''),...agents.filter(a=>a.state==='ready'&&providers.includes(a.provider)).map(a=>new Option(a.name+' · '+a.provider,a.id)));
     clearTasks();
   });
   $('wake-job').onchange=()=>run(loadTasks);
@@ -70,13 +70,13 @@ export function mountAlwaysOn({api,run,button,el}){
   async function refresh(){
     const current=epoch,data=await api('always-on');
     if(current!==epoch)return;
-    provider=data.status.provider;
-    $('wake-status').textContent=data.status.enabled?'Always-on aktiviert · '+provider+(data.status.lastError?' · Schedulerfehler':''):'Always-on deaktiviert. Aktivierung in der privaten Serverkonfiguration.';
+    providers=data.status.providers??(data.status.provider?[data.status.provider]:[]);
+    $('wake-status').textContent=data.status.enabled?'Always-on aktiviert · '+providers.join(' / ')+(data.status.lastError?' · Schedulerfehler':''):'Always-on deaktiviert. Aktivierung in der privaten Serverkonfiguration.';
     $('wake-create').hidden=!data.status.enabled;
     const rules=new Map(data.rules.map(r=>[r.id,r]));
     $('wake-rules').replaceChildren(...data.rules.map(r=>{
       const card=el('article');
-      card.append(el('strong',r.jobTitle+' · '+(triggers[r.trigger]??r.trigger)),el('p',(states[r.state]??r.state)+' · '+r.agentName+' · '+r.taskIds.length+' Aufgaben'),el('small','Bis '+new Date(r.expires_at).toLocaleString()+(r.reason?' · '+describe(r.reason):'')));
+      card.append(el('strong',r.jobTitle+' · '+(triggers[r.trigger]??r.trigger)),el('p',(states[r.state]??r.state)+' · '+r.agentName+' · '+r.provider+' · '+r.taskIds.length+' Aufgaben'),el('small','Bis '+new Date(r.expires_at).toLocaleString()+(r.reason?' · '+describe(r.reason):'')));
       if(r.state==='active'&&r.next_at!==null)card.append(el('p','Nächster Termin: '+new Date(r.next_at).toLocaleString()));
       for(const action of r.state==='active'?['pause','stop']:r.state==='paused'?['resume','stop']:[]){
         if(action==='resume'&&!data.status.enabled)continue;
@@ -90,6 +90,6 @@ export function mountAlwaysOn({api,run,button,el}){
       card.append(el('strong',(r?.jobTitle??'Auftrag')+' · '+(e.state==='queued'?'Eingereiht':'Nicht eingereiht')),el('p',describe(e.reason)),el('small',new Date(e.created).toLocaleString()));return card;
     }));
   }
-  function reset(){epoch++;creating=false;pending=null;provider=null;signals.clear();mutating.clear();clearTasks();$('wake-job').replaceChildren();$('wake-agent').replaceChildren();$('wake-form').reset();$('wake-submit').disabled=false;$('wake-trigger').onchange();$('wake-rules').replaceChildren();$('wake-events').replaceChildren();$('wake-status').textContent='';$('wake-create').hidden=true;}
+  function reset(){epoch++;creating=false;pending=null;providers=[];signals.clear();mutating.clear();clearTasks();$('wake-job').replaceChildren();$('wake-agent').replaceChildren();$('wake-form').reset();$('wake-submit').disabled=false;$('wake-trigger').onchange();$('wake-rules').replaceChildren();$('wake-events').replaceChildren();$('wake-status').textContent='';$('wake-create').hidden=true;}
   return {refresh,reset};
 }

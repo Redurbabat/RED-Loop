@@ -15,6 +15,7 @@ import {makeAlwaysOn} from './always-on.mjs';
 import {makeRunner,makeRunnerGroup} from './runner.mjs';
 import {makeManager} from './manager.mjs';
 import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
+import {wakeSdkConfig,makeWakeSdkExecutor} from './wake-sdk.mjs';
 import {loadRepositories} from './repositories.mjs';
 import {makeModelCapacity} from './model-capacity.mjs';
 import {makeWorkspaces} from './workspaces.mjs';
@@ -227,10 +228,19 @@ export async function main() {
   if(planModel&&process.env.RED_LOOP_CHAT_MODEL)throw Error('Nur einen Chat-Anbieter aktivieren.');
   const chatProvider=planModel?makePlanProvider({model:planModel}):process.env.RED_LOOP_CHAT_MODEL?makeChatProvider({model:process.env.RED_LOOP_CHAT_MODEL}):null;
   const automation=makeAutomation(store,{maxConcurrent:Number(process.env.RED_LOOP_MAX_CONCURRENT??2),providerConcurrency:Number(process.env.RED_LOOP_PROVIDER_CONCURRENT??1)});
-  if(process.env.RED_LOOP_AUTOMATION==='1'&&!chatProvider)throw Error('Automation benötigt einen ausdrücklich konfigurierten Anbieter.');
-  const workers=process.env.RED_LOOP_AUTOMATION==='1'?[makeRunner({automation,provider:providerKey(chatProvider),execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})})]:[];
+  const wakeEnabled=process.env.RED_LOOP_ALWAYS_ON==='1', automationEnabled=process.env.RED_LOOP_AUTOMATION==='1';
+  const wakeConfigs=wakeSdkConfig(process.env);
+  if((wakeEnabled||wakeConfigs.length)&&!automationEnabled||wakeConfigs.length&&!wakeEnabled)throw Error('Wake-SDK benötigt beide ausdrücklichen Automationsfreigaben.');
+  if(automationEnabled&&!chatProvider&&!wakeConfigs.length)throw Error('Automation benötigt einen ausdrücklich konfigurierten Anbieter.');
+  const workers=automationEnabled&&chatProvider?[makeRunner({automation,provider:providerKey(chatProvider),execute:async(claim,signal)=>({outcome:'review',summary:await chatProvider.reply(claim.messages,signal)})})]:[];
   const providers={};
   const privateDirectory=resolve('red-loop-local-data');
+  for(const config of wakeConfigs){
+    mkdirSync(privateDirectory,{recursive:true,mode:0o700});
+    const workingDirectory=mkdtempSync(resolve(privateDirectory,'wake-review-'));
+    const planner=config.kind==='claude'?await makeClaudePlanner({model:config.model,workingDirectory,maxBudgetUsd:config.maxBudgetUsd}):await makeCodexPlanner({model:config.model,workingDirectory});
+    workers.push(makeRunner({automation,provider:config.provider,wakeOnly:true,execute:makeWakeSdkExecutor(config,planner)}));
+  }
   if(process.env.RED_LOOP_CODEX_MANAGER_MODEL||process.env.RED_LOOP_CLAUDE_MANAGER_MODEL) {
     mkdirSync(privateDirectory,{recursive:true,mode:0o700});
     const workingDirectory=mkdtempSync(resolve(privateDirectory,'manager-'));
@@ -253,9 +263,8 @@ export async function main() {
   const verification=process.env.RED_LOOP_VERIFY_IMAGE?makeVerification(store,{automation,workspaces,coding,runtime:makeDockerRuntime({socketPath:process.env.RED_LOOP_DOCKER_SOCKET}),directory:resolve(privateDirectory,'verification-snapshots'),image:process.env.RED_LOOP_VERIFY_IMAGE}):null;
   for(const provider of Object.keys(codingProviders))workers.push(makeRunner({automation,provider,codingOnly:true,execute:(claim,signal)=>coding.execute(claim,signal),verify:claim=>coding.observe(claim.id)}));
   const runner=workers.length?makeRunnerGroup(workers):null;
-  const wakeEnabled=process.env.RED_LOOP_ALWAYS_ON==='1';
-  if(wakeEnabled&&process.env.RED_LOOP_AUTOMATION!=='1')throw Error('Always-on benötigt den ausdrücklich aktivierten Text-Runner.');
-  const alwaysOn=makeAlwaysOn(store,automation,{enabled:wakeEnabled,provider:providerKey(chatProvider)});
+  const wakeProviders=[...(automationEnabled&&chatProvider?[providerKey(chatProvider)]:[]),...wakeConfigs.map(c=>c.provider)];
+  const alwaysOn=makeAlwaysOn(store,automation,{enabled:wakeEnabled,providers:wakeProviders});
   const server=makeServer({store,token,advisor,chatProvider,automation,runner,manager,workspaces,coding,commits,verification,readToken:process.env.RED_LOOP_READ_TOKEN,reportToken:process.env.RED_LOOP_REPORT_TOKEN,githubToken,allowedHosts,activeChecks,monitor,alwaysOn});
   server.listen(port,'127.0.0.1',()=>{console.log('RED LOOP lokal: http://127.0.0.1:'+port);monitor?.start();runner?.start();alwaysOn.start();});
   let closing=false;

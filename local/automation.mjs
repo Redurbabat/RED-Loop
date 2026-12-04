@@ -211,16 +211,21 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
         return api.get(id);
       });
     },
-    claim(provider, workerId, supportedModes = ['manual'],{codingOnly=false}={}) {
+    claim(provider, workerId, supportedModes = ['manual'],{codingOnly=false,wakeOnly=false}={}) {
       text(provider, 300, 'Anbieter'); text(workerId, 100, 'Worker');
+      if(codingOnly&&wakeOnly)fail(400,'Ausführungskanäle sind exklusiv.');
       if (!Array.isArray(supportedModes) || supportedModes.some(m => !managerModes.includes(m))) fail(400, 'Manager-Fähigkeiten ungültig.');
       reconcile();
       return store.tx(() => {
         if (providerHeld(db,provider)) return null;
         if (activeModelRequests(db) >= maxConcurrent || activeProviderRequests(db,provider) >= providerConcurrency) return null;
         const rows = db.prepare("SELECT r.* FROM loop_runs r JOIN tasks t ON t.id=r.task_id JOIN jobs j ON j.id=r.job_id JOIN loop_agents a ON a.id=r.agent_id WHERE r.state='queued' AND r.provider=? AND j.state='ready' AND a.state='ready' AND t.state='queued' AND NOT EXISTS(SELECT 1 FROM loop_runs busy WHERE busy.agent_id=r.agent_id AND busy.state='running') ORDER BY t.priority DESC,r.created,r.id").all(provider);
+        const hasCoding=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='loop_coding_policies'").get();
+        const hasWake=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='wake_run_context'").get();
         for (const r of rows) {
-          if(codingOnly&&!db.prepare('SELECT run_id FROM loop_coding_policies WHERE run_id=?').get(r.id))continue;
+          const coding=hasCoding&&db.prepare('SELECT run_id FROM loop_coding_policies WHERE run_id=?').get(r.id);
+          const wake=hasWake&&db.prepare('SELECT run_id FROM wake_run_context WHERE run_id=?').get(r.id);
+          if(codingOnly&&!coding||wakeOnly&&(!wake||coding))continue;
           const {tasks} = store.get(r.job_id), t = tasks.find(t => t.id === r.task_id), p = policy(r.job_id);
           if (store.get(r.job_id).job.state !== 'ready' || t.state !== 'queued') continue;
           if (!supportedModes.includes(p.managerMode)) continue;

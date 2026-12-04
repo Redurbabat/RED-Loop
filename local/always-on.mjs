@@ -41,8 +41,9 @@ const taskSpec=t=>digest([t.id,t.task_key,t.title,t.acceptance,t.priority,t.depe
 // Owner-approved wakeups only enqueue exact existing tasks; the original
 // bounded runner, review gate, provider limits and authority remain unchanged.
 // Store.tx uses savepoints, so an event and queue insertion commit atomically.
-export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock=Date.now,pollMs=5000}={}){
-  if(enabled&&(typeof provider!=='string'||!provider))throw Error('Always-on requires explicit text provider.');
+export function makeAlwaysOn(store,automation,{enabled=false,provider=null,providers=provider?[provider]:[],clock=Date.now,pollMs=5000}={}){
+  if(!Array.isArray(providers)||providers.length>8||providers.some(p=>typeof p!=='string'||!p.trim()||p!==p.trim()||p.length>300||/[\u0000-\u001f\u007f]/.test(p))||new Set(providers).size!==providers.length||enabled&&!providers.length)throw Error('Always-on requires explicit text providers.');
+  const allowedProviders=new Set(providers);
   if(!int(pollMs,1000,60000))throw Error('Invalid wake poll interval.');
   const db=store.db;
   db.exec(
@@ -65,7 +66,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
   const rule=id=>db.prepare('SELECT * FROM wake_rules WHERE id=?').get(id)??fail(404,'Always-on-Regel nicht gefunden.');
   const publicRule=r=>{
     const {payload_hash,scope_hash,tasks_json,last_snapshot,...rest}=r;
-    return {...rest,jobTitle:db.prepare('SELECT title FROM jobs WHERE id=?').get(r.job_id)?.title,agentName:automation.agent(r.agent_id).name,taskIds:JSON.parse(tasks_json).map(t=>t.id)};
+    return {...rest,jobTitle:db.prepare('SELECT title FROM jobs WHERE id=?').get(r.job_id)?.title,agentName:automation.agent(r.agent_id).name,provider:automation.agent(r.agent_id).provider,taskIds:JSON.parse(tasks_json).map(t=>t.id)};
   };
   const runCount=id=>db.prepare('SELECT COUNT(*) AS n FROM loop_runs WHERE task_id=?').get(id).n;
   const policyFor=id=>db.prepare('SELECT policy FROM loop_policies WHERE job_id=?').get(id)?.policy;
@@ -76,7 +77,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
   function verified(r){
     const detail=store.get(r.job_id),agent=automation.agent(r.agent_id),raw=policyFor(r.job_id);
     const p=raw?JSON.parse(raw):null;
-    if(!p||p.managerMode!=='manual'||p.provider!==provider||agent.provider!==provider||scope(detail,agent,raw)!==r.scope_hash)return null;
+    if(!p||p.managerMode!=='manual'||!allowedProviders.has(agent.provider)||p.provider!==agent.provider||scope(detail,agent,raw)!==r.scope_hash)return null;
     const approved=JSON.parse(r.tasks_json);
     if(approved.some(a=>{const t=detail.tasks.find(t=>t.id===a.id);return !t||taskSpec(t)!==a.spec;}))return null;
     return {detail,agent,approved};
@@ -118,7 +119,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
     }
     if(detail.job.state!=='ready'||agent.state!=='ready')return event(r,key,'ignored','project_or_agent_not_ready');
     if(detail.tasks.some(t=>['queued','active','review'].includes(t.state)))return event(r,key,'ignored','existing_work_or_review');
-    if(providerHeld(db,provider))return event(r,key,'ignored','provider_hold');
+    if(providerHeld(db,agent.provider))return event(r,key,'ignored','provider_hold');
     const task=remaining.find(t=>t.dependencies.every(dep=>detail.tasks.some(d=>d.task_key===dep&&d.state==='done')));
     if(!task)return event(r,key,'ignored','dependencies_not_approved');
     let run;
@@ -165,7 +166,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
     return {processed,lastError};
   }
   const api={
-    status:()=>({enabled:active(),provider,pollMs,limits:WAKE_LIMITS,lastTick,lastError,rules:db.prepare('SELECT state,COUNT(*) AS count FROM wake_rules GROUP BY state').all()}),
+    status:()=>({enabled:active(),provider:providers[0]??null,providers:[...allowedProviders],pollMs,limits:WAKE_LIMITS,lastTick,lastError,rules:db.prepare('SELECT state,COUNT(*) AS count FROM wake_rules GROUP BY state').all()}),
     list:()=>({rules:db.prepare('SELECT * FROM wake_rules ORDER BY created DESC,id').all().map(publicRule),events:db.prepare('SELECT * FROM wake_events ORDER BY created DESC,rowid DESC LIMIT 100').all(),status:api.status()}),
     create(body){
       if(!active())fail(503,'Always-on ist nicht ausdrücklich aktiviert.');
@@ -181,7 +182,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock
         if(old){if(old.payload_hash!==payload)fail(409,'Anfrage-ID bereits anders verwendet.');return publicRule(old);}
         if(db.prepare('SELECT COUNT(*) AS n FROM wake_rules').get().n>=WAKE_LIMITS.rules||db.prepare("SELECT COUNT(*) AS n FROM wake_rules WHERE state IN ('active','paused')").get().n>=WAKE_LIMITS.active)fail(409,'Always-on-Regellimit erreicht.');
         const detail=store.check(body.jobId,body.revision),agent=automation.agent(body.agentId),raw=policyFor(body.jobId),p=raw?JSON.parse(raw):null;
-        if(!['ready','paused'].includes(detail.job.state)||agent.state!=='ready'||!p||p.managerMode!=='manual'||p.provider!==provider||agent.provider!==provider)fail(409,'Nur der konfigurierte Text-Runner mit passender manueller Richtlinie ist zulässig.');
+        if(!['ready','paused'].includes(detail.job.state)||agent.state!=='ready'||!p||p.managerMode!=='manual'||!allowedProviders.has(agent.provider)||p.provider!==agent.provider)fail(409,'Nur der konfigurierte Text-Runner mit passender manueller Richtlinie ist zulässig.');
         const tasks=ids.map(id=>{
           const t=detail.tasks.find(t=>t.id===id);
           if(!t||t.state!=='pending')fail(409,'Nur offene, exakt ausgewählte Aufgaben freigeben.');

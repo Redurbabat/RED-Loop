@@ -149,3 +149,31 @@ test('run deadline cannot extend beyond the rule authorization expiry',()=>withF
   assert.equal(f.automation.claim(provider,'late-worker'),null);
   assert.equal(f.automation.get(run.id).state,'blocked');
 }));
+
+test('multiple explicitly configured providers remain bound to exact agent and policy',()=>withFixture(f=>{
+  const other='claude:wake:owner-model';
+  const wake=makeAlwaysOn(f.store,f.automation,{enabled:true,providers:[provider,other],clock:f.clock});
+  assert.deepEqual(wake.status().providers,[provider,other]);
+  const agent=f.automation.register({confirmed:true,requestId:randomUUID(),name:'Claude reviewer',role:'review',provider:other});
+  f.automation.configure(f.job.id,{confirmed:true,revision:f.store.get(f.job.id).job.revision,provider:other});
+  const d=f.store.get(f.job.id),body={confirmed:true,requestId:randomUUID(),jobId:f.job.id,revision:d.job.revision,agentId:f.agent.id,taskIds:[d.tasks[0].id],trigger:'manual'};
+  assert.throws(()=>wake.create(body),/passender manueller Richtlinie/);
+  const r=wake.create({...body,agentId:agent.id});assert.equal(r.provider,other);
+  assert.equal(wake.signal(r.id,{confirmed:true,requestId:randomUUID()}).state,'queued');
+  assert.equal(f.automation.claim(provider,'wrong-worker'),null);
+  assert.ok(f.automation.claim(other,'wake-worker',['manual'],{wakeOnly:true}));
+  wake.stop();
+}));
+test('wake-only claim rejects ordinary manual queued work',()=>withFixture(f=>{
+  const d=f.store.get(f.job.id);
+  const task=d.tasks.find(t=>t.task_key==='base');
+  const r=f.automation.enqueue(f.job.id,{confirmed:true,revision:d.job.revision,taskId:task.id,agentId:f.agent.id,requestId:randomUUID()});
+  assert.equal(f.automation.claim(provider,'wake-worker',['manual'],{wakeOnly:true}),null);
+  assert.equal(f.automation.claim(provider,'normal-worker').id,r.id);
+}));
+test('disabled wake SDK provider does not keep authorizing new dispatch',()=>withFixture(f=>{
+  const r=f.create('manual');
+  const wake=makeAlwaysOn(f.store,f.automation,{enabled:true,providers:['codex:wake:model'],clock:f.clock});
+  assert.equal(wake.signal(r.id,{confirmed:true,requestId:randomUUID()}).reason,'authorization_changed');
+  assert.equal(f.automation.runs().length,0);wake.stop();
+}));
