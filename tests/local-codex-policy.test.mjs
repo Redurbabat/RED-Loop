@@ -33,9 +33,9 @@ test('legacy configuration blocks planning before any SDK thread/model is starte
   }finally{store.close();}
 });
 
-function fakeProcess(onMessage) {
+function fakeProcess(onMessage,{closeDelay=0,neverClose=false}={}) {
   const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.killed=false;
-  child.kill=()=>{child.killed=true;queueMicrotask(()=>child.emit('close',0));return true;};
+  child.kill=()=>{child.killed=true;if(!neverClose){const close=()=>{child.closed=true;child.emit('close',0);};if(closeDelay)setTimeout(close,closeDelay);else queueMicrotask(close);}return true;};
   child.stdin=new Writable({write(chunk,_,done){try{onMessage(JSON.parse(chunk.toString('utf8')),child);done();}catch(error){done(error);}}});
   return child;
 }
@@ -79,5 +79,31 @@ test('pinned official CLI returns effective restricted config without auth, mode
   try{
     const config=await readCodexConfig({environment:{...sdkEnvironment(),CODEX_HOME:home},configOverrides,workingDirectory});
     assert.equal(assertCodexManagerPolicy(config,workingDirectory),true);
-  }finally{rmSync(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
+  }finally{rmSync(directory,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
+});
+
+function successfulFake(options){
+  return fakeProcess((message,c)=>{
+    if(message.id===1)queueMicrotask(()=>c.stdout.write(JSON.stringify({id:1,result:{}})+'\n'));
+    if(message.id===2)queueMicrotask(()=>c.stdout.write(JSON.stringify({id:2,result:{config:policy()}})+'\n'));
+  },options);
+}
+test('Codex policy probe resolves only after the CLI closes its handles',async()=>{
+  const child=successfulFake({closeDelay:30});
+  const result=await readCodexConfig({workingDirectory:'isolated-dir',environment:{},configOverrides:[],spawnProcess:()=>child});
+  assert.equal(result.default_permissions,'red_loop_manager');
+  assert.equal(child.killed,true);assert.equal(child.closed,true);
+});
+test('Codex policy probe fails closed when CLI cleanup cannot be confirmed',async()=>{
+  const child=successfulFake({neverClose:true});
+  await assert.rejects(readCodexConfig({workingDirectory:'isolated-dir',environment:{},configOverrides:[],spawnProcess:()=>child,cleanupTimeoutMs:30}),e=>e.status===503&&e.code==='policy_unavailable');
+  assert.equal(child.killed,true);
+});
+test('cancellation during CLI cleanup does not authorize an SDK thread',async()=>{
+  const child=successfulFake({closeDelay:50}),controller=new AbortController();
+  const pending=readCodexConfig({workingDirectory:'isolated-dir',environment:{},configOverrides:[],spawnProcess:()=>child,signal:controller.signal});
+  const killed=child.kill.bind(child);
+  child.kill=()=>{const result=killed();controller.abort();return result;};
+  await assert.rejects(pending,e=>e.status===503&&e.code==='policy_unavailable');
+  assert.equal(child.closed,true);
 });

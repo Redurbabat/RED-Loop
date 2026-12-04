@@ -48,3 +48,7 @@ The owner can now register a wake agent directly in the dashboard without a mode
 ## Independent host health
 
 The separately running watchdog persists sanitized observations in SQLite, retaining one latest sample per minute for up to 24 hours. GET /api/v1/host-health and the read-only MCP tool loop_get_host_health return the latest report plus at most 60 recent minute samples. The normal status route and dashboard show the latest observation and its age-based state. Missing observations are unknown; observations older than 45 seconds are stale; SQLite integrity failure is critical; less than 512 MiB available RAM or less than 2 GiB available disk (or unknown metrics) produces a warning. These are fixed operational thresholds, not a full hardware diagnostic. Network and backup remain explicitly unobserved. No tasks, tokens, file paths or model content are retained in these reports. The health CLI reports Always-on configuration separately from local chat configuration and reports watchdog state without claiming a live model test.
+
+## Validation ledger
+
+See [Always-on implementation and test inventory](always-on-progress.md) for the tracked implementation groups, new test cases and remaining acceptance requirements.
