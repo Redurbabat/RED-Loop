@@ -1,0 +1,24 @@
+# Always-on events (local v2)
+
+Additive implementation of the [always-on agent pattern](https://claude.com/resources/articles/building-always-on-agents). The existing SQLite queue, runner, provider limits, context handover, watchdog and coding approval gates are unchanged.
+
+## Activate
+
+Set RED_LOOP_AUTOMATION=1 and RED_LOOP_ALWAYS_ON=1 in the protected local.env and configure the existing text provider. Start with npm run local:configured. For GitHub events use the existing read-only monitor (RED_LOOP_GITHUB_POLL_SECONDS, minimum 300). Default is off. No Redis/Postgres or public inbound port is required.
+
+## API (owner-only mutations)
+
+- GET /api/v1/always-on: rules, latest 100 event records, status.
+- POST /api/v1/always-on: confirmed=true, requestId, jobId, revision, agentId, taskIds (1–20 exact pending UUIDs), trigger, expiresInHours (1–720, default 24). For timer only: intervalSeconds (300–86400, default 1200).
+- POST /api/v1/always-on/:id: confirmed=true, version, action=pause|resume|stop.
+- POST /api/v1/always-on/:id/signal: confirmed=true, requestId; manual rules only, stable IDs idempotent.
+
+Triggers: timer, github_change, github_failure, manual. GitHub rules consume existing persisted read-only snapshots, not untrusted external events. First observation sets baseline; timestamp-only changes are ignored. Missed timer intervals coalesce into one wake. Pause stops future dispatch, not already queued/in-flight work: use existing job pause/stop for that. Resume resets baseline without extending expiry.
+
+## Authority and reliability
+
+Rules bind the exact project goal/repository/branch, agent, tasks and execution policy. Changed authority requires a new rule. No arbitrary future prompts or tools, only the existing bounded manual/text runner. An event and queue insertion share one SQLite transaction. A task cannot be automatically retried once another run intervenes. Only one new task per project while any task is queued, active or awaits owner review. Dependencies must be approved. An ignored event records its reason without calling a model. Exhausted means the authorization is consumed, not work verified. Archive caps fail closed (500 rules, 100 active/paused, 10,000 events). The existing inbox is the durable outbox for dispatched/blocked/expired notifications; delivery to mobile is not claimed.
+
+## Test
+
+Run node --test tests/local-always-on.test.mjs and npm run test:local. Verify Windows/Linux CI and actual host restarts before unattended use. No provider call, installation, deployment or physical 24-hour test is included. Direct signed webhooks, native iPhone push, autonomous manager staffing, new task generation, encrypted backups, external publishing and retention/export remain separate work. No automatic commit/push/merge/deploy is added.

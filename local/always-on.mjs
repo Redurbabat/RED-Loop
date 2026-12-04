@@ -1,0 +1,209 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { LoopError } from './store.mjs';
+
+const fail=(status,message)=>{throw new LoopError(status,message);};
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const requestId=value=>typeof value==='string'&&/^[-A-Za-z0-9_]{8,100}$/.test(value);
+const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const exact=(body,keys)=>body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).every(k=>keys.includes(k));
+const triggers=['timer','github_change','github_failure','manual'];
+export const WAKE_LIMITS=Object.freeze({rules:500,active:100,events:10000,tasks:20,minIntervalSeconds:300,maxIntervalSeconds:86400,maxLifetimeHours:720});
+
+function snapshotOf(s){
+  if(!s||!/^[a-f0-9]{40}$/i.test(s.sha||'')||s.verification!=='observed_only')return null;
+  const order=rows=>rows.map(r=>JSON.stringify(r)).sort();
+  const checks=(Array.isArray(s.checks)?s.checks:[]).map(c=>[c.name,c.status,c.conclusion]);
+  const statuses=(Array.isArray(s.statuses)?s.statuses:[]).map(c=>[c.name,c.state]);
+  const failed=checks.some(c=>c[1]==='completed'&&['failure','timed_out','startup_failure','action_required'].includes(c[2]))||statuses.some(s=>['failure','error'].includes(s[1]))||['failure','error'].includes(s.combinedStatus);
+  return {key:digest([s.sha,order(checks),order(statuses),s.combinedStatus,s.partial,s.pr]),failed};
+}
+const taskSpec=t=>digest([t.id,t.task_key,t.title,t.acceptance,t.priority,t.dependencies]);
+
+// Owner-approved wakeups only enqueue exact existing tasks; the original
+// bounded runner, review gate, provider limits and authority remain unchanged.
+// Store.tx uses savepoints, so an event and queue insertion commit atomically.
+export function makeAlwaysOn(store,automation,{enabled=false,provider=null,clock=Date.now,pollMs=5000}={}){
+  if(enabled&&(typeof provider!=='string'||!provider))throw Error('Always-on requires explicit text provider.');
+  if(!int(pollMs,1000,60000))throw Error('Invalid wake poll interval.');
+  const db=store.db;
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS wake_rules ('+
+    'id TEXT PRIMARY KEY,request_id TEXT UNIQUE NOT NULL,payload_hash TEXT NOT NULL,'+
+    'job_id TEXT NOT NULL REFERENCES jobs(id),agent_id TEXT NOT NULL REFERENCES loop_agents(id),'+
+    'trigger TEXT NOT NULL,interval_seconds INTEGER,next_at INTEGER,expires_at INTEGER NOT NULL,'+
+    'state TEXT NOT NULL,reason TEXT,scope_hash TEXT NOT NULL,tasks_json TEXT NOT NULL,'+
+    'last_snapshot TEXT,version INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL,updated INTEGER NOT NULL);'+
+    'CREATE TABLE IF NOT EXISTS wake_events ('+
+    'id TEXT PRIMARY KEY,rule_id TEXT NOT NULL REFERENCES wake_rules(id),source_key TEXT NOT NULL,'+
+    'state TEXT NOT NULL,reason TEXT NOT NULL,task_id TEXT REFERENCES tasks(id),run_id TEXT REFERENCES loop_runs(id),'+
+    'created INTEGER NOT NULL,UNIQUE(rule_id,source_key));'+
+    'CREATE INDEX IF NOT EXISTS wake_rules_state ON wake_rules(state,next_at);'+
+    'CREATE INDEX IF NOT EXISTS wake_events_recent ON wake_events(created);'
+  );
+  let timer=null,stopped=false,lastError=null,lastTick=null;
+  const active=()=>enabled&&!stopped;
+  const rule=id=>db.prepare('SELECT * FROM wake_rules WHERE id=?').get(id)??fail(404,'Always-on-Regel nicht gefunden.');
+  const publicRule=r=>{
+    const {payload_hash,scope_hash,tasks_json,last_snapshot,...rest}=r;
+    return {...rest,taskIds:JSON.parse(tasks_json).map(t=>t.id)};
+  };
+  const runCount=id=>db.prepare('SELECT COUNT(*) AS n FROM loop_runs WHERE task_id=?').get(id).n;
+  const policyFor=id=>db.prepare('SELECT policy FROM loop_policies WHERE job_id=?').get(id)?.policy;
+  const scope=(d,a,p)=>digest([d.job.id,d.job.title,d.job.goal,d.job.repository,d.job.branch,d.job.pr,a.id,a.name,a.role,a.provider,p]);
+  function state(r,next,reason){
+    db.prepare('UPDATE wake_rules SET state=?,reason=?,version=version+1,updated=? WHERE id=?').run(next,reason,clock(),r.id);
+  }
+  function verified(r){
+    const detail=store.get(r.job_id),agent=automation.agent(r.agent_id),raw=policyFor(r.job_id);
+    const p=raw?JSON.parse(raw):null;
+    if(!p||p.managerMode!=='manual'||p.provider!==provider||agent.provider!==provider||scope(detail,agent,raw)!==r.scope_hash)return null;
+    const approved=JSON.parse(r.tasks_json);
+    if(approved.some(a=>{const t=detail.tasks.find(t=>t.id===a.id);return !t||taskSpec(t)!==a.spec;}))return null;
+    return {detail,agent,approved};
+  }
+  function expire(r){
+    if(['active','paused'].includes(r.state)&&r.expires_at<=clock()){
+      state(r,'expired','authorization_expired');
+      store.event(r.job_id,'automation_wake_expired','Always-on-Freigabe abgelaufen.');
+      return true;
+    }
+    return false;
+  }
+  function event(r,key,status,reason,taskId=null,runId=null){
+    const id=randomUUID();
+    db.prepare('INSERT INTO wake_events(id,rule_id,source_key,state,reason,task_id,run_id,created) VALUES(?,?,?,?,?,?,?,?)').run(id,r.id,key,status,reason,taskId,runId,clock());
+    return db.prepare('SELECT * FROM wake_events WHERE id=?').get(id);
+  }
+  function prior(r,key){return db.prepare('SELECT * FROM wake_events WHERE rule_id=? AND source_key=?').get(r.id,key);}
+  function dispatch(r,key){
+    const old=prior(r,key);if(old)return old;
+    if(db.prepare('SELECT COUNT(*) AS n FROM wake_events').get().n>=WAKE_LIMITS.events){
+      state(r,'paused','event_archive_full');
+      store.event(r.job_id,'automation_wake_blocked','Always-on-Ereignisarchiv voll.');
+      return null;
+    }
+    const v=verified(r);
+    if(!v){
+      state(r,'paused','authorization_changed');
+      store.event(r.job_id,'automation_wake_blocked','Freigabe geändert; neue Regel erforderlich.');
+      return event(r,key,'ignored','authorization_changed');
+    }
+    const {detail,agent,approved}=v;
+    if(['completed','stopped'].includes(detail.job.state)){
+      state(r,'exhausted','project_terminal');return event(r,key,'ignored','project_terminal');
+    }
+    const remaining=detail.tasks.filter(t=>t.state==='pending'&&approved.some(a=>a.id===t.id&&a.runs===runCount(t.id)));
+    if(!remaining.length){
+      state(r,'exhausted','no_unused_authorized_tasks');return event(r,key,'ignored','no_unused_authorized_tasks');
+    }
+    if(detail.job.state!=='ready'||agent.state!=='ready')return event(r,key,'ignored','project_or_agent_not_ready');
+    if(detail.tasks.some(t=>['queued','active','review'].includes(t.state)))return event(r,key,'ignored','existing_work_or_review');
+    const task=remaining.find(t=>t.dependencies.every(dep=>detail.tasks.some(d=>d.task_key===dep&&d.state==='done')));
+    if(!task)return event(r,key,'ignored','dependencies_not_approved');
+    let run;
+    try{
+      run=automation.enqueue(r.job_id,{confirmed:true,revision:detail.job.revision,taskId:task.id,agentId:r.agent_id,requestId:'wake-'+randomUUID()});
+    }catch(e){if(!(e instanceof LoopError))throw e;return event(r,key,'ignored','queue_rejected');}
+    const result=event(r,key,'queued','owner_authorized_task',task.id,run.id);
+    store.event(r.job_id,'automation_wake_queued','Always-on: freigegebene Aufgabe eingereiht ('+r.trigger+').');
+    if(remaining.length===1)state(r,'exhausted','all_authorized_tasks_dispatched');
+    return result;
+  }
+  function processRule(id){
+    return store.tx(()=>{
+      const r=rule(id);
+      if(r.state!=='active'||expire(r))return null;
+      const now=clock();
+      if(r.trigger==='timer'){
+        if(r.next_at>now)return null;
+        // Coalesce downtime into one wake, never a catch-up burst.
+        db.prepare('UPDATE wake_rules SET next_at=?,updated=? WHERE id=?').run(now+r.interval_seconds*1000,now,r.id);
+        return dispatch(r,'timer:'+r.next_at);
+      }
+      if(r.trigger==='manual')return null;
+      const snap=snapshotOf(store.get(r.job_id).job.github);
+      if(!snap||snap.key===r.last_snapshot)return null;
+      db.prepare('UPDATE wake_rules SET last_snapshot=?,updated=? WHERE id=?').run(snap.key,now,r.id);
+      if(r.last_snapshot===null||(r.trigger==='github_failure'&&!snap.failed))return null;
+      const ordinal=db.prepare('SELECT COUNT(*) AS n FROM wake_events WHERE rule_id=?').get(r.id).n;
+      return dispatch(r,'github:'+ordinal+':'+snap.key);
+    });
+  }
+  function tick(){
+    if(!active())return {processed:0};
+    let processed=0;
+    try{
+      store.tx(()=>{for(const r of db.prepare("SELECT * FROM wake_rules WHERE state='paused' AND expires_at<=?").all(clock()))expire(r);});
+      for(const r of db.prepare("SELECT id FROM wake_rules WHERE state='active' ORDER BY updated,id").all()){
+        if(processRule(r.id))processed++;
+      }
+      lastTick=clock();lastError=null;
+    }catch{lastError='wake_scheduler_error';}
+    return {processed,lastError};
+  }
+  const api={
+    status:()=>({enabled:active(),provider,pollMs,limits:WAKE_LIMITS,lastTick,lastError,rules:db.prepare('SELECT state,COUNT(*) AS count FROM wake_rules GROUP BY state').all()}),
+    list:()=>({rules:db.prepare('SELECT * FROM wake_rules ORDER BY created DESC,id').all().map(publicRule),events:db.prepare('SELECT * FROM wake_events ORDER BY created DESC,rowid DESC LIMIT 100').all(),status:api.status()}),
+    create(body){
+      if(!active())fail(503,'Always-on ist nicht ausdrücklich aktiviert.');
+      if(!exact(body,['confirmed','requestId','jobId','revision','agentId','taskIds','trigger','intervalSeconds','expiresInHours'])||
+        body.confirmed!==true||!requestId(body.requestId)||!uuid(body.jobId)||!uuid(body.agentId)||!int(body.revision,0,Number.MAX_SAFE_INTEGER)||
+        !triggers.includes(body.trigger)||!Array.isArray(body.taskIds)||body.taskIds.length<1||body.taskIds.length>WAKE_LIMITS.tasks||
+        body.taskIds.some(id=>!uuid(id))||new Set(body.taskIds).size!==body.taskIds.length)fail(400,'Exakte Aufgaben, Agent, Auslöser und Bestätigung erforderlich.');
+      const hours=body.expiresInHours??24,interval=body.trigger==='timer'?(body.intervalSeconds??1200):null;
+      if(!int(hours,1,WAKE_LIMITS.maxLifetimeHours)||(body.trigger==='timer'?!int(interval,300,86400):body.intervalSeconds!==undefined))fail(400,'Zeitlimit oder Intervall ungültig.');
+      const ids=[...body.taskIds].sort(),payload=digest([body.jobId,body.agentId,ids,body.trigger,interval,hours]);
+      return store.tx(()=>{
+        const old=db.prepare('SELECT * FROM wake_rules WHERE request_id=?').get(body.requestId);
+        if(old){if(old.payload_hash!==payload)fail(409,'Anfrage-ID bereits anders verwendet.');return publicRule(old);}
+        if(db.prepare('SELECT COUNT(*) AS n FROM wake_rules').get().n>=WAKE_LIMITS.rules||db.prepare("SELECT COUNT(*) AS n FROM wake_rules WHERE state IN ('active','paused')").get().n>=WAKE_LIMITS.active)fail(409,'Always-on-Regellimit erreicht.');
+        const detail=store.check(body.jobId,body.revision),agent=automation.agent(body.agentId),raw=policyFor(body.jobId),p=raw?JSON.parse(raw):null;
+        if(!['ready','paused'].includes(detail.job.state)||agent.state!=='ready'||!p||p.managerMode!=='manual'||p.provider!==provider||agent.provider!==provider)fail(409,'Nur der konfigurierte Text-Runner mit passender manueller Richtlinie ist zulässig.');
+        const tasks=ids.map(id=>{
+          const t=detail.tasks.find(t=>t.id===id);
+          if(!t||t.state!=='pending')fail(409,'Nur offene, exakt ausgewählte Aufgaben freigeben.');
+          return {id,spec:taskSpec(t),runs:runCount(id)};
+        });
+        const now=clock(),id=randomUUID();
+        db.prepare("INSERT INTO wake_rules(id,request_id,payload_hash,job_id,agent_id,trigger,interval_seconds,next_at,expires_at,state,scope_hash,tasks_json,last_snapshot,created,updated) VALUES(?,?,?,?,?,?,?,?,?,'active',?,?,?,?,?)")
+          .run(id,body.requestId,payload,body.jobId,body.agentId,body.trigger,interval,interval===null?null:now+interval*1000,now+hours*3600000,scope(detail,agent,raw),JSON.stringify(tasks),snapshotOf(detail.job.github)?.key??null,now,now);
+        store.event(body.jobId,'automation_wake_created','Always-on-Regel mit expliziter Aufgabenfreigabe gespeichert.');
+        return publicRule(rule(id));
+      });
+    },
+    control(id,body){
+      if(!exact(body,['confirmed','action','version'])||body.confirmed!==true||!int(body.version,0,Number.MAX_SAFE_INTEGER)||!['pause','resume','stop'].includes(body.action))fail(400,'Regelaktion und Bestätigung erforderlich.');
+      return store.tx(()=>{
+        const r=rule(id);
+        if(r.version!==body.version)fail(409,'Regel neu laden.');
+        if(expire(r))return publicRule(rule(id));
+        if(!['active','paused'].includes(r.state))fail(409,'Regel ist beendet.');
+        if(body.action==='resume'){
+          if(!active()||!verified(r)||r.reason==='event_archive_full')fail(409,'Neue Freigabe oder Konfiguration erforderlich.');
+          const now=clock();
+          db.prepare('UPDATE wake_rules SET next_at=?,last_snapshot=? WHERE id=?').run(r.interval_seconds===null?null:now+r.interval_seconds*1000,snapshotOf(store.get(r.job_id).job.github)?.key??null,id);
+        }
+        state(r,{pause:'paused',resume:'active',stop:'stopped'}[body.action],'owner_'+body.action);
+        store.event(r.job_id,'automation_wake_control','Always-on-Regel: '+body.action);
+        return publicRule(rule(id));
+      });
+    },
+    signal(id,body){
+      if(!exact(body,['confirmed','requestId'])||body.confirmed!==true||!requestId(body.requestId))fail(400,'Bestätigtes Ereignis mit stabiler ID erforderlich.');
+      return store.tx(()=>{
+        const r=rule(id);
+        if(r.trigger!=='manual')fail(409,'Regel erwartet keinen manuellen Auslöser.');
+        const key='manual:'+body.requestId,old=prior(r,key);
+        if(old)return old;
+        if(!active()||r.state!=='active')fail(409,'Regel ist nicht aktiv.');
+        if(expire(r))return null;
+        return dispatch(r,key);
+      });
+    },
+    tick,
+    start(){if(!active()||timer)return;timer=setInterval(tick,pollMs);timer.unref?.();tick();},
+    stop(){stopped=true;clearInterval(timer);timer=null;}
+  };
+  return api;
+}
