@@ -39,7 +39,7 @@ async function refreshInbox(){
  renderHostHealth(status.hostHealth);
  advisorEnabled=status.localAdvisor?.enabled===true;
  const m=status.monitor;
- $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden'+(m.lastError?' · letzte Prüfung fehlgeschlagen':''):'GitHub-Monitor deaktiviert.';
+ $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden · '+(m.dueJobs??'–')+' fällig · '+(m.retryingJobs??0)+' in Wartezeit'+(m.backoffUntil?' · Anbieterpause bis '+new Date(m.backoffUntil).toLocaleString():'')+(m.lastError?' · Fehlercode '+m.lastError.code:''):'GitHub-Monitor deaktiviert.';
  const labels={task_block:'Rückfrage / Blocker',task_report:'Prüfung erforderlich',job_completed:'Auftrag abgeschlossen'};
  $('inbox').replaceChildren(...events.slice(0,10).map(e=>{const n=el('article');n.append(el('strong',labels[e.kind]??e.kind),el('p',e.job_title+' · '+e.detail),el('small',e.created),button('Auftrag öffnen',()=>detail(e.job_id)));return n;}));
  const newest=events[0]?.id??0;

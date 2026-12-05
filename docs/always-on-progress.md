@@ -119,3 +119,7 @@ Scope: stacked draft PR [#36](https://github.com/Redurbabat/RED-Loop/pull/36) on
 - Earlier commit `5fd1f99` passed all seven reported checks. Later SDK and authorization commits had an intermittent Windows Codex preflight cleanup failure (EBUSY), which the process-close change addresses. Recheck the current commit; an earlier green run does not certify later changes.
 - Live Claude/Codex account acceptance, actual unattended mini-PC reboot and 24-hour operation, direct signed GitHub webhooks, autonomous manager staffing, native mobile push, encrypted backup and controlled remote publishing are still separate acceptance or development work.
 - Main and PR #35 are not merged or modified by this stacked draft. No credentials, production deployment or physical device changes are included.
+
+## Follow-up: monitor reliability
+
+Additional implemented groups: persisted per-repository retry isolation, persisted provider-wide throttling with response-header handling, immediate startup and bounded fair polling, and visible monitor diagnostics. Thirteen new test definitions in `tests/local-github-monitor.test.mjs` cover header parsing, authorization/permission classification, independent retries, restart, batch limits, stale timestamps, overlapping checks, and startup/stop. These follow-up groups are additional to the original 107 tracked items; current-head CI is required before treating the tests as passed.
