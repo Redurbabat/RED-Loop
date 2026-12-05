@@ -40,3 +40,7 @@ Each invocation creates a verified timestamped snapshot; it never overwrites or 
 - Other RED apps: introduce RED ID, RED ION MCP, Vault, Backup and Notify as individually scoped services only after RED LOOP passes acceptance. Do not assign them unrestricted access to the host or the owner credential.
 
 Windows can continue to serve as the test environment before purchase. Keep repository code and private migration data separate. No installation of an operating system or physical host validation can be completed until the actual device is available.
+
+### Android reader preview
+
+Android 0.5.4 supports a foreground-only private server summary. Use the private HTTPS proxy and the distinct RED_LOOP_READ_TOKEN, not the owner token. GET /api/v1/mobile-summary rejects owner/reporter credentials and reader mutations. It returns only project title/state/progress and aggregate agent/run/wake/host observations, not raw tasks, prompts, repository URLs or credentials. The device must trust the TLS certificate and access the private network. No device validation is implied.

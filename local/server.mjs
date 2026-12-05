@@ -17,6 +17,7 @@ import {makeGithubRetryState} from './github-retry-state.mjs';
 import {makeRunner,makeRunnerGroup} from './runner.mjs';
 import {makeManager} from './manager.mjs';
 import {makeManagerStaffing} from './manager-staffing.mjs';
+import {mobileSummary} from './mobile-summary.mjs';
 import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
 import {wakeSdkConfig,makeWakeSdkExecutor,wakeSdkGrant} from './wake-sdk.mjs';
 import {loadRepositories} from './repositories.mjs';
@@ -43,7 +44,7 @@ function roleOf(req,{token,readToken,reportToken}) {
 }
 function allow(role,method,path,body){
   if(role==='owner')return true;
-  if(method==='GET')return /^\/api\/v1\/(status|events|always-on(?:\/archive(?:\/[1-9][0-9]{0,15})?)?|host-health|chats|manager-plans(?:\/[0-9a-f-]{36}(?:\/(?:report|staffing))?)?|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36}(?:\/workspace)?)?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36}(?:\/automation)?)?)$/i.test(path);
+  if(method==='GET')return /^\/api\/v1\/(status|events|mobile-summary|always-on(?:\/archive(?:\/[1-9][0-9]{0,15})?)?|host-health|chats|manager-plans(?:\/[0-9a-f-]{36}(?:\/(?:report|staffing))?)?|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36}(?:\/workspace)?)?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36}(?:\/automation)?)?)$/i.test(path);
   if(role!=='reporter'||method!=='POST')return false;
   if(path==='/api/v1/chats'||path==='/api/v1/jobs'||path==='/api/v1/chat-actions'||path==='/api/v1/local-chats')return true;
   if(/^\/api\/v1\/local-chats\/[0-9a-f-]{36}\/(send|action)$/i.test(path))return true;
@@ -84,6 +85,10 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       const body=req.method==='POST'?await read(req):undefined;
       if(!allow(role,req.method,path.pathname,body))throw new LoopError(403,'Diese Berechtigung erlaubt die Aktion nicht.');
       if(req.method==='GET'&&path.pathname==='/api/v1/status') return json(res,200,{service:'red-loop-local',version:1,execution:'manual_chat_delivery',role,localChats:{enabled:localChats.enabled,provider:localChats.provider,model:localChats.model},localAdvisor:advisor?{enabled:true,model:advisor.model}:{enabled:false},githubConfigured:!!githubToken,monitor:monitor?.status()??{enabled:false},automation:{...automation.status(),runner:runner?.status()??{enabled:false},provider:providerKey(chatProvider)},alwaysOn:alwaysOn.status(),hostHealth:hostHealth.status(),manager:manager.status(),coding:coding?.status()??{enabled:false},verification:verification?.status()??{enabled:false}});
+      if(req.method==='GET'&&path.pathname==='/api/v1/mobile-summary'){
+        if(role!=='reader')throw new LoopError(403,'Mobile Übersicht benötigt einen separaten Lesetoken.');
+        return json(res,200,mobileSummary({store,automation,alwaysOn,hostHealth}));
+      }
       if(req.method==='GET'&&path.pathname==='/api/v1/host-health')return json(res,200,hostHealth.history());
       const archiveMatch=path.pathname.match(/^\/api\/v1\/always-on\/archive(?:\/([1-9][0-9]{0,15}))?$/);
       if(req.method==='GET'&&archiveMatch)return json(res,200,alwaysOn.archive(archiveMatch[1]===undefined?null:Number(archiveMatch[1])));

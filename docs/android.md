@@ -168,3 +168,7 @@ Dasselbe wie bei iOS: `userscripts/red-loop.user.js` wird vom Worker unter `/red
 ### Signierte Skript-Updates – Quellstand vom 11.11.2026
 
 Wenn das installierte APK den lokal vorbereiteten öffentlichen P-256-Schlüssel enthält, prüft der Android-Loader automatisch das HTTPS-Manifest und die JavaScript-Datei, schützt gegen ältere Release-Nummern und speichert Manifest und Skript zusammen in einem atomaren Cache. Ohne Schlüssel ist keine neue Fernversion erlaubt; die bestehende SHA-256-Prüfung des App-Bundles bleibt aktiv. Ein echter Gradle-Build oder Tablet-Test wurde dafür noch nicht ausgeführt.
+
+## Native Mini-PC-Übersicht (0.5.4)
+
+Öffne **Übersicht → RED LOOP Server**. Gib die private HTTPS-Adresse deines lokalen Servers (nur Origin, ohne Pfad) und ausschliesslich den separaten `RED_LOOP_READ_TOKEN` ein. Der Server muss `/api/v1/mobile-summary` bereitstellen. Die App zeigt eine manuell abgefragte Momentaufnahme von Projekten, freigegebenen Aufgaben, Agenten, Ausführungen, Always-on-Regeln und Watchdog-Zustand. Keine Hintergrundabfragen, Steueraktionen oder ChatGPT-Anmeldedaten. Normale TLS-Zertifikatsprüfung, keine HTTP-Verbindungen oder Redirects. Token und sichtbare Ergebnisse werden beim Verlassen verworfen. Private HTTPS-Verbindung über einen vertrauenswürdigen Reverse-Proxy im eigenen VPN einrichten, keine öffentliche Portfreigabe. Gerätetest und dauerhaft signiertes Update bleiben separate Nachweise.

@@ -318,6 +318,12 @@ class MainActivity : AppCompatActivity() {
             alpha = 0.75f
             setPadding(0, dp(4), 0, dp(14))
         })
+        overviewList.addView(Button(this).apply {
+            text = "RED LOOP Server"
+            isAllCaps = false
+            minimumHeight = dp(52)
+            setOnClickListener { startActivity(Intent(this@MainActivity, ServerOverviewActivity::class.java)) }
+        })
         renderReadiness(active)
 
         if (sessions.isEmpty()) {
