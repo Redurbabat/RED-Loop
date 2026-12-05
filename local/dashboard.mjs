@@ -1,3 +1,4 @@
+import {mountManager} from './manager-ui.mjs';
 import {mountAlwaysOn} from './always-on-ui.mjs';
 const $=id=>document.getElementById(id);
 let advisorEnabled=false;
@@ -11,6 +12,7 @@ async function api(path,body){
 }
 async function run(fn){try{await fn();$('status').textContent='Bereit.';}catch(e){$('status').textContent=e.message;}}
 const wakeUI=mountAlwaysOn({api,run,button,el});
+const managerUI=mountManager({api,run,el,onChanged:async()=>{await refresh();await wakeUI.refresh();}});
 function renderHostHealth(health){
  const states={unknown:'Nicht beobachtet',stale:'Watchdog-Signal veraltet',critical:'Kritisch',warning:'Warnung',healthy:'Beobachtete Prüfungen in Ordnung'};
  const labels={watchdog_not_observed:'Unabhängiger Watchdog noch nicht verbunden.',watchdog_stale:'Keine frische Watchdog-Beobachtung.',watchdog_clock_invalid:'Zeitstempel ungültig.',sqlite_integrity_failed:'SQLite-Integritätsprüfung fehlgeschlagen.',memory_not_observed:'Arbeitsspeicher nicht beobachtet.',disk_not_observed:'Speicherplatz nicht beobachtet.',low_memory:'Wenig freier Arbeitsspeicher.',low_disk:'Wenig freier Speicherplatz.'};
@@ -37,6 +39,7 @@ async function refreshInbox(){
   }return card;
  }));
  renderHostHealth(status.hostHealth);
+ managerUI.observe(status);
  advisorEnabled=status.localAdvisor?.enabled===true;
  const m=status.monitor;
  $('monitor').textContent=m.enabled?'GitHub-Monitor: alle '+m.intervalSeconds+' Sekunden · '+(m.dueJobs??'–')+' fällig · '+(m.retryingJobs??0)+' in Wartezeit'+(m.backoffUntil?' · Anbieterpause bis '+new Date(m.backoffUntil).toLocaleString():'')+(m.lastError?' · Fehlercode '+m.lastError.code:''):'GitHub-Monitor deaktiviert.';
@@ -99,7 +102,7 @@ function render(d){
  }
 }
 $('connect').onclick=()=>run(async()=>{const nextToken=$('token').value;if(token)$('disconnect').onclick();epoch++;token=nextToken;$('token').value='';const status=await api('status');if(status.role!=='owner')throw Error('Für das Dashboard ist der Owner-Token erforderlich.');$('workspace').hidden=false;await refresh();await refreshInbox();clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(token)refreshInbox().catch(()=>{});},30000);});
-$('disconnect').onclick=()=>{wakeUI.reset();renderHostHealth(null);epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('chat-actions').replaceChildren();$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
+$('disconnect').onclick=()=>{managerUI.reset();wakeUI.reset();renderHostHealth(null);epoch++;token='';selected=null;clearInterval(refreshTimer);refreshTimer=null;inboxSeen=null;notificationOptIn=false;$('chat-actions').replaceChildren();$('inbox').replaceChildren();$('monitor').textContent='';$('workspace').hidden=true;knownJobs=[];jobRequest=null;$('summary').textContent='';$('chat-list').replaceChildren();$('jobs').replaceChildren();$('detail').replaceChildren();$('chats').replaceChildren();$('chat').reset();$('job').reset();$('status').textContent='Getrennt.';};
 $('notifications').onclick=()=>run(async()=>{if(!globalThis.Notification)throw Error('Browser-Hinweise sind hier nicht verfügbar.');notificationOptIn=(await Notification.requestPermission())==='granted';if(!notificationOptIn)throw Error('Browser-Hinweise wurden nicht erlaubt.');});
 $('refresh').onclick=()=>run(async()=>{await refresh();await refreshInbox();if(selected)await detail(selected);});
 $('chat').onsubmit=e=>{e.preventDefault();run(async()=>{await api('chats',Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();});};

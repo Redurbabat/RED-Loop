@@ -57,7 +57,7 @@ async function read(req) {
   try { const value=JSON.parse(Buffer.concat(chunks).toString('utf8')); if(!value||Array.isArray(value)||typeof value!=='object') throw Error(); return value; } catch { throw new LoopError(400,'Ungültiges JSON.'); }
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
-const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css'],['/always-on-ui.mjs','always-on-ui.mjs']]);
+const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css'],['/always-on-ui.mjs','always-on-ui.mjs'],['/manager-ui.mjs','manager-ui.mjs']]);
 export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null,coding=null,commits=null,verification=null,alwaysOn=makeAlwaysOn(store,automation),hostHealth=makeHostHealth(store),githubRetry=makeGithubRetryState(store,{intervalSeconds:monitor?.status().intervalSeconds??300})}) {
   if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
   const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];

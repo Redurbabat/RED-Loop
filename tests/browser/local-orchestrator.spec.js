@@ -5,6 +5,7 @@ import {Store} from '../../local/store.mjs';
 import {makeServer} from '../../local/server.mjs';
 import {makeAutomation} from '../../local/automation.mjs';
 import {makeAlwaysOn} from '../../local/always-on.mjs';
+import {makeManager} from '../../local/manager.mjs';
 
 const owner='o'.repeat(64),reader='r'.repeat(64);
 let store,server,url;
@@ -150,4 +151,33 @@ test('browser rejects invalid archive pagination instead of offering a partial d
   await expect(page.locator('#status')).toContainText('Ungültige Archiv-Fortsetzung');
   await expect(page.locator('#wake-export')).toBeEnabled();
   expect(downloads).toBe(0);
+});
+
+test('manager dashboard provisions reviewed roles without starting the paused project',async({page})=>{
+  server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
+  const automation=makeAutomation(store),provider='fixture:team';
+  const wake=makeAlwaysOn(store,automation,{enabled:true,provider});
+  const manager=makeManager(store,{inspectRepository:()=>({repository:'owner/team',commit:'a'.repeat(40)})});
+  const plan=await manager.create({confirmed:true,requestId:randomUUID(),title:'Team plan',goal:'Review selected work',repository:'owner/team',branch:'codex/team',mode:'manual',plan:{summary:'Two bounded reviews',tasks:[
+    {key:'a',title:'Review architecture',acceptance:'Owner checks evidence',role:'architecture',priority:5,dependencies:[]},
+    {key:'b',title:'Review backend',acceptance:'Owner checks report',role:'backend',priority:4,dependencies:['a']}
+  ]}});
+  const applied=manager.apply(plan.id,{confirmed:true}).job;
+  automation.configure(applied.job.id,{confirmed:true,revision:applied.job.revision,provider});
+  server=makeServer({store,token:owner,readToken:reader,manager,automation,alwaysOn:wake});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));url='http://127.0.0.1:'+server.address().port;
+  page.on('dialog',d=>d.accept());
+  await page.goto(url);await page.locator('#token').fill(owner);await page.locator('#connect').click();
+  await page.locator('#manager-load').click();await page.locator('#manager-plan').selectOption(plan.id);
+  await expect(page.locator('#manager-plan-detail')).toContainText('Two bounded reviews');
+  await expect(page.locator('#manager-staff-submit')).toBeEnabled();
+  await page.locator('#manager-staff-tasks').selectOption(applied.tasks.map(t=>t.id));
+  await page.locator('#manager-staff-submit').click();
+  await expect(page.locator('#manager-team')).toContainText('2 Rollen · 2 Aufgaben');
+  await expect(page.locator('#manager-staff-form')).toBeHidden();
+  expect(automation.agents()).toHaveLength(2);
+  expect(wake.list().rules).toHaveLength(2);
+  expect(store.get(applied.job.id).job.state).toBe('paused');
+  expect(automation.runs()).toHaveLength(0);
+  await page.locator('#disconnect').click();await expect(page.locator('#manager-team')).toBeEmpty();
 });
