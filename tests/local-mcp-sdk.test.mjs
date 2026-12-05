@@ -21,6 +21,11 @@ for(const writeEnabled of [false,true])test('official SDK client/server subproce
     assert.ok(tools.some(t=>t.name==='loop_list_always_on'&&t.annotations.readOnlyHint===true));
     const wake=await client.callTool({name:'loop_list_always_on',arguments:{}});
     assert.deepEqual(JSON.parse(wake.content[0].text).rules,[]);
+    assert.ok(tools.some(t=>t.name==='loop_get_wake_archive'&&t.annotations.readOnlyHint===true));
+    const archive=await client.callTool({name:'loop_get_wake_archive',arguments:{}});
+    assert.deepEqual(JSON.parse(archive.content[0].text),{events:[],nextCursor:null,pageSize:200,upperCursor:null});
+    const invalidCursor=await client.callTool({name:'loop_get_wake_archive',arguments:{cursor:-1}});
+    assert.equal(invalidCursor.isError,true);
     assert.equal(tools.some(t=>t.name==='loop_create_job'),writeEnabled);
     assert.equal(tools.some(t=>t.name==='loop_approve_task'),false);
     const status=await client.callTool({name:'loop_server_status',arguments:{}});

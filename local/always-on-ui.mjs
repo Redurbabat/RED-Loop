@@ -4,7 +4,7 @@ const states={active:'Aktiv',paused:'Pausiert',expired:'Abgelaufen',stopped:'Ges
 const reasons={owner_authorized_task:'Freigegebene Aufgabe eingereiht',project_or_agent_not_ready:'Auftrag oder Agent nicht bereit',existing_work_or_review:'Arbeit oder Prüfung läuft',dependencies_not_approved:'Abhängigkeiten noch nicht freigegeben',authorization_changed:'Berechtigung geändert',authorization_expired:'Freigabe abgelaufen',event_archive_full:'Ereignisarchiv voll',all_authorized_tasks_dispatched:'Alle freigegebenen Aufgaben eingereiht',no_unused_authorized_tasks:'Keine unbenutzte Aufgabenfreigabe',project_terminal:'Auftrag beendet',queue_rejected:'Warteschlange hat Auftrag abgelehnt',provider_hold:'Anbieter gesperrt; Freigabe erforderlich'};
 const describe=v=>reasons[v]??v;
 export function mountAlwaysOn({api,run,button,el}){
-  let detail=null,epoch=0,creating=false,pending=null,providers=[],lastData=null,agentRequest=null,agentSaving=false,policySaving=false;
+  let detail=null,epoch=0,creating=false,pending=null,providers=[],lastData=null,lastDataAt=null,refreshSequence=0,agentRequest=null,agentSaving=false,policySaving=false;
   const signals=new Map(),mutating=new Set();
   const clearTasks=()=>{$('wake-tasks').replaceChildren();detail=null;$('wake-policy-setup').hidden=true;$('wake-policy-status').textContent='Auftrag auswählen.';};
   function providerOptions(id){
@@ -145,7 +145,7 @@ export function mountAlwaysOn({api,run,button,el}){
     if(exporting)return;
     if(!lastData)throw Error('Always-on-Status noch nicht geladen.');
     if(!confirm('Vollständiges privates Ereignisarchiv mit aktuellen Auftragsregeln lokal herunterladen?'))return;
-    const current=epoch,ruleSnapshot=lastData,rulesObservedAt=new Date().toISOString();
+    const current=epoch,ruleSnapshot=lastData,rulesObservedAt=lastDataAt;
     const events=[],seen=new Set();
     let cursor=null,upperCursor=null,complete=false;
     exporting=true;$('wake-export').disabled=true;
@@ -173,9 +173,9 @@ export function mountAlwaysOn({api,run,button,el}){
     }finally{if(current===epoch){exporting=false;$('wake-export').disabled=false;$('wake-export').textContent='Vollständiges Archiv exportieren';}}
   });
   async function refresh(){
-    const current=epoch,data=await api('always-on');
-    if(current!==epoch)return;
-    lastData=data;
+    const current=epoch,sequence=++refreshSequence,data=await api('always-on');
+    if(current!==epoch||sequence!==refreshSequence)return;
+    lastData=data;lastDataAt=new Date().toISOString();
     providers=data.status.providers??(data.status.provider?[data.status.provider]:[]);
     providerOptions('wake-provider');
     if(!detail)providerOptions('wake-policy-provider');
@@ -189,6 +189,6 @@ export function mountAlwaysOn({api,run,button,el}){
       card.append(el('strong',(r?.jobTitle??'Auftrag')+' · '+(e.state==='queued'?'Eingereiht':'Nicht eingereiht')),el('p',describe(e.reason)),el('small',new Date(e.created).toLocaleString()));return card;
     }):[el('p','Noch keine Ereignisse.')]));
   }
-  function reset(){epoch++;exporting=false;$('wake-export').disabled=false;$('wake-export').textContent='Vollständiges Archiv exportieren';creating=false;pending=null;providers=[];lastData=null;agentRequest=null;agentSaving=false;policySaving=false;signals.clear();mutating.clear();clearTasks();$('wake-job').replaceChildren();$('wake-agent').replaceChildren();$('wake-form').reset();$('wake-agent-form').reset();$('wake-policy-form').reset();$('wake-provider').replaceChildren();$('wake-policy-provider').replaceChildren();$('wake-agent-submit').disabled=false;$('wake-policy-submit').disabled=false;$('wake-agent-setup').open=false;$('wake-policy-setup').open=false;$('wake-filter').value='';$('wake-counts').textContent='';$('wake-submit').disabled=false;$('wake-trigger').onchange();$('wake-rules').replaceChildren();$('wake-events').replaceChildren();$('wake-status').textContent='';$('wake-create').hidden=true;}
+  function reset(){epoch++;exporting=false;$('wake-export').disabled=false;$('wake-export').textContent='Vollständiges Archiv exportieren';creating=false;pending=null;providers=[];lastData=null;lastDataAt=null;refreshSequence++;agentRequest=null;agentSaving=false;policySaving=false;signals.clear();mutating.clear();clearTasks();$('wake-job').replaceChildren();$('wake-agent').replaceChildren();$('wake-form').reset();$('wake-agent-form').reset();$('wake-policy-form').reset();$('wake-provider').replaceChildren();$('wake-policy-provider').replaceChildren();$('wake-agent-submit').disabled=false;$('wake-policy-submit').disabled=false;$('wake-agent-setup').open=false;$('wake-policy-setup').open=false;$('wake-filter').value='';$('wake-counts').textContent='';$('wake-submit').disabled=false;$('wake-trigger').onchange();$('wake-rules').replaceChildren();$('wake-events').replaceChildren();$('wake-status').textContent='';$('wake-create').hidden=true;}
   return {refresh,reset};
 }

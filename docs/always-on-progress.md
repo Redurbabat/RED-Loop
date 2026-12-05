@@ -127,3 +127,7 @@ Additional implemented groups: persisted per-repository retry isolation, persist
 Follow-up extension: share persisted throttling with manual GitHub checks (including disabled auto-monitor), distinguish local storage errors from provider errors, and add three regression tests for manual/automatic interaction and failure classification.
 
 Additional implementation groups: per-rule transaction failure isolation, explicit scheduler health and failure diagnostics, bounded stable cursor pagination for the retained event archive (HTTP/MCP), and full private archive export. Six new regression tests cover rollback isolation, stale health, pagination, concurrent inserts, invalid cursors, and authenticated read-only access.
+
+Archive export acceptance extension: dashboard refresh sequence fencing prevents stale overlapping reads from replacing a newer rule snapshot; export includes the actual rule observation timestamp. Two browser regression tests cover complete multi-page export and rejection of invalid pagination; existing SDK scope tests additionally exercise the read-only archive tool.
+
+Updated tracked inventory: 41 implementation/reliability groups and 101 newly registered test cases, or 142 tracked work items. This is an authored implementation/test inventory, not a claim that all tests have passed.

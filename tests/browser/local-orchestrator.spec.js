@@ -1,4 +1,6 @@
 import {test,expect} from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {Store} from '../../local/store.mjs';
 import {makeServer} from '../../local/server.mjs';
 import {makeAutomation} from '../../local/automation.mjs';
@@ -106,4 +108,46 @@ test('disabled Always-on does not offer automatic task authorization',async({pag
   await expect(page.locator('#wake-status')).toContainText('Always-on deaktiviert');
   await expect(page.locator('#wake-create')).toBeHidden();
   await expect(page.locator('#wake-rules')).toContainText('Keine passenden Regeln');
+});
+
+async function archiveFixture(page,count){
+  server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
+  const automation=makeAutomation(store),provider='fixture:archive';
+  const agent=automation.register({confirmed:true,requestId:randomUUID(),name:'Archive reviewer',role:'review',provider});
+  const wake=makeAlwaysOn(store,automation,{enabled:true,provider});
+  const job=store.create({title:'Archive project',goal:'Review fixture',repository:'owner/archive',branch:'main',tasks:[{title:'Review',acceptance:'Owner reviews'}]}).job;
+  automation.configure(job.id,{confirmed:true,revision:job.revision,provider});
+  store.action(job.id,{revision:store.get(job.id).job.revision,action:'start'});
+  const d=store.get(job.id),rule=wake.create({confirmed:true,requestId:randomUUID(),jobId:job.id,revision:d.job.revision,agentId:agent.id,taskIds:[d.tasks[0].id],trigger:'manual'});
+  store.tx(()=>{
+    const insert=store.db.prepare("INSERT INTO wake_events(id,rule_id,source_key,state,reason,created) VALUES(?,?,?,'ignored','fixture',?)");
+    for(let i=0;i<count;i++)insert.run(randomUUID(),rule.id,'fixture-'+i,Date.now());
+  });
+  server=makeServer({store,token:owner,readToken:reader,automation,alwaysOn:wake});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));url='http://127.0.0.1:'+server.address().port;
+  page.on('dialog',d=>d.accept());
+  await page.goto(url);await page.locator('#token').fill(owner);await page.locator('#connect').click();
+  await expect(page.locator('#wake-counts')).toContainText(count+' / 10000 Archiv-Ereignisse');
+}
+test('browser exports every retained event across pages without including the server token',async({page})=>{
+  await archiveFixture(page,205);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#wake-export').click()]);
+  expect(download.suggestedFilename()).toBe('red-loop-always-on-archive.json');
+  const raw=await readFile(await download.path(),'utf8'),data=JSON.parse(raw);
+  expect(data.scope).toBe('all_retained_events_at_first_page');
+  expect(data.events).toHaveLength(205);
+  expect(new Set(data.events.map(e=>e.id)).size).toBe(205);
+  expect(data.rules).toHaveLength(1);
+  expect(Date.parse(data.rulesObservedAt)).toBeLessThanOrEqual(Date.parse(data.exportedAt));
+  expect(raw.includes(owner)).toBe(false);
+  await expect(page.locator('#wake-export')).toBeEnabled();
+});
+test('browser rejects invalid archive pagination instead of offering a partial download',async({page})=>{
+  await archiveFixture(page,201);
+  await page.route('**/api/v1/always-on/archive',route=>route.fulfill({status:200,json:{events:[],nextCursor:'invalid',pageSize:200,upperCursor:null}}));
+  let downloads=0;page.on('download',()=>downloads++);
+  await page.locator('#wake-export').click();
+  await expect(page.locator('#status')).toContainText('Ungültige Archiv-Fortsetzung');
+  await expect(page.locator('#wake-export')).toBeEnabled();
+  expect(downloads).toBe(0);
 });
