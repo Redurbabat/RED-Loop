@@ -67,9 +67,10 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,provi
   let timer=null,stopped=false,lastError=null,lastTick=null,lastSuccessfulTick=null,failedRuleIds=[],consecutiveFailures=0;
   const active=()=>enabled&&!stopped;
   const rule=id=>db.prepare('SELECT * FROM wake_rules WHERE id=?').get(id)??fail(404,'Always-on-Regel nicht gefunden.');
+  const revocableCount=id=>db.prepare("SELECT COUNT(*) AS n FROM wake_events e JOIN loop_runs r ON r.id=e.run_id JOIN wake_run_context c ON c.run_id=r.id WHERE e.rule_id=? AND json_extract(c.context,'$.ruleId')=? AND r.state IN ('queued','paused','running')").get(id,id).n;
   const publicRule=r=>{
     const {payload_hash,scope_hash,tasks_json,last_snapshot,...rest}=r;
-    return {...rest,jobTitle:db.prepare('SELECT title FROM jobs WHERE id=?').get(r.job_id)?.title,agentName:automation.agent(r.agent_id).name,provider:automation.agent(r.agent_id).provider,taskIds:JSON.parse(tasks_json).map(t=>t.id)};
+    return {...rest,jobTitle:db.prepare('SELECT title FROM jobs WHERE id=?').get(r.job_id)?.title,agentName:automation.agent(r.agent_id).name,provider:automation.agent(r.agent_id).provider,taskIds:JSON.parse(tasks_json).map(t=>t.id),revocableRuns:revocableCount(r.id)};
   };
   const runCount=id=>db.prepare('SELECT COUNT(*) AS n FROM loop_runs WHERE task_id=?').get(id).n;
   const policyFor=id=>db.prepare('SELECT policy FROM loop_policies WHERE job_id=?').get(id)?.policy;
@@ -225,10 +226,17 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,provi
       });
     },
     control(id,body){
-      if(!exact(body,['confirmed','action','version'])||body.confirmed!==true||!int(body.version,0,Number.MAX_SAFE_INTEGER)||!['pause','resume','stop'].includes(body.action))fail(400,'Regelaktion und Bestätigung erforderlich.');
+      if(!exact(body,['confirmed','action','version'])||body.confirmed!==true||!int(body.version,0,Number.MAX_SAFE_INTEGER)||!['pause','resume','stop','revoke'].includes(body.action))fail(400,'Regelaktion und Bestätigung erforderlich.');
       return store.tx(()=>{
         const r=rule(id);
         if(r.version!==body.version)fail(409,'Regel neu laden.');
+        if(body.action==='revoke'){
+          if(!['active','paused'].includes(r.state)&&revocableCount(r.id)===0)fail(409,'Keine widerrufbare Freigabe vorhanden.');
+          const result=automation.revokeWakeRuns(r.id);
+          state(r,'stopped','owner_revoke');
+          store.event(r.job_id,'automation_wake_control','Always-on-Freigabe widerrufen: '+result.cancelled+' ungestartet beendet, '+result.uncertain+' unklar.');
+          return {...publicRule(rule(id)),revocation:result};
+        }
         if(expire(r))return publicRule(rule(id));
         if(!['active','paused'].includes(r.state))fail(409,'Regel ist beendet.');
         if(body.action==='resume'){

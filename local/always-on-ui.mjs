@@ -107,7 +107,7 @@ export function mountAlwaysOn({api,run,button,el}){
   };
   async function change(rule,action){
     if(mutating.has(rule.id))return;
-    if(!confirm('Regel '+action+'? Bereits eingereihte Aufgaben bleiben bestehen.'))return;
+    if(!confirm(action==='revoke'?'Freigabe widerrufen? Ungestartete Ausführungen dieser Regel werden beendet. Begonnene Modellaufrufe werden gesperrt und müssen geprüft werden. Abgeschlossene Ergebnisse bleiben erhalten.':'Regel '+action+'? Bereits eingereihte Aufgaben bleiben bestehen.'))return;
     const current=epoch;mutating.add(rule.id);
     try{await api('always-on/'+rule.id,{confirmed:true,version:rule.version,action});if(current===epoch)await refresh();}
     finally{if(current===epoch)mutating.delete(rule.id);}
@@ -135,6 +135,8 @@ export function mountAlwaysOn({api,run,button,el}){
         if(action==='resume'&&!data.status.enabled)continue;
         card.append(button({pause:'Regel pausieren',resume:'Regel fortsetzen',stop:'Regel stoppen'}[action],()=>change(r,action)));
       }
+      if(['active','paused'].includes(r.state)||r.revocableRuns>0)card.append(button('Freigabe widerrufen',()=>change(r,'revoke')));
+      if(r.revocableRuns>0)card.append(el('p',r.revocableRuns+' widerrufbare Ausführung(en)'));
       if(r.trigger==='manual'&&r.state==='active'&&data.status.enabled)card.append(button('Ereignis auslösen',()=>signal(r)));
       return card;
     }):[el('p','Keine passenden Regeln.')]));

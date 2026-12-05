@@ -305,3 +305,71 @@ test('archive endpoint is authenticated and read-only for reporter/reader',async
     assert.equal((await fetch(url+'/9999999999999999',{headers:{Authorization:'Bearer '+owner}})).status,400);
   }finally{if(server){server.closeAllConnections();await new Promise(ok=>server.close(ok));}f.wake.stop();f.store.close();}
 });
+
+test('revoke on exhausted rule cancels unstarted work without erasing history',()=>withFixture(f=>{
+  const base=f.store.get(f.job.id).tasks.find(t=>t.task_key==='base');
+  const r=f.create('manual',{taskIds:[base.id]});
+  const queued=f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  const exhausted=f.wake.list().rules.find(x=>x.id===r.id);
+  assert.equal(exhausted.state,'exhausted');assert.equal(exhausted.revocableRuns,1);
+  const revoked=f.wake.control(r.id,{confirmed:true,version:exhausted.version,action:'revoke'});
+  assert.equal(revoked.state,'stopped');assert.deepEqual(revoked.revocation,{cancelled:1,uncertain:0});
+  assert.equal(f.automation.get(queued.run_id).state,'stopped');
+  assert.equal(f.store.get(f.job.id).tasks.find(t=>t.id===base.id).state,'pending');
+  assert.equal(f.automation.claim(provider,'after-revoke'),null);
+  assert.equal(f.wake.list().events[0].run_id,queued.run_id);
+  assert.equal(revoked.revocableRuns,0);
+  assert.throws(()=>f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()}),/nicht aktiv/);
+}));
+test('revoke fences a running claim and requires explicit reconciliation',()=>withFixture(f=>{
+  const r=f.create('manual');
+  const e=f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  const claim=f.automation.claim(provider,'before-revoke');assert.equal(claim.id,e.run_id);
+  const current=f.wake.list().rules.find(x=>x.id===r.id);
+  const revoked=f.wake.control(r.id,{confirmed:true,version:current.version,action:'revoke'});
+  assert.deepEqual(revoked.revocation,{cancelled:0,uncertain:1});
+  assert.equal(f.automation.get(claim.id).state,'uncertain');
+  assert.equal(f.automation.finish(claim,{outcome:'review',summary:'Late model result'}).accepted,false);
+  assert.equal(f.automation.heartbeat(claim.id,claim.generation),false);
+  assert.equal(f.store.get(f.job.id).tasks.find(t=>t.id===claim.task_id).state,'blocked');
+  assert.equal(f.automation.claim(provider,'after-revoke'),null);
+}));
+test('revoke preserves already reviewed results and unrelated manual work',()=>withFixture(f=>{
+  const r=f.create('manual');
+  const e=f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  f.approve(f.automation.get(e.run_id));
+  const detail=f.store.get(f.job.id);
+  const next=detail.tasks.find(t=>t.task_key==='next');
+  const manual=f.automation.enqueue(f.job.id,{confirmed:true,revision:detail.job.revision,taskId:next.id,agentId:f.agent.id,requestId:randomUUID()});
+  const current=f.wake.list().rules.find(x=>x.id===r.id);
+  const revoked=f.wake.control(r.id,{confirmed:true,version:current.version,action:'revoke'});
+  assert.deepEqual(revoked.revocation,{cancelled:0,uncertain:0});
+  assert.equal(f.automation.get(e.run_id).state,'done');
+  assert.equal(f.automation.get(manual.id).state,'queued');
+  assert.equal(f.automation.claim(provider,'manual-worker').id,manual.id);
+}));
+test('paused project remains paused when unstarted wake authorization is revoked',()=>withFixture(f=>{
+  const r=f.create('manual');
+  const e=f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  f.store.pauseAll();
+  const current=f.wake.list().rules.find(x=>x.id===r.id);
+  const revoked=f.wake.control(r.id,{confirmed:true,version:current.version,action:'revoke'});
+  assert.equal(revoked.revocation.cancelled,1);
+  assert.equal(f.store.get(f.job.id).job.state,'paused');
+  assert.equal(f.automation.get(e.run_id).state,'stopped');
+  f.store.action(f.job.id,{revision:f.store.get(f.job.id).job.revision,action:'start'});
+  assert.equal(f.automation.claim(provider,'after-resume'),null);
+}));
+test('revoke also works with expired rule and a previously claimed provider hold',()=>withFixture(f=>{
+  const r=f.create('manual',{expiresInHours:1});
+  const e=f.wake.signal(r.id,{confirmed:true,requestId:randomUUID()});
+  const claim=f.automation.claim(provider,'held-worker');
+  f.automation.failure(claim,'usage_limit');
+  f.advance(3600001);f.wake.tick();
+  const expired=f.wake.list().rules.find(x=>x.id===r.id);assert.equal(expired.state,'expired');
+  const revoked=f.wake.control(r.id,{confirmed:true,version:expired.version,action:'revoke'});
+  assert.equal(revoked.revocation.uncertain,1);
+  f.automation.releaseProvider({confirmed:true,provider});
+  assert.equal(f.automation.get(e.run_id).state,'uncertain');
+  assert.equal(f.automation.claim(provider,'released-worker'),null);
+}));

@@ -315,6 +315,33 @@ export function makeAutomation(store, {clock = Date.now, maxConcurrent = 2, prov
         return api.status();
       });
     },
+    // Only the owner-facing wake-rule service calls this. It is intentionally
+    // separate from project-wide stop and never alters completed/reviewed work.
+    revokeWakeRuns(ruleId) {
+      return store.tx(() => {
+        const rows = db.prepare("SELECT r.* FROM loop_runs r JOIN wake_events e ON e.run_id=r.id JOIN wake_run_context c ON c.run_id=r.id WHERE e.rule_id=? AND json_extract(c.context,'$.ruleId')=? AND r.state IN ('queued','paused','running')").all(ruleId,ruleId);
+        let cancelled=0,uncertain=0;
+        for(const r of rows){
+          const detail=store.get(r.job_id),task=detail.tasks.find(t=>t.id===r.task_id);
+          // No model turn has ever been claimed: return the task to the owner
+          // as pending, but preserve the consumed authorization and run history.
+          if(r.attempts===0&&r.state!=='running'){
+            update(r,'stopped','wake_authorization_revoked');
+            if(task?.state==='queued'){
+              db.prepare("UPDATE tasks SET state='pending' WHERE id=? AND state='queued'").run(r.task_id);
+              store.bump(r.job_id,detail.job.state);
+            }
+            cancelled++;
+          }else{
+            // A model request may have been charged or interrupted. Fence late
+            // results and require explicit reconciliation; never replay.
+            block(r,'wake_authorization_revoked_requires_reconciliation','uncertain');
+            uncertain++;
+          }
+        }
+        return {cancelled,uncertain};
+      });
+    },
     reconcile,
     // Explicit reconciliation records what the owner verified. It never resends
     // an ambiguous action; a reopened task needs a new reviewed assignment.

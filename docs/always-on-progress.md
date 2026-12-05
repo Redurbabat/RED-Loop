@@ -131,3 +131,5 @@ Additional implementation groups: per-rule transaction failure isolation, explic
 Archive export acceptance extension: dashboard refresh sequence fencing prevents stale overlapping reads from replacing a newer rule snapshot; export includes the actual rule observation timestamp. Two browser regression tests cover complete multi-page export and rejection of invalid pagination; existing SDK scope tests additionally exercise the read-only archive tool.
 
 Updated tracked inventory: 41 implementation/reliability groups and 101 newly registered test cases, or 142 tracked work items. This is an authored implementation/test inventory, not a claim that all tests have passed.
+
+Follow-up: exact rule authorization revocation, independent of ordinary rule stop, including an atomic fence for running or paused attempts and safe cancellation of never-claimed work. Added five regression tests for exhausted/expired rules, late results, unrelated work and paused projects. Updated inventory: 42 implementation/reliability groups + 106 test registrations = 148 tracked work items, subject to exact-head CI verification.
