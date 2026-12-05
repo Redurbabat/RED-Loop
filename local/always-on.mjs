@@ -9,7 +9,7 @@ const requestId=value=>typeof value==='string'&&/^[-A-Za-z0-9_]{8,100}$/.test(va
 const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const exact=(body,keys)=>body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).every(k=>keys.includes(k));
 const triggers=['timer','github_change','github_failure','manual'];
-export const WAKE_LIMITS=Object.freeze({rules:500,active:100,events:10000,tasks:20,minIntervalSeconds:300,maxIntervalSeconds:86400,maxLifetimeHours:720});
+export const WAKE_LIMITS=Object.freeze({rules:500,active:100,events:10000,tasks:20,minIntervalSeconds:300,maxIntervalSeconds:86400,maxLifetimeHours:720,archivePage:200});
 
 function snapshotOf(s,trigger='github_change'){
   if(!s||!/^[a-f0-9]{40}$/i.test(s.sha||'')||s.verification!=='observed_only')return null;
@@ -64,7 +64,7 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,provi
     'CREATE INDEX IF NOT EXISTS wake_rules_state ON wake_rules(state,next_at);'+
     'CREATE INDEX IF NOT EXISTS wake_events_recent ON wake_events(created);'
   );
-  let timer=null,stopped=false,lastError=null,lastTick=null;
+  let timer=null,stopped=false,lastError=null,lastTick=null,lastSuccessfulTick=null,failedRuleIds=[],consecutiveFailures=0;
   const active=()=>enabled&&!stopped;
   const rule=id=>db.prepare('SELECT * FROM wake_rules WHERE id=?').get(id)??fail(404,'Always-on-Regel nicht gefunden.');
   const publicRule=r=>{
@@ -158,19 +158,45 @@ export function makeAlwaysOn(store,automation,{enabled=false,provider=null,provi
   }
   function tick(){
     if(!active())return {processed:0};
-    let processed=0;
+    let processed=0,scanError=false;
+    const failures=[];
     try{
-      store.tx(()=>{for(const r of db.prepare("SELECT * FROM wake_rules WHERE state='paused' AND expires_at<=?").all(clock()))expire(r);});
-      for(const r of db.prepare("SELECT id FROM wake_rules WHERE state='active' ORDER BY updated,id").all()){
-        if(processRule(r.id))processed++;
+      const candidates=db.prepare("SELECT id,state FROM wake_rules WHERE state='active' OR (state='paused' AND expires_at<=?) ORDER BY updated,id").all(clock());
+      // Each rule has its own transaction. An unexpected failure rolls back
+      // only that rule (including any enqueue), leaving other rules eligible.
+      for(const candidate of candidates){
+        try{
+          if(candidate.state==='paused'){
+            store.tx(()=>{const r=rule(candidate.id);if(r.state==='paused')expire(r);});
+          }else if(processRule(candidate.id))processed++;
+        }catch{failures.push(candidate.id);}
       }
-      lastTick=clock();lastError=null;
-    }catch{lastError='wake_scheduler_error';}
-    return {processed,lastError};
+    }catch{scanError=true;}
+    lastTick=clock();failedRuleIds=failures;
+    lastError=scanError?'wake_scheduler_error':failures.length?'wake_rule_error':null;
+    if(lastError)consecutiveFailures=Math.min(consecutiveFailures+1,Number.MAX_SAFE_INTEGER);
+    else{consecutiveFailures=0;lastSuccessfulTick=lastTick;}
+    return {processed,lastError,failedRuleCount:failures.length};
+  }
+  function schedulerState(){
+    if(!active())return 'disabled';
+    if(lastTick===null)return 'starting';
+    if(clock()<lastTick||clock()-lastTick>Math.max(pollMs*3,15000))return 'stale';
+    return lastError?'degraded':'ready';
+  }
+  function archive(cursor=null){
+    if(cursor!==null&&!int(cursor,1,Number.MAX_SAFE_INTEGER))fail(400,'Ungültiger Archiv-Cursor.');
+    const limit=WAKE_LIMITS.archivePage;
+    const rows=cursor===null
+      ?db.prepare('SELECT rowid AS cursor,* FROM wake_events ORDER BY rowid DESC LIMIT ?').all(limit+1)
+      :db.prepare('SELECT rowid AS cursor,* FROM wake_events WHERE rowid<? ORDER BY rowid DESC LIMIT ?').all(cursor,limit+1);
+    const hasMore=rows.length>limit,page=rows.slice(0,limit);
+    return {events:page.map(({cursor,...e})=>e),nextCursor:hasMore?page.at(-1).cursor:null,pageSize:limit,upperCursor:page[0]?.cursor??null};
   }
   const api={
-    status:()=>({enabled:active(),provider:providers[0]??null,providers:[...allowedProviders],providerGrants:Object.fromEntries(grants),pollMs,limits:WAKE_LIMITS,lastTick,lastError,rules:db.prepare('SELECT state,COUNT(*) AS count FROM wake_rules GROUP BY state').all()}),
+    status:()=>({enabled:active(),provider:providers[0]??null,providers:[...allowedProviders],providerGrants:Object.fromEntries(grants),pollMs,limits:WAKE_LIMITS,lastTick,lastSuccessfulTick,lastError,schedulerState:schedulerState(),failedRuleIds:[...failedRuleIds],consecutiveFailures,eventCount:db.prepare('SELECT COUNT(*) AS n FROM wake_events').get().n,rules:db.prepare('SELECT state,COUNT(*) AS count FROM wake_rules GROUP BY state').all()}),
     list:()=>({rules:db.prepare('SELECT * FROM wake_rules ORDER BY created DESC,id').all().map(publicRule),events:db.prepare('SELECT * FROM wake_events ORDER BY created DESC,rowid DESC LIMIT 100').all(),status:api.status()}),
+    archive,
     create(body){
       if(!active())fail(503,'Always-on ist nicht ausdrücklich aktiviert.');
       if(!exact(body,['confirmed','requestId','jobId','revision','agentId','taskIds','trigger','intervalSeconds','expiresInHours'])||

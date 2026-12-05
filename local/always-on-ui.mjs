@@ -125,10 +125,11 @@ export function mountAlwaysOn({api,run,button,el}){
   function renderRules(data){
     const filter=$('wake-filter').value;
     const visible=data.rules.filter(r=>!filter||r.state===filter);
-    $('wake-counts').textContent=data.rules.length+' Regeln · '+data.rules.filter(r=>r.state==='active').length+' aktiv · '+data.rules.filter(r=>r.state==='paused').length+' pausiert · '+data.events.length+' letzte Ereignisse';
+    $('wake-counts').textContent=data.rules.length+' Regeln · '+data.rules.filter(r=>r.state==='active').length+' aktiv · '+data.rules.filter(r=>r.state==='paused').length+' pausiert · '+(data.status.eventCount??data.events.length)+' / '+data.status.limits.events+' Archiv-Ereignisse';
     $('wake-rules').replaceChildren(...(visible.length?visible.map(r=>{
       const card=el('article');
       card.append(el('strong',r.jobTitle+' · '+(triggers[r.trigger]??r.trigger)),el('p',(states[r.state]??r.state)+' · '+r.agentName+' · '+r.provider+' · '+r.taskIds.length+' Aufgaben'),el('small','Bis '+new Date(r.expires_at).toLocaleString()+(r.reason?' · '+describe(r.reason):'')));
+      if(data.status.failedRuleIds?.includes(r.id))card.append(el('p','Schedulerfehler bei dieser Regel. Andere Regeln bleiben aktiv.'));
       if(r.state==='active'&&r.next_at!==null)card.append(el('p','Nächster Termin: '+new Date(r.next_at).toLocaleString()));
       for(const action of r.state==='active'?['pause','stop']:r.state==='paused'?['resume','stop']:[]){
         if(action==='resume'&&!data.status.enabled)continue;
@@ -139,11 +140,37 @@ export function mountAlwaysOn({api,run,button,el}){
     }):[el('p','Keine passenden Regeln.')]));
   }
   $('wake-filter').onchange=()=>{if(lastData)renderRules(lastData);};
+  let exporting=false;
   $('wake-export').onclick=()=>run(async()=>{
+    if(exporting)return;
     if(!lastData)throw Error('Always-on-Status noch nicht geladen.');
-    if(!confirm('Privaten Bericht mit Auftrags- und Ereignisdaten lokal herunterladen?'))return;
-    const url=URL.createObjectURL(new Blob([JSON.stringify({exportedAt:new Date().toISOString(),scope:'rules_and_latest_100_events',...lastData},null,2)],{type:'application/json'}));
-    const a=el('a');a.href=url;a.download='red-loop-always-on.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    if(!confirm('Vollständiges privates Ereignisarchiv mit aktuellen Auftragsregeln lokal herunterladen?'))return;
+    const current=epoch,ruleSnapshot=lastData,rulesObservedAt=new Date().toISOString();
+    const events=[],seen=new Set();
+    let cursor=null,upperCursor=null,complete=false;
+    exporting=true;$('wake-export').disabled=true;
+    try{
+      const maxEvents=ruleSnapshot.status.limits.events,pageSize=ruleSnapshot.status.limits.archivePage;
+      for(let n=0;n<Math.ceil(maxEvents/pageSize);n++){
+        const page=await api('always-on/archive'+(cursor===null?'':'/'+cursor));
+        if(current!==epoch)return;
+        if(n===0)upperCursor=page.upperCursor;
+        if(!Array.isArray(page.events)||page.events.length>pageSize)throw Error('Ungültige Archivseite.');
+        for(const event of page.events){
+          if(seen.has(event.id))throw Error('Doppeltes Archiv-Ereignis.');
+          seen.add(event.id);events.push(event);
+        }
+        if(events.length>maxEvents)throw Error('Archivgrenze überschritten.');
+        $('wake-export').textContent='Export: '+events.length+' Ereignisse';
+        if(page.nextCursor===null){complete=true;break;}
+        if(!Number.isSafeInteger(page.nextCursor)||page.nextCursor<1||cursor!==null&&page.nextCursor>=cursor)throw Error('Ungültige Archiv-Fortsetzung.');
+        cursor=page.nextCursor;
+      }
+      if(!complete)throw Error('Archiv nicht vollständig geladen. Kein Export erzeugt.');
+      const data={exportedAt:new Date().toISOString(),scope:'all_retained_events_at_first_page',rulesObservedAt,eventsUpperCursor:upperCursor,rules:ruleSnapshot.rules,status:ruleSnapshot.status,events};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+      const a=el('a');a.href=url;a.download='red-loop-always-on-archive.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }finally{if(current===epoch){exporting=false;$('wake-export').disabled=false;$('wake-export').textContent='Vollständiges Archiv exportieren';}}
   });
   async function refresh(){
     const current=epoch,data=await api('always-on');
@@ -152,7 +179,8 @@ export function mountAlwaysOn({api,run,button,el}){
     providers=data.status.providers??(data.status.provider?[data.status.provider]:[]);
     providerOptions('wake-provider');
     if(!detail)providerOptions('wake-policy-provider');
-    $('wake-status').textContent=data.status.enabled?'Always-on aktiviert · '+providers.join(' / ')+(data.status.lastError?' · Schedulerfehler':''):'Always-on deaktiviert. Aktivierung in der privaten Serverkonfiguration.';
+    const health={starting:'Startet',ready:'Bereit',degraded:'Teilweise gestört',stale:'Scheduler-Signal veraltet'};
+    $('wake-status').textContent=data.status.enabled?'Always-on aktiviert · '+providers.join(' / ')+' · '+(health[data.status.schedulerState]??'Status unbekannt')+(data.status.failedRuleIds?.length?' · '+data.status.failedRuleIds.length+' fehlerhafte Regeln':''):'Always-on deaktiviert. Aktivierung in der privaten Serverkonfiguration.';
     $('wake-create').hidden=!data.status.enabled;
     const rules=new Map(data.rules.map(r=>[r.id,r]));
     renderRules(data);
@@ -161,6 +189,6 @@ export function mountAlwaysOn({api,run,button,el}){
       card.append(el('strong',(r?.jobTitle??'Auftrag')+' · '+(e.state==='queued'?'Eingereiht':'Nicht eingereiht')),el('p',describe(e.reason)),el('small',new Date(e.created).toLocaleString()));return card;
     }):[el('p','Noch keine Ereignisse.')]));
   }
-  function reset(){epoch++;creating=false;pending=null;providers=[];lastData=null;agentRequest=null;agentSaving=false;policySaving=false;signals.clear();mutating.clear();clearTasks();$('wake-job').replaceChildren();$('wake-agent').replaceChildren();$('wake-form').reset();$('wake-agent-form').reset();$('wake-policy-form').reset();$('wake-provider').replaceChildren();$('wake-policy-provider').replaceChildren();$('wake-agent-submit').disabled=false;$('wake-policy-submit').disabled=false;$('wake-agent-setup').open=false;$('wake-policy-setup').open=false;$('wake-filter').value='';$('wake-counts').textContent='';$('wake-submit').disabled=false;$('wake-trigger').onchange();$('wake-rules').replaceChildren();$('wake-events').replaceChildren();$('wake-status').textContent='';$('wake-create').hidden=true;}
+  function reset(){epoch++;exporting=false;$('wake-export').disabled=false;$('wake-export').textContent='Vollständiges Archiv exportieren';creating=false;pending=null;providers=[];lastData=null;agentRequest=null;agentSaving=false;policySaving=false;signals.clear();mutating.clear();clearTasks();$('wake-job').replaceChildren();$('wake-agent').replaceChildren();$('wake-form').reset();$('wake-agent-form').reset();$('wake-policy-form').reset();$('wake-provider').replaceChildren();$('wake-policy-provider').replaceChildren();$('wake-agent-submit').disabled=false;$('wake-policy-submit').disabled=false;$('wake-agent-setup').open=false;$('wake-policy-setup').open=false;$('wake-filter').value='';$('wake-counts').textContent='';$('wake-submit').disabled=false;$('wake-trigger').onchange();$('wake-rules').replaceChildren();$('wake-events').replaceChildren();$('wake-status').textContent='';$('wake-create').hidden=true;}
   return {refresh,reset};
 }

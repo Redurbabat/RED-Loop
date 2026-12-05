@@ -233,3 +233,75 @@ test('execution policy can be read but not changed by reader/reporter credential
     }
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));f.wake.stop();f.store.close();}
 });
+
+test('scheduler rolls back a failed rule and continues processing unrelated rules',()=>withFixture(f=>{
+  const first=f.create();
+  const other=f.store.create({title:'Independent job',goal:'Review independent work',repository:'example/other',branch:'main',tasks:[{key:'base',title:'Review',acceptance:'Owner checks'}]}).job;
+  f.automation.configure(other.id,{confirmed:true,revision:0,provider});
+  f.store.action(other.id,{revision:f.store.get(other.id).job.revision,action:'start'});
+  const d=f.store.get(other.id);
+  f.wake.create({confirmed:true,requestId:randomUUID(),jobId:other.id,revision:d.job.revision,agentId:f.agent.id,taskIds:[d.tasks[0].id],trigger:'timer',intervalSeconds:300});
+  const get=f.store.get.bind(f.store);
+  f.store.get=id=>{if(id===f.job.id)throw Error('synthetic rule failure');return get(id);};
+  f.advance(300000);const result=f.wake.tick();
+  assert.equal(result.processed,1);assert.equal(result.failedRuleCount,1);
+  assert.equal(f.wake.status().schedulerState,'degraded');assert.deepEqual(f.wake.status().failedRuleIds,[first.id]);
+  assert.equal(f.automation.runs().length,1);assert.equal(f.automation.runs()[0].job_id,other.id);
+  assert.equal(f.store.db.prepare('SELECT next_at FROM wake_rules WHERE id=?').get(first.id).next_at,first.next_at);
+  f.store.get=get;
+  f.wake.tick();assert.equal(f.wake.status().schedulerState,'ready');assert.equal(f.wake.status().consecutiveFailures,0);
+  assert.equal(f.automation.runs().length,2);
+}));
+test('scheduler health distinguishes starting, fresh, stale and disabled',()=>withFixture(f=>{
+  assert.equal(f.wake.status().schedulerState,'starting');
+  f.wake.tick();assert.equal(f.wake.status().schedulerState,'ready');
+  assert.equal(f.wake.status().lastSuccessfulTick,f.clock());
+  f.advance(15001);assert.equal(f.wake.status().schedulerState,'stale');
+  f.wake.tick();assert.equal(f.wake.status().schedulerState,'ready');
+  f.wake.stop();assert.equal(f.wake.status().schedulerState,'disabled');
+}));
+function seedEvents(f,count){
+  const rule=f.create('manual');
+  f.store.tx(()=>{
+    const insert=f.store.db.prepare("INSERT INTO wake_events(id,rule_id,source_key,state,reason,created) VALUES(?,?,?,'ignored','fixture',?)");
+    for(let i=0;i<count;i++)insert.run(randomUUID(),rule.id,'fixture-'+i,f.clock());
+  });
+  return rule;
+}
+test('archive cursor pagination includes every retained event even with identical timestamps',()=>withFixture(f=>{
+  seedEvents(f,205);
+  const first=f.wake.archive(),second=f.wake.archive(first.nextCursor);
+  assert.equal(first.events.length,200);assert.equal(second.events.length,5);
+  assert.equal(second.nextCursor,null);assert.equal(new Set([...first.events,...second.events].map(e=>e.id)).size,205);
+  assert.equal(f.wake.status().eventCount,205);
+}));
+test('archive continuation excludes events inserted after the first page',()=>withFixture(f=>{
+  const r=seedEvents(f,201),first=f.wake.archive();
+  f.store.db.prepare("INSERT INTO wake_events(id,rule_id,source_key,state,reason,created) VALUES(?,?,?,'ignored','fixture',?)").run('late-event',r.id,'late',f.clock());
+  const second=f.wake.archive(first.nextCursor);
+  assert.equal(first.events.length+second.events.length,201);
+  assert.equal(second.nextCursor,null);assert.ok(!second.events.some(e=>e.id==='late-event'));
+  assert.equal(f.wake.status().eventCount,202);
+}));
+test('empty archive and invalid cursors are explicit',()=>withFixture(f=>{
+  assert.deepEqual(f.wake.archive(),{events:[],nextCursor:null,pageSize:200,upperCursor:null});
+  for(const cursor of [0,-1,1.5,Infinity,Number.MAX_SAFE_INTEGER+1,'5'])assert.throws(()=>f.wake.archive(cursor),e=>e.status===400);
+}));
+test('archive endpoint is authenticated and read-only for reporter/reader',async()=>{
+  const f=fixture(),owner='o'.repeat(64),reader='r'.repeat(64),reporter='p'.repeat(64);let server;
+  try{
+    seedEvents(f,201);server=makeServer({store:f.store,token:owner,readToken:reader,reportToken:reporter,automation:f.automation,alwaysOn:f.wake});
+    await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+    const url='http://127.0.0.1:'+server.address().port+'/api/v1/always-on/archive';
+    assert.equal((await fetch(url)).status,401);
+    for(const token of [reader,reporter,owner]){
+      const headers={Authorization:'Bearer '+token};
+      const first=await (await fetch(url,{headers})).json();
+      assert.equal(first.events.length,200);
+      const second=await (await fetch(url+'/'+first.nextCursor,{headers})).json();
+      assert.equal(second.events.length,1);assert.equal(second.nextCursor,null);
+    }
+    assert.equal((await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+reader,'Content-Type':'application/json'},body:'{}'})).status,403);
+    assert.equal((await fetch(url+'/9999999999999999',{headers:{Authorization:'Bearer '+owner}})).status,400);
+  }finally{if(server){server.closeAllConnections();await new Promise(ok=>server.close(ok));}f.wake.stop();f.store.close();}
+});
