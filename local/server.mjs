@@ -16,6 +16,7 @@ import {makeHostHealth} from './host-health.mjs';
 import {makeGithubRetryState} from './github-retry-state.mjs';
 import {makeRunner,makeRunnerGroup} from './runner.mjs';
 import {makeManager} from './manager.mjs';
+import {makeManagerStaffing} from './manager-staffing.mjs';
 import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
 import {wakeSdkConfig,makeWakeSdkExecutor,wakeSdkGrant} from './wake-sdk.mjs';
 import {loadRepositories} from './repositories.mjs';
@@ -42,7 +43,7 @@ function roleOf(req,{token,readToken,reportToken}) {
 }
 function allow(role,method,path,body){
   if(role==='owner')return true;
-  if(method==='GET')return /^\/api\/v1\/(status|events|always-on(?:\/archive(?:\/[1-9][0-9]{0,15})?)?|host-health|chats|manager-plans(?:\/[0-9a-f-]{36}(?:\/report)?)?|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36}(?:\/workspace)?)?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36}(?:\/automation)?)?)$/i.test(path);
+  if(method==='GET')return /^\/api\/v1\/(status|events|always-on(?:\/archive(?:\/[1-9][0-9]{0,15})?)?|host-health|chats|manager-plans(?:\/[0-9a-f-]{36}(?:\/(?:report|staffing))?)?|agents(?:\/[0-9a-f-]{36})?|runs(?:\/[0-9a-f-]{36}(?:\/workspace)?)?|chat-actions(?:\/[0-9a-f-]{36})?|local-chats(?:\/[0-9a-f-]{36})?|jobs(?:\/[0-9a-f-]{36}(?:\/automation)?)?)$/i.test(path);
   if(role!=='reporter'||method!=='POST')return false;
   if(path==='/api/v1/chats'||path==='/api/v1/jobs'||path==='/api/v1/chat-actions'||path==='/api/v1/local-chats')return true;
   if(/^\/api\/v1\/local-chats\/[0-9a-f-]{36}\/(send|action)$/i.test(path))return true;
@@ -63,6 +64,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
   if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
   initHandoffs(store.db);const chatActions=handoffs(store),localChats=makeChatSessions(store,chatProvider,{maxConcurrent:automation.status().maxConcurrent});
   const capacity=makeModelCapacity(store,automation.status().maxConcurrent);
+  const staffing=makeManagerStaffing(store,{manager,automation,alwaysOn});
   return createServer(async(req,res)=>{
     try {
       const host=req.headers.host??'';
@@ -95,10 +97,12 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
         if(req.method==='GET')return json(res,200,{plans:manager.list()});
         if(req.method==='POST')return json(res,201,await manager.create(body));
       }
-      const planMatch=path.pathname.match(/^\/api\/v1\/manager-plans\/([0-9a-f-]{36})(?:\/(apply|action|report))?$/i);
+      const planMatch=path.pathname.match(/^\/api\/v1\/manager-plans\/([0-9a-f-]{36})(?:\/(apply|action|report|staffing))?$/i);
       if(planMatch) {
         if(req.method==='GET'&&!planMatch[2])return json(res,200,manager.get(planMatch[1]));
         if(req.method==='GET'&&planMatch[2]==='report')return json(res,200,manager.report(planMatch[1]));
+        if(req.method==='GET'&&planMatch[2]==='staffing')return json(res,200,{team:staffing.get(planMatch[1])});
+        if(req.method==='POST'&&planMatch[2]==='staffing')return json(res,201,staffing.create(planMatch[1],body));
         if(req.method==='POST'&&planMatch[2]==='apply')return json(res,200,manager.apply(planMatch[1],body));
         if(req.method==='POST'&&planMatch[2]==='action')return json(res,200,manager.control(planMatch[1],body));
       }
