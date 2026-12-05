@@ -172,3 +172,7 @@ Wenn das installierte APK den lokal vorbereiteten öffentlichen P-256-Schlüssel
 ## Native Mini-PC-Übersicht (0.5.4)
 
 Öffne **Übersicht → RED LOOP Server**. Gib die private HTTPS-Adresse deines lokalen Servers (nur Origin, ohne Pfad) und ausschliesslich den separaten `RED_LOOP_READ_TOKEN` ein. Der Server muss `/api/v1/mobile-summary` bereitstellen. Die App zeigt eine manuell abgefragte Momentaufnahme von Projekten, freigegebenen Aufgaben, Agenten, Ausführungen, Always-on-Regeln und Watchdog-Zustand. Keine Hintergrundabfragen, Steueraktionen oder ChatGPT-Anmeldedaten. Normale TLS-Zertifikatsprüfung, keine HTTP-Verbindungen oder Redirects. Token und sichtbare Ergebnisse werden beim Verlassen verworfen. Private HTTPS-Verbindung über einen vertrauenswürdigen Reverse-Proxy im eigenen VPN einrichten, keine öffentliche Portfreigabe. Gerätetest und dauerhaft signiertes Update bleiben separate Nachweise.
+
+## Panel direkt öffnen (Android 0.5.5)
+
+Die Fussleiste bietet PANEL | ÜBERSICHT | PAUSE. PANEL öffnet den gewählten Chat und setzt das Bedienfeld oben rechts zurück, ohne Nachrichten zu senden oder Entwürfe zu ändern. Ist der Chat noch nicht geladen, erscheint ein Hinweis. App- und Skriptversion werden getrennt angezeigt. Gerätetest separat erforderlich.

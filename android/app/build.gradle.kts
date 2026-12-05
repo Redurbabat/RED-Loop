@@ -14,8 +14,8 @@ android {
         targetSdk = 35
         // Signed GitHub builds supply a monotonically increasing code from the
         // workflow run number. Local/PR debug builds retain the source default.
-        versionCode = providers.environmentVariable("RED_LOOP_ANDROID_VERSION_CODE").orNull?.toInt() ?: 4
-        versionName = "0.5.4"
+        versionCode = providers.environmentVariable("RED_LOOP_ANDROID_VERSION_CODE").orNull?.toInt() ?: 5
+        versionName = "0.5.5"
     }
 
     buildTypes {

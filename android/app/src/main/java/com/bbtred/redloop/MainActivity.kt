@@ -45,6 +45,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var pauseButton: Button
     private lateinit var overviewButton: Button
+    private lateinit var panelButton: Button
+    private val appVersion by lazy { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" }
 
     private var service: LoopService? = null
     private var bound = false
@@ -87,6 +89,8 @@ class MainActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         pauseButton = findViewById(R.id.pauseButton)
         overviewButton = findViewById(R.id.overviewButton)
+        panelButton = findViewById(R.id.panelButton)
+        panelButton.setOnClickListener { selected?.let(::showPanel) }
 
         pauseButton.setOnClickListener { selected?.pause() }
         overviewButton.setOnClickListener {
@@ -188,11 +192,25 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
+    private fun showPanel(session: ChatSession) {
+        val wasLoaded = session.loaded
+        open(session)
+        if (!wasLoaded) {
+            Toast.makeText(this, R.string.panel_loading, Toast.LENGTH_SHORT).show()
+            return
+        }
+        session.revealPanel { visible ->
+            if (!visible && bound && selected === session && !isFinishing && !isDestroyed) {
+                Toast.makeText(this, R.string.panel_unavailable, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun chatMenu(session: ChatSession) {
         val actions = listOf<Pair<String, () -> Unit>>(
             getString(R.string.rename) to { renameDialog(session) },
             getString(R.string.automatic) to { automaticDialog(session) },
-            getString(R.string.reveal_panel) to { session.revealPanel() },
+            getString(R.string.reveal_panel) to { showPanel(session) },
             getString(R.string.reload_page) to { session.reload() },
             getString(R.string.chat_list) to { session.goHome() },
             getString(R.string.unload_chat) to { unload(session) },
@@ -536,13 +554,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderStatus(active: LoopService) {
         val script = active.script
-        val source = if (script == null) "Skript wird geladen …" else "Skript ${script.version} · ${script.origin.label}"
+        val source = "App $appVersion · " + (if (script == null) "Skript wird geladen …" else "Skript ${script.version} · ${script.origin.label}")
         val current = selected
         status.text = when {
             showingOverview -> source
             current == null -> source
             else -> "${current.state.status}\n${current.state.progress} · ${active.runningCount} von ${active.sessions.size} Chats aktiv · $source"
         }
+        panelButton.isEnabled = bound && current != null
         pauseButton.isEnabled = !showingOverview && current?.state?.running == true
     }
 

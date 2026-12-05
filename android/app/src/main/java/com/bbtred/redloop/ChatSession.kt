@@ -47,8 +47,7 @@ class ChatSession(
         private const val OFFSCREEN_HEIGHT = OverlayHost.VIEWPORT_HEIGHT
         private const val PAUSE_JS =
             "(()=>{const b=document.querySelector('#red-loop-root .rl-stop');if(b&&!b.disabled){b.click();return true}return false})()"
-        private const val REVEAL_JS =
-            "(()=>{const r=document.getElementById('red-loop-root');if(!r)return false;r.classList.remove('rl-min');r.style.left='';r.style.top='';r.style.right='';r.style.bottom='';return true})()"
+        private const val REVEAL_JS = """(()=>{if(location.protocol!=='https:'||!['chatgpt.com','chat.openai.com'].includes(location.hostname))return false;const r=document.getElementById('red-loop-root');if(!r||!r.classList.contains('rl-embedded'))return false;const t=r.querySelector('.rl-collapse');if(!t)return false;for(const p of ['left','top','right','bottom'])r.style.removeProperty(p);try{localStorage.removeItem('red-loop:v1:panel-position')}catch{}r.classList.remove('rl-min');t.textContent='−';t.setAttribute('aria-label','Panel minimieren');t.setAttribute('aria-expanded','true');const b=r.getBoundingClientRect();return b.width>0&&b.height>0&&b.right>0&&b.left<innerWidth&&b.bottom>0&&b.top<innerHeight})()"""
         const val UNLOADED_STATUS = "Entladen – antippen zum Öffnen"
     }
 
@@ -253,7 +252,17 @@ class ChatSession(
     }
 
     /** Opens the panel and puts it back in its default corner. */
-    fun revealPanel() = webView?.evaluateJavascript(REVEAL_JS, null)
+    fun revealPanel(onResult: (Boolean) -> Unit = {}) {
+        val view = webView
+        val address = Uri.parse(view?.url.orEmpty())
+        if (view == null || address.scheme != "https" || !ChatHosts.isChat(address.host)) {
+            onResult(false)
+            return
+        }
+        runCatching {
+            view.evaluateJavascript(REVEAL_JS) { value -> onResult(webView === view && value == "true") }
+        }.onFailure { onResult(false) }
+    }
 
     fun reload() = webView?.reload()
 
