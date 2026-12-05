@@ -33,3 +33,8 @@ local.properties
 
 # Private local workspace: SQLite, WAL and backups.
 /red-loop-local-data/
+
+# Android permanent signing keys
+*.jks
+*.keystore
+*.pfx
