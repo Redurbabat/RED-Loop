@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {Store,LoopError} from '../local/store.mjs';
 import {makeMonitor} from '../local/monitor.mjs';
 import {githubRetryAt,observeGithub} from '../local/github.mjs';
+import {makeGithubRetryState} from '../local/github-retry-state.mjs';
+import {makeServer} from '../local/server.mjs';
 
 const base=Date.UTC(2026,10,1),step=300000;
 function job(store,n){
@@ -113,4 +115,43 @@ test('startup schedules an immediate observation, stop prevents new work',async(
     m.start();await m.drain();assert.equal(count,1);
     m.start();assert.equal(count,1);m.stop();assert.equal((await m.tick()).skipped,true);
   }finally{m?.stop();await m?.drain();f.close();}
+});
+
+test('manual GitHub checks honor a persisted global cooldown even with auto-monitor disabled',async()=>{
+  const f=fixture(),owner='o'.repeat(64);let server;
+  try{
+    const a=job(f.store,1),b=job(f.store,2),retry=makeGithubRetryState(f.store,{clock:f.clock});let calls=0;
+    server=makeServer({store:f.store,token:owner,githubRetry:retry,fetcher:async()=>{calls++;return response(429);}});
+    await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+    const check=j=>fetch('http://127.0.0.1:'+server.address().port+'/api/v1/jobs/'+j.id+'/github',{method:'POST',headers:{Authorization:'Bearer '+owner,'Content-Type':'application/json'},body:JSON.stringify({revision:j.revision})});
+    assert.equal((await check(a)).status,429);assert.equal(calls,1);
+    assert.equal((await check(b)).status,429);assert.equal(calls,1);
+    const m=makeMonitor({...f,token:'test',observe:async()=>assert.fail('unexpected provider call')});
+    assert.equal((await m.tick()).reason,'provider_backoff');
+    f.advance(3600000);
+    assert.equal((await check(b)).status,429);assert.equal(calls,2);
+  }finally{if(server){server.closeAllConnections();await new Promise(ok=>server.close(ok));}f.close();}
+});
+test('manual repository-specific cooldown permits different repositories',async()=>{
+  const f=fixture();try{
+    const a=job(f.store,1),b=job(f.store,2),r=makeGithubRetryState(f.store,{clock:f.clock});
+    r.failed(a,Object.assign(new LoopError(502,'missing'),{githubStatus:404}));
+    assert.throws(()=>r.allowed(a.id),e=>e.status===429);
+    assert.equal(r.allowed(b.id),true);
+    f.advance(step);assert.equal(r.allowed(a.id),true);
+    r.succeeded(a.id);assert.equal(r.attempts().size,0);
+  }finally{f.close();}
+});
+test('GitHub observation success followed by local storage error is not mislabeled a remote failure',async()=>{
+  const f=fixture();try{
+    const a=job(f.store,1),save=f.store.saveGithub.bind(f.store);
+    f.store.saveGithub=()=>{throw new Error('local store failure');};
+    const m=makeMonitor({...f,token:'test',observe:async()=>evidence(f.clock())});
+    assert.equal((await m.tick()).reason,'monitor_error');
+    assert.equal(m.status().failedJobs,0);
+    assert.equal(m.status().lastError.code,500);
+    f.store.saveGithub=save;
+    assert.equal((await m.tick()).checked,1);
+    assert.equal(f.store.get(a.id).job.github.sha,'a'.repeat(40));
+  }finally{f.close();}
 });

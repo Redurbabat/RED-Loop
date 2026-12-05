@@ -13,6 +13,7 @@ import {makePlanProvider} from './chatgpt-plan-provider.mjs';
 import {makeAutomation, providerKey} from './automation.mjs';
 import {makeAlwaysOn} from './always-on.mjs';
 import {makeHostHealth} from './host-health.mjs';
+import {makeGithubRetryState} from './github-retry-state.mjs';
 import {makeRunner,makeRunnerGroup} from './runner.mjs';
 import {makeManager} from './manager.mjs';
 import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
@@ -56,7 +57,7 @@ async function read(req) {
 }
 function json(res,status,value) { res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8',...(status===401?{'www-authenticate':'Bearer'}:{})}); res.end(JSON.stringify(value)); }
 const assets=new Map([['/','index.html'],['/dashboard.mjs','dashboard.mjs'],['/dashboard.css','dashboard.css'],['/always-on-ui.mjs','always-on-ui.mjs']]);
-export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null,coding=null,commits=null,verification=null,alwaysOn=makeAlwaysOn(store,automation),hostHealth=makeHostHealth(store)}) {
+export function makeServer({store,token,readToken,reportToken,githubToken,fetcher,allowedHosts=[],allowedOrigins=[],activeChecks=new Set(),monitor=null,advisor=null,chatProvider=null,automation=makeAutomation(store),runner=null,manager=makeManager(store),workspaces=null,coding=null,commits=null,verification=null,alwaysOn=makeAlwaysOn(store,automation),hostHealth=makeHostHealth(store),githubRetry=makeGithubRetryState(store,{intervalSeconds:monitor?.status().intervalSeconds??300})}) {
   if(!validToken(token))throw Error('RED_LOOP_LOCAL_TOKEN: mindestens 32 Zeichen.');
   const credentials=[token,...[readToken,reportToken].filter(t=>t!==undefined)];
   if(credentials.some(t=>!validToken(t))||new Set(credentials).size!==credentials.length)throw Error('Separate, gültige Zugriffstokens erforderlich.');
@@ -205,9 +206,15 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
             const {job}=store.get(id);
             if(body.revision!==job.revision) throw new LoopError(409,'Auftrag neu laden.');
             if(activeChecks.size>=3||activeChecks.has(id)) throw new LoopError(409,'GitHub-Prüfung läuft bereits.');
+            githubRetry.allowed(id);
             activeChecks.add(id);
-            try { const snapshot=await observeGithub(job,{token:githubToken,fetcher}); return json(res,200,store.saveGithub(id,job.revision,snapshot)); }
-            finally { activeChecks.delete(id); }
+            try {
+              let snapshot;
+              try{snapshot=await observeGithub(job,{token:githubToken,fetcher});}
+              catch(error){githubRetry.failed(job,error);throw error;}
+              githubRetry.succeeded(id);
+              return json(res,200,store.saveGithub(id,job.revision,snapshot));
+            }finally{activeChecks.delete(id);}
           }
         }
       }

@@ -123,3 +123,5 @@ Scope: stacked draft PR [#36](https://github.com/Redurbabat/RED-Loop/pull/36) on
 ## Follow-up: monitor reliability
 
 Additional implemented groups: persisted per-repository retry isolation, persisted provider-wide throttling with response-header handling, immediate startup and bounded fair polling, and visible monitor diagnostics. Thirteen new test definitions in `tests/local-github-monitor.test.mjs` cover header parsing, authorization/permission classification, independent retries, restart, batch limits, stale timestamps, overlapping checks, and startup/stop. These follow-up groups are additional to the original 107 tracked items; current-head CI is required before treating the tests as passed.
+
+Follow-up extension: share persisted throttling with manual GitHub checks (including disabled auto-monitor), distinguish local storage errors from provider errors, and add three regression tests for manual/automatic interaction and failure classification.
