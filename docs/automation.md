@@ -110,3 +110,8 @@ bounded continuation/context and controlled executor timeout. These are controll
 providers, not live model or physical mini-PC acceptance. No CPU-percentage,
 network reachability, GitHub CI or encrypted backup certification is implied by
 the watchdog's basic host report. Additional probes remain in the master plan.
+
+
+## Always-on events
+
+See [Always-on events](always-on.md) for optional event-driven wake rules, exact authorization, setup and limits.

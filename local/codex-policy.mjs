@@ -7,32 +7,44 @@ import {StringDecoder} from 'node:string_decoder';
 // Supported read-only app-server RPC. No thread, model, login, config write,
 // approval or token-refresh call is made. Never log the returned config: user
 // provider configuration can contain private headers and endpoints.
-export function readCodexConfig({environment,configOverrides,workingDirectory,signal,spawnProcess=spawn,timeoutMs=10000}) {
+export function readCodexConfig({environment,configOverrides,workingDirectory,signal,spawnProcess=spawn,timeoutMs=10000,cleanupTimeoutMs=6000}) {
   return new Promise((resolve,reject)=>{
     const args=[fileURLToPath(new URL('../node_modules/@openai/codex/bin/codex.js',import.meta.url))];
     for(const value of configOverrides)args.push('-c',value);
     args.push('app-server','--listen','stdio://');
-    let child,buffer='',total=0,finished=false,timer;const decoder=new StringDecoder('utf8');
+    let child,buffer='',total=0,finished=false,settled=false,timer,cleanupTimer;
+    const decoder=new StringDecoder('utf8');
+    const failure=()=>{const error=new LoopError(503,'Effektive Codex-Berechtigungen konnten nicht sicher geprüft werden.');error.code='policy_unavailable';return error;};
+    const settle=(error,value)=>{
+      if(settled)return;settled=true;finished=true;clearTimeout(timer);clearTimeout(cleanupTimer);
+      signal?.removeEventListener('abort',cancel);
+      if(signal?.aborted)error=failure();
+      error?reject(error):resolve(value);
+    };
     const finish=(error,value)=>{
-      if(finished)return;finished=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);
-      child?.stdin.end();
-      if(child){
+      if(finished)return;finished=true;clearTimeout(timer);
+      if(!child){settle(error,value);return;}
+      // A config response is not proof that the CLI or its descendants have
+      // released their pipes and directory handles. Do not resolve before close.
+      child.once('close',()=>settle(error,value));
+      cleanupTimer=setTimeout(()=>settle(failure()),cleanupTimeoutMs);
+      try{
+        child.stdin.end();
         if(Number.isSafeInteger(child.pid)&&child.pid>0&&child.exitCode==null&&child.signalCode==null){
           if(process.platform==='win32')spawnSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore',timeout:5000});
           else {try{process.kill(-child.pid,'SIGTERM');}catch{/* Process may have just exited. */}}
         }
         child.kill();
-      }
-      error?reject(error):resolve(value);
+      }catch{settle(failure());}
     };
-    const failure=()=>{const error=new LoopError(503,'Effektive Codex-Berechtigungen konnten nicht sicher geprüft werden.');error.code='policy_unavailable';return error;};
     const cancel=()=>finish(failure());
+    if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000||!Number.isSafeInteger(cleanupTimeoutMs)||cleanupTimeoutMs<1||cleanupTimeoutMs>15000){settle(failure());return;}
     if(signal?.aborted){finish(failure());return;}
     try{
       child=spawnProcess(process.execPath,args,{cwd:workingDirectory,env:environment,stdio:['pipe','pipe','pipe'],windowsHide:true,detached:process.platform!=='win32'});
       timer=setTimeout(cancel,timeoutMs);
       signal?.addEventListener('abort',cancel,{once:true});
-      child.on('error',cancel);child.on('close',()=>{if(!finished)cancel();});
+      child.on('error',cancel);child.on('close',()=>{if(!finished)settle(failure());});
       child.stdin.on('error',cancel);
       const send=value=>child.stdin.write(JSON.stringify(value)+'\n');
       child.stderr.on('data',chunk=>{total+=chunk.length;if(total>2*1024*1024)cancel();});
