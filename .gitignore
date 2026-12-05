@@ -30,3 +30,11 @@ local.properties
 /release-secrets/
 /red-loop-signed-release/
 *.release-private.pem
+
+# Private local workspace: SQLite, WAL and backups.
+/red-loop-local-data/
+
+# Android permanent signing keys
+*.jks
+*.keystore
+*.pfx

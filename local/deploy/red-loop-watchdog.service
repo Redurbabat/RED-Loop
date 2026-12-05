@@ -1,0 +1,20 @@
+# Optional independent user service. Review and replace absolute paths first.
+# Shares the existing SQLite file via WAL; it does not start another server.
+[Unit]
+Description=RED LOOP independent watchdog
+After=red-loop-local.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/RED-Loop
+ExecStart=/usr/bin/node --env-file=%h/RED-Loop/red-loop-local-data/local.env %h/RED-Loop/local/watchdog.mjs
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=256M
+CPUQuota=10%
+
+[Install]
+WantedBy=default.target

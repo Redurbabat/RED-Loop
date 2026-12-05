@@ -215,23 +215,33 @@ test('focusable canvas supports arrow keys and Home without starting animation',
   const canvas = page.locator('#ui-loop-canvas')
   await expect(canvas).toHaveAttribute('tabindex', '0')
   await expect(canvas).toHaveAttribute('aria-describedby', 'ui-loop-canvas-help')
+  await page.evaluate(async () => { await document.fonts.ready })
   await canvas.focus()
   await expect(canvas).toBeFocused()
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const initial = await canvas.evaluate(element => element.toDataURL('image/png'))
-  const beforeScroll = await page.evaluate(() => window.scrollY)
+  // Observe the real key event after the canvas handler. A later scrollY can
+  // change by one pixel through responsive layout/scroll anchoring in CI even
+  // when native keyboard scrolling was correctly prevented.
+  await canvas.evaluate(element => {
+    element.__handledKeys = []
+    element.addEventListener('keydown', event => {
+      element.__handledKeys.push({key:event.key,prevented:event.defaultPrevented})
+    })
+  })
 
   await page.keyboard.press('ArrowRight')
   await page.evaluate(() => new Promise(requestAnimationFrame))
   const moved = await canvas.evaluate(element => element.toDataURL('image/png'))
   expect(moved).not.toBe(initial)
   await expect(page.locator('#ui-loop-play')).toHaveAttribute('aria-pressed', 'false')
-  expect(await page.evaluate(() => window.scrollY)).toBe(beforeScroll)
+  expect(await canvas.evaluate(element => element.__handledKeys)).toEqual([{key:'ArrowRight',prevented:true}])
 
   await page.keyboard.press('Home')
   await page.evaluate(() => new Promise(requestAnimationFrame))
   const reset = await canvas.evaluate(element => element.toDataURL('image/png'))
   expect(reset).not.toBe(moved) // Home resets the interactive pointer; PNG encoding need not reproduce identical bytes.
+  expect(await canvas.evaluate(element => element.__handledKeys)).toEqual([{key:'ArrowRight',prevented:true},{key:'Home',prevented:true}])
   await expect(page.locator('#ui-loop-play')).toHaveAttribute('aria-pressed', 'false')
 })
 

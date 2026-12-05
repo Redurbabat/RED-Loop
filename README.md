@@ -44,6 +44,10 @@ The Windows developer package has baseline tests as an actual loaded Chromium ex
 
 **Windows verification:** the installed v0.3.0 work preset completed two benign steps in actual Edge/live ChatGPT and stopped at 2/3 on the completion marker. Script v0.5.0 passes 100 unit tests and 23 of 24 executed Chromium browser checks, including endless mode sending past a numeric limit in the loaded extension, two conversations looping side by side with separate counters, and the app-style injection reporting counters only; the exception is the headed natural-visibility check, which cannot start as root in the current container. WebKit profiles and all iOS work were not executed there. Its isolated native Chromium test records `document.hidden === true` and `document.hasFocus() === false` at the actual send event, then verifies completion stopping. This is separate from the real-service Edge run and from overnight endurance. See [evidence and version boundaries](docs/windows-live-test.md). The broader historical browser/iOS results concern the baseline labeled in the report.
 
+### iPhone Safari / Userscripts (0.5.1)
+
+Open an existing chat and expand the compact RED Loop panel near the top. Choose the follow-up and a small limit, then Start. **Verbindung prüfen** diagnoses the chat address, visible composer, send control, response and known errors locally without submitting a message or exporting its content. If the new Work interface does not expose supported chat controls, the script fails closed; live Work compatibility is not yet verified. Switching away, locking the phone or discarding the Safari tab requires explicit reactivation. Pause also cancels a scheduled recovery. The script does not bypass provider limits or iOS suspension.
+
 ## Android tablet: several chats with the screen off
 
 The Android app (`android/`) is the only RED Loop path where continuations keep running while the screen is off and you do something else — iOS forbids that, Android allows it through a foreground service. It runs **up to eight conversations at once**, each in its own web view with its own panel, counter and limit, and the views belong to the service rather than to the screen, so leaving the app does not stop a run. Each tab takes its name from the ChatGPT conversation and can be renamed, remembers which conversation it had open across restarts, and an **Übersicht** screen lists every chat with its status, counter and its own Pause button. An ongoing notification shows how many chats are active and carries **Alle pausieren**; each chat posts its own notification when its run ends on its own.
@@ -86,7 +90,7 @@ npm run test:browser
 npm run dry-run
 ```
 
-GitHub Actions validates pull requests and pushes to `main` with individual build, check, unit, dry-run and browser stages. The latest GitHub logs showed a successful iOS simulator build but two failing Web Motion Studio test assumptions; their corrections are included in this branch and require the next CI run to verify. Cloudflare Workers Builds reports an additional failure; do not treat a merge as a successful deployment. See [CI troubleshooting](docs/ci-troubleshooting.md).
+GitHub Actions validates pull requests and pushes to `main` with individual build, check, unit, dry-run and browser stages. At baseline `55db0c0`, web/browser, Windows, iOS simulator, Android and local Windows/Linux checks passed with step-level evidence. Cloudflare Workers Builds separately failed because branch previews lacked configuration; this branch adds isolated preview bindings and an asset build hook. Its next remote build must verify that correction. See [CI troubleshooting](docs/ci-troubleshooting.md).
 
 `check` verifies JS syntax, JSON/YAML, Xcode project structure and extension-source parity. It is **not an iOS compilation**. Browser tests include four platform viewport profiles, light/dark accessibility scans, keyboard and Reduced Motion, navigation and safety scenarios. Userscript browser tests run against intercepted local fixtures, never a live conversation.
 
@@ -105,3 +109,7 @@ On macOS, `bash scripts/ios-ci.sh` executes XCTest on an available iPhone simula
 The pre-existing `vendor/userscripts/` snapshot is retained unchanged and is not linked into the new RED Loop app. It has its own GPL-3.0 license. The optional standalone Userscripts host remains a separate product.
 
 ChatGPT's DOM can change. Automation consumes usage and is subject to the service's terms and limits. Physical Safari/iPhone verification is required before treating this test preview as a release.
+
+## Local orchestration preview
+
+A separate Node.js 22.16+ and SQLite service manages private chat links, task dependencies, manual review and observed GitHub evidence. Start with `npm run local:server` after configuring a private token. It does not send ChatGPT messages or merge code. See [setup and boundaries](docs/local-orchestrator.md). Existing app and cloud flows remain separate.
