@@ -18,3 +18,6 @@ Tests: node --test tests/local-mobile-v3.test.mjs tests/local-mobile-summary.tes
 
 ## REDHome verification
 Three mobile tests passed. Combined regression: 57 passed, one existing stdio MCP child-process timeout; the same timeout reproduced on the unchanged v2 baseline 30eabf4. No production deployment or physical phone test.
+
+## Mobile gateway deployment
+A separate loopback-only gateway on 8795 forwards only mobile status, reader summary, owner job/agent views, and revision-checked start/pause/stop/pause-all to the existing backend on 8791. No second runner or database. Existing owner/read tokens remain required and are not stored by the gateway. Other API routes are rejected. Tailscale Serve HTTPS 8445 is tailnet-only; existing routes were preserved. Actual HTTPS checks: mobile 200, anonymous API 401, reader summary 200, owner jobs 200. Four mobile tests passed. Production job mutations were not performed; test fixtures only. Physical phone and reboot acceptance pending. Disable just this route using tailscale serve --https=8445 off; the gateway process was started separately and is not a verified boot service.
