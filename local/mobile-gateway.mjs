@@ -2,6 +2,7 @@
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {equalJitter} from './retry-wait.mjs';
 const assets=new Map([['/','mobile.html'],['/mobile','mobile.html'],['/mobile.css','mobile.css'],['/mobile.mjs','mobile.mjs'],['/mobile-model.mjs','mobile-model.mjs']]);
 const security={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
 const id='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -17,7 +18,14 @@ export function mobileGateway({backendPort,allowedHosts=[],fetcher=fetch}){
  if(!Number.isInteger(backendPort)||backendPort<1024||backendPort>65535)throw Error('Invalid backend port');
  const upstream='http://127.0.0.1:'+backendPort;
  async function call(path,auth,body){
-  const r=await fetcher(upstream+path,{method:body===undefined?'GET':'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:auth,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const request=()=>fetcher(upstream+path,{method:body===undefined?'GET':'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:auth,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  let r;
+  try{r=await request();}catch(error){
+   // A read-only transport failure may be retried once. Never retry a mutation or an HTTP error.
+   if(body!==undefined)throw error;
+   await new Promise(ok=>setTimeout(ok,equalJitter(500)));
+   r=await request();
+  }
   return {status:r.status,data:await r.json()};
  }
  return createServer(async(req,res)=>{

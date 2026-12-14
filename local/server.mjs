@@ -18,6 +18,7 @@ import {makeRunner,makeRunnerGroup} from './runner.mjs';
 import {makeManager} from './manager.mjs';
 import {makeManagerStaffing} from './manager-staffing.mjs';
 import {mobileSummary} from './mobile-summary.mjs';
+import {makeMemory} from './memory.mjs';
 import {makeCodexPlanner,makeClaudePlanner} from './sdk-planners.mjs';
 import {wakeSdkConfig,makeWakeSdkExecutor,wakeSdkGrant} from './wake-sdk.mjs';
 import {loadRepositories} from './repositories.mjs';
@@ -66,6 +67,7 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
   initHandoffs(store.db);const chatActions=handoffs(store),localChats=makeChatSessions(store,chatProvider,{maxConcurrent:automation.status().maxConcurrent});
   const capacity=makeModelCapacity(store,automation.status().maxConcurrent);
   const staffing=makeManagerStaffing(store,{manager,automation,alwaysOn});
+  const memory=makeMemory(store);
   return createServer(async(req,res)=>{
     try {
       const host=req.headers.host??'';
@@ -88,6 +90,15 @@ export function makeServer({store,token,readToken,reportToken,githubToken,fetche
       if(req.method==='GET'&&path.pathname==='/api/v1/mobile-summary'){
         if(role!=='reader')throw new LoopError(403,'Mobile Übersicht benötigt einen separaten Lesetoken.');
         return json(res,200,mobileSummary({store,automation,alwaysOn,hostHealth}));
+      }
+      const mem=path.pathname.match(/^\/api\/v1\/jobs\/([0-9a-f-]{36})\/memory(?:\/(search)|\/([0-9a-f-]{36})\/(remove))?$/i);
+      if(mem){
+        if(role!=='owner')throw new LoopError(403,'Owner required.');
+        const [,jobId,search,entryId,remove]=mem;
+        if(req.method==='GET'&&!search&&!entryId)return json(res,200,{entries:memory.list(jobId)});
+        if(req.method==='POST'&&search)return json(res,200,{entries:memory.search(jobId,body)});
+        if(req.method==='POST'&&remove)return json(res,200,memory.remove(jobId,entryId,body));
+        if(req.method==='POST'&&!search&&!entryId)return json(res,201,memory.create(jobId,body));
       }
       if(req.method==='GET'&&path.pathname==='/api/v1/host-health')return json(res,200,hostHealth.history());
       const archiveMatch=path.pathname.match(/^\/api\/v1\/always-on\/archive(?:\/([1-9][0-9]{0,15}))?$/);

@@ -28,3 +28,6 @@ licenses/subscription terms and bundled component notices apply; review them
 before distributing a derived image or installer. Runtime API calls cannot pull
 images or accept license/subscription terms. The CI/laptop acceptance records
 the actual immutable image digest, not a claim that a mutable tag is a release.
+
+### CopilotKit OpenBot
+Copyright (c) 2026 CopilotKit, MIT. Source: https://github.com/CopilotKit/OpenBot/tree/5a0149c6f690a244070fd9e18ab48d537a75c9ab/shared/retry-wait.ts. Original and complete license in vendor/openbot/; adapted JavaScript in local/retry-wait.mjs. No proprietary Intelligence component is included.
