@@ -33,7 +33,12 @@ export function mobileGateway({backendPort,allowedHosts=[],fetcher=fetch}){
    const host=req.headers.host??'';
    if(!/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(host)&&!allowedHosts.includes(host))return send(res,403,{error:'Host nicht erlaubt.'});
    if(req.headers.origin&&!['https://'+host,'http://'+host].includes(req.headers.origin))return send(res,403,{error:'Origin nicht erlaubt.'});
-   const path=req.url;
+   const raw=req.url;
+   // Mobile browsers and in-app links may append a slash or tracking query.
+   // Normalize only known static pages/assets, never an API route.
+   const staticPath=raw.split('?')[0];
+   const normalized=staticPath==='/mobile/'?'/mobile':staticPath;
+   const path=req.method==='GET'&&assets.has(normalized)?normalized:raw;
    if(req.method==='GET'&&assets.has(path)){
     const name=assets.get(path),type=name.endsWith('.html')?'text/html':name.endsWith('.css')?'text/css':'text/javascript';
     res.writeHead(200,{...security,'content-type':type+'; charset=utf-8'});

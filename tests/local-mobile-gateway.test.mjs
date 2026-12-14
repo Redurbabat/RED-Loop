@@ -14,6 +14,8 @@ test('mobile gateway isolates reader, owner and other routes',async()=>{
  await new Promise(ok=>gateway.listen(0,'127.0.0.1',ok));const root='http://127.0.0.1:'+gateway.address().port;
  const req=(path,token,body,headers={})=>fetch(root+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
  assert.equal((await req('/mobile')).status,200);
+ for(const path of ['/mobile/','/mobile?source=chat','/?source=chat','/mobile.mjs?v=1'])assert.equal((await req(path)).status,200);
+ assert.equal((await req('/api/v1/status?x=1',owner)).status,404);
  assert.equal((await req('/api/v1/status')).status,401);
  assert.equal((await req('/api/v1/status',reporter)).status,403);
  assert.deepEqual(await (await req('/api/v1/status',reader)).json(),{role:'reader'});
