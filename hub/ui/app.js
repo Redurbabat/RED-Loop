@@ -131,7 +131,7 @@ let attached = [];
 function setMode(next) {
   mode = next; const task = mode === 'task', kind = $('#kind').value || 'build', box = $('#composer').text;
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
-  $('#attach').hidden = !task || NOTEXT.includes(kind); $('#more').hidden = !task; if (!task) openOptions(false); $('#send').textContent = task ? 'Starten' : 'Senden';
+  $('#attach').hidden = !task || NOTEXT.includes(kind); $('#more').hidden = !task; $('#talk').hidden = task || !talk?.can; if (!task) openOptions(false); $('#send').textContent = task ? 'Starten' : 'Senden';
   box.placeholder = task ? HINT[kind] : 'Frage eingeben'; box.maxLength = task ? 20000 : 4000; box.required = !(task && NOTEXT.includes(kind));
   $('#composer').compare.closest('label').hidden = !['build', 'design'].includes(kind); renderAttached(); showEstimate();
 }

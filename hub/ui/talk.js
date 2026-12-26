@@ -1,7 +1,7 @@
 /** Frei sprechen: zuhören, abschicken, vorlesen, wieder zuhören. Zuhören und Vorlesen macht der Browser. */
 export function createTalk(button, {api, now, toast, chosen}) {
   const Speech = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition, voice = globalThis.speechSynthesis; let on = false, ear = null, waiting = null, wish = null, quiet = 0;
-  button.hidden = !Speech || !voice; if (button.hidden) return {heard() {}};
+  button.hidden = !Speech || !voice; if (button.hidden) return {can: false, heard() {}};
   const clean = text => text.replace(/```[\s\S]*?```/g, ' Code steht im Chat. ').replace(/https?:\/\/\S+/g, 'Link').replace(/[*`#_>|]/g, '').replace(/\n+/g, '. ').slice(0, 900);
   /** Liest vor und hört danach wieder zu. Beim Vorlesen ist das Mikrofon aus, sonst hört RED Loop sich selbst. */
   const say = text => { if (!on) return; const u = new SpeechSynthesisUtterance(clean(text)); u.lang = 'de-DE'; let over = false; const next = () => { if (!over) { over = true; listen(); } }; u.onend = u.onerror = next; voice.cancel(); voice.speak(u); };
@@ -21,5 +21,5 @@ export function createTalk(button, {api, now, toast, chosen}) {
   }
   function stop() { on = false; wish = waiting = null; quiet = 0; button.setAttribute('aria-pressed', 'false'); button.setAttribute('aria-label', 'Gespräch führen'); button.title = 'Gespräch führen'; ear?.abort(); voice.cancel(); }
   button.onclick = () => { if (on) return stop(); on = true; button.setAttribute('aria-pressed', 'true'); button.setAttribute('aria-label', 'Gespräch beenden'); button.title = 'Gespräch beenden'; say('Ich höre.'); };
-  return {/** Neue Antwort im Chat? */ heard() { if (waiting === null || !on) return; const {chat, thinking} = now().state, last = chat.at(-1); if (!thinking && last?.who === 'ai' && last.at > waiting) { waiting = null; say(last.text); } }};
+  return {can: true, /** Neue Antwort im Chat? */ heard() { if (waiting === null || !on) return; const {chat, thinking} = now().state, last = chat.at(-1); if (!thinking && last?.who === 'ai' && last.at > waiting) { waiting = null; say(last.text); } }};
 }

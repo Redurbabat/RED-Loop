@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><style name="App" parent="android:Theme.DeviceDefault.DayNight"><item name="android:windowActionBar">false</item><item name="android:windowNoTitle">true</item><item name="android:colorAccent">@color/rot</item><item name="android:windowBackground">@color/seite</item><item name="android:statusBarColor">@color/seite</item><item name="android:navigationBarColor">@color/seite</item><item name="android:windowLightStatusBar">@bool/hell</item></style><bool name="hell">true</bool></resources>
