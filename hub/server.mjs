@@ -10,12 +10,14 @@ import {expandHome, openStore} from './lib/store.mjs';
 import {GitHub} from './lib/github.mjs';
 import {pickSkills} from './lib/skills.mjs';
 import {answerMcp} from './lib/mcp-server.mjs';
-import {askCode, homeStatus, homeUrl, takeCode} from './lib/home.mjs';
+import {askCode, homeMore, homeStatus, homeUrl, takeCode} from './lib/home.mjs';
 import {crashTask, findCrashes, parseCrash} from './lib/crash.mjs';
 import {canSandbox} from './lib/sandbox.mjs';
 import {Hub, testLine, LABEL} from './lib/hub.mjs';
 import {ENGINES} from './lib/engines.mjs';
 import {BUILTIN, KINDS, ROLES, SKILLS, STEPS} from './lib/roles.mjs';
+import {Push} from './lib/push.mjs';
+import {brief, order} from './lib/shortcut.mjs';
 import {createTelegram} from './lib/telegram.mjs';
 import {browse, findRepos, readImage} from './lib/files.mjs';
 import {diffOf, repoStatus} from './lib/git.mjs';
@@ -27,12 +29,12 @@ import {Passkeys} from './lib/passkey.mjs';
 import {autostartOn, checkSetup, notifyDesktop, setAutostart} from './lib/mac.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
-const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
 
 const MEDIA = {mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', pdf: 'application/pdf'};
-export function createServer({hub, telegram, port, github = new GitHub(hub.config)}) {
+export function createServer({hub, telegram, port, github = new GitHub(hub.config), push: phone = new Push(hub.store, {log: (level, text) => hub.log(level, text)})}) {
   let homeCode = null, homeLast = null; const passkeys = new Passkeys(hub.config.passkeys);
   const hostName = host => host.replace(/:\d+$/, '').toLowerCase(), device = agent => /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Mac/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : 'Browser';
   /** Ist Face ID oder Touch ID eingerichtet, geht ohne Bestätigung nichts nach aussen. */
@@ -144,13 +146,18 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/finds/:id': ({id, body}) => body.action === 'weg' ? hub.hideFind(id) : hub.useFind(id, body.action === 'claude' ? 'build' : 'local'),
     'GET /api/mcp': () => ({...config.mcp, port: port || server.address().port}),
     'PUT /api/mcp': async ({body}) => { for (const key of ['enabled', 'write']) if (typeof body[key] === 'boolean') config.mcp[key] = body[key]; if (!config.mcp.token || body.renew === true) config.mcp.token = randomBytes(32).toString('hex'); await hub.store.saveConfig(); return routes['GET /api/mcp'](); },
-    'GET /api/home': async () => { const {url, token} = config.homeServer; if (homeCode) return {url: homeCode.url, code: homeCode.code}; if (!token) return {url, connected: false}; try { homeLast = {at: Date.now(), ...await homeStatus(config.homeServer)}; return {url, connected: true, ok: true, status: homeLast}; } catch (error) { return {url, connected: true, ok: false, note: error.message, status: homeLast}; } },
+    'GET /api/home': async () => { const {url, token} = config.homeServer; if (homeCode) return {url: homeCode.url, code: homeCode.code}; if (!token) return {url, connected: false}; try { { const [status, more] = await Promise.all([homeStatus(config.homeServer), homeMore(config.homeServer)]); homeLast = {at: Date.now(), ...status, ...more}; } return {url, connected: true, ok: true, status: homeLast}; } catch (error) { return {url, connected: true, ok: false, note: error.message, status: homeLast}; } },
     'POST /api/home': async ({body}) => { const url = homeUrl(String(body.url ?? '').trim()); homeCode = {url, code: await askCode(url)}; return {url, code: homeCode.code}; },
     'POST /api/home/claim': async () => { if (!homeCode) throw fail(400, 'Bitte zuerst einen Code holen'); let token; try { token = await takeCode(homeCode.url, homeCode.code); } catch (error) { homeCode = null; throw error; } if (!token) return {waiting: true}; config.homeServer = {url: homeCode.url, token}; homeCode = null; await hub.store.saveConfig(); return {waiting: false}; },
     'DELETE /api/home': async () => { homeCode = homeLast = null; config.homeServer = {url: '', token: ''}; await hub.store.saveConfig(); },
     'GET /api/projects/:id/crashes': async ({id}) => ({list: await findCrashes(hub.project(id))}),
     'POST /api/projects/:id/crashes': async ({id, body}) => { hub.project(id); const crash = body.text ? parseCrash(String(body.text)) : body.crash; if (!crash?.frames?.length) throw fail(400, 'Das ist kein lesbarer Absturzbericht von Apple (.ips oder .crash)'); return {id: (await hub.addTask({project: id, kind: 'build', text: crashTask({...crash, app: String(crash.app), version: String(crash.version), system: String(crash.system), reason: String(crash.reason), frames: crash.frames.slice(0, 25)}).slice(0, 20_000)})).id}; },
     'GET /api/admin': async () => { let size = 0; for (const f of ['config', 'state', 'stats', 'board', 'local']) size += (await stat(path.join(hub.store.home, `${f}.json`)).catch(() => ({size: 0}))).size; return {uptime: process.uptime() * 1000, memory: process.memoryUsage().rss, data: size, node: process.versions.node, backup: (await hub.store.listBackups()).find(n => /\d$/.test(n)) ?? null, worktrees: (await readdir(path.join(hub.store.home, 'worktrees')).catch(() => [])).length, telegram: telegram.ready(), mcp: config.mcp.enabled, sandbox: config.sandbox && canSandbox(), problems: hub.logs.filter(l => ['error', 'warn'].includes(l.level)).slice(-30).reverse()}; },
+    'GET /api/phone': async ({host, url}) => ({key: await phone.key(), devices: phone.list(), shortcut: config.shortcutKey, remote: config.remoteHost ? `https://${config.remoteHost}` : '', widget: url.searchParams.has('widget') && config.shortcutKey ? (await readFile(path.join(UI, 'widget.js.txt'), 'utf8')).replace('__ADRESSE__', config.remoteHost ? `https://${config.remoteHost}` : `http://${host}`).replace('__SCHLUESSEL__', config.shortcutKey) : null}),
+    'POST /api/phone/push': async ({body}) => { const added = await phone.add(body, actor.getStore().by.split(',')[0]); hub.protocol('Gerät für Mitteilungen hinzugefügt'); return added; },
+    'POST /api/phone/test': async () => { if (!phone.list().length) throw fail(400, 'Noch kein Gerät eingerichtet'); if (!await phone.send('RED Loop ist verbunden\nSo sehen deine Mitteilungen aus.')) throw fail(400, 'Die Mitteilung kam nicht durch. Der Grund steht im Protokoll auf der Übersicht'); },
+    'DELETE /api/phone/:id': ({id}) => phone.remove(id),
+    'POST /api/phone/key': async ({body}) => { config.shortcutKey = body.on === false ? '' : randomBytes(24).toString('hex'); await hub.store.saveConfig(); hub.protocol(config.shortcutKey ? 'Schlüssel für Kurzbefehle neu gemacht' : 'Zugang für Kurzbefehle ausgeschaltet'); },
     'POST /api/pause': ({body}) => hub.pauseAll(Boolean(body.paused)),
     'POST /api/engines/refresh': () => hub.refreshEngines(),
     'POST /api/telegram/test': async () => { if (!await telegram.send('RED Loop ist verbunden.')) throw fail(400, 'Nachricht konnte nicht gesendet werden. Schlüssel und Chat-Nummer prüfen'); },
@@ -203,7 +210,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       const host = request.headers.host ?? '', actual = port || server.address().port;
       if (![`127.0.0.1:${actual}`, `localhost:${actual}`, ...(config.remoteHost ? [config.remoteHost.toLowerCase()] : [])].includes(host.toLowerCase())) throw fail(421, 'Unbekannte Adresse');
       const url = new URL(request.url, 'http://hub'), {method} = request;
-      if (!['GET', 'HEAD'].includes(method) && url.pathname !== '/mcp') {
+      if (!['GET', 'HEAD'].includes(method) && url.pathname !== '/mcp' && !url.pathname.startsWith('/kurz/')) {
         const origin = request.headers.origin;
         if (!origin || !URL.canParse(origin) || new URL(origin).host.toLowerCase() !== host.toLowerCase()) throw fail(403, 'Fremde Herkunft');
       }
@@ -218,6 +225,14 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         if (request.headers.origin || !config.mcp.enabled || !config.mcp.token || !same(request.headers.authorization ?? '', `Bearer ${config.mcp.token}`)) throw fail(401, 'Kein Zugang');
         if (method !== 'POST') throw fail(405, 'Nur POST');
         const answer = await answerMcp(hub, await readBody(request)); if (answer) return send(200, answer); response.writeHead(202, HEADERS); return response.end();
+      }
+      if (url.pathname.startsWith('/kurz/')) {
+        // Eigener Schlüssel, nie das Cookie. Fremde Webseiten schicken immer eine Herkunft mit und bleiben draussen.
+        if (request.headers.origin || !config.shortcutKey || !same(request.headers.authorization ?? '', `Bearer ${config.shortcutKey}`)) throw fail(401, 'Der Schlüssel stimmt nicht');
+        const what = `${method} ${url.pathname.slice(6)}`; if (what === 'GET status') return send(200, brief(hub));
+        if (what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
+        if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }
+        throw fail(404, 'Nicht gefunden');
       }
       const cookie = request.headers.cookie?.match(/(?:^|;\s*)red_loop=([0-9a-f]+)/)?.[1] ?? '';
       if (!same(cookie, session)) throw fail(401, 'Bitte anmelden');
@@ -263,7 +278,8 @@ async function main() {
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
     return 'Befehle: /status, /pause, /weiter';
   }});
-  hub.notify = (text, options) => { if (store.config.desktop) notifyDesktop(text); return telegram.send(text, options); };
+  const phone = new Push(store, {log: (level, text) => hub.log(level, text)});
+  hub.notify = (text, options) => { if (store.config.desktop) notifyDesktop(text); if (store.config.push.devices.length) phone.send(text, options).catch(error => hub.log('warn', `Mitteilungen: ${error.message}`)); return telegram.send(text, options); };
   const server = createServer({hub, telegram, port});
   server.on('error', async error => {
     // Läuft RED Loop schon im Hintergrund, öffnet der Doppelklick einfach das Dashboard.

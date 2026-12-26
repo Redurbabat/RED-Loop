@@ -14,7 +14,13 @@ export const takeCode = async (url, code) => { const {status, data} = await call
 const number = v => Number.isFinite(v) ? v : null;
 export async function homeStatus({url, token}) {
   const {data: d} = await call(url, '/home/dashboard', {token}), share = (a, b) => number(a) !== null && b > 0 ? Math.round(100 * a / b) : null;
-  return {cpu: number(d.cpu?.percent) === null ? null : Math.round(d.cpu.percent), ram: share(d.memory?.usedBytes, d.memory?.totalBytes), disk: share(d.storage?.totalBytes - d.storage?.availableBytes, d.storage?.totalBytes), free: number(d.storage?.availableBytes), temperature: number(d.temperatureC), uptime: number(d.uptimeSeconds), devices: number(d.devices?.authorizedSessions), services: Object.fromEntries(Object.entries(d.services ?? {}).slice(0, 12).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 30)]))};
+  return {cpu: number(d.cpu?.percent) === null ? null : Math.round(d.cpu.percent), ram: share(d.memory?.usedBytes, d.memory?.totalBytes), disk: share(d.storage?.totalBytes - d.storage?.availableBytes, d.storage?.totalBytes), free: number(d.storage?.availableBytes), temperature: number(d.temperatureC), uptime: number(d.uptimeSeconds), devices: number(d.devices?.authorizedSessions), storage: ['ok', 'warning', 'critical'].includes(d.storageReview?.status) ? d.storageReview.status : null, services: Object.fromEntries(Object.entries(d.services ?? {}).slice(0, 12).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 30)]))};
+}
+
+/** Apps und Geräte. Beides sind nur Namen und Zahlen, nie Inhalte. Ältere Server kennen es noch nicht, dann bleibt es leer. */
+export async function homeMore({url, token}) {
+  const get = route => call(url, route, {token}).then(x => x.data, () => ({})), [a, g] = await Promise.all([get('/home/apps'), get('/konto/geraete')]), text = (v, n = 60) => String(v ?? '').slice(0, n);
+  return {apps: (Array.isArray(a.apps) ? a.apps : []).slice(0, 40).map(x => ({id: text(x.app), name: text(x.name ?? x.label ?? x.app), connected: x.connected === true, sessions: number(x.sessions) ?? 0, objects: number(x.storage?.objects) ?? 0, bytes: number(x.storage?.encodedBytes) ?? 0})), devices: (Array.isArray(g.geraete) ? g.geraete : []).slice(0, 40).map(x => ({name: text(x.geraet), since: text(x.angelegt, 30), own: x.aktuell === true}))};
 }
 
 /** Sicherung auf Red Home: ein Platz pro Wochentag, vor dem Senden verschlüsselt. Der Server sieht nur Zeichensalat. */

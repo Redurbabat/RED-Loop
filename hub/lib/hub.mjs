@@ -290,14 +290,15 @@ export class Hub extends EventEmitter {
   }
 
   report(task) {
+    const to = {url: `/#auftrag=${task.id}`, tag: task.id};
     const name = this.state.projects.find(p => p.id === task.project)?.name ?? '';
     if (task.kind === 'check' && task.status === 'fertig') return;
-    if (task.proposal && task.status === 'freigabe') return this.notify(`Vorschlag bereit: ${task.title}\n${name}\n\n${task.proposal.map((x, i) => `${i + 1}. ${x.text.split('\n')[0]}`).join('\n')}\n\nIm Dashboard bestätigen.`);
-    if (task.status === 'freigabe') return this.notify(`Freigabe nötig: ${task.title}\n${name}\n\n${testLine(task)}\n${cut(task.out.stat ?? '', 700)}\n\n${cut(task.out.develop ?? '', 1500)}${task.notes.length ? `\n\nHinweise:\n${task.notes.join('\n')}` : ''}`, {buttons: [{text: 'Freigeben und pushen', callback_data: `ok:${task.id}:${task.commit}`}], photo: task.photo});
-    if (task.status === 'frage') return this.notify(`Frage an dich: ${task.title}\n${name}\n\n${task.questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n\nIm Dashboard antworten.`);
-    if (task.status === 'fertig') return this.notify(`Fertig: ${task.title}\n\n${cut(task.out.research ?? '', 3000)}`);
-    if (task.status === 'fehler') return this.notify(`Fehler: ${task.title}\n${task.error}`);
-    if (task.status === 'limit') return this.notify(`Limit erreicht: ${task.title}\n${task.resumeAt ? `Geht weiter um ${new Date(task.resumeAt).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'})}` : 'Bitte später von Hand fortsetzen'}`);
+    if (task.proposal && task.status === 'freigabe') return this.notify(`Vorschlag bereit: ${task.title}\n${name}\n\n${task.proposal.map((x, i) => `${i + 1}. ${x.text.split('\n')[0]}`).join('\n')}\n\nIm Dashboard bestätigen.`, to);
+    if (task.status === 'freigabe') return this.notify(`Freigabe nötig: ${task.title}\n${name}\n\n${testLine(task)}\n${cut(task.out.stat ?? '', 700)}\n\n${cut(task.out.develop ?? '', 1500)}${task.notes.length ? `\n\nHinweise:\n${task.notes.join('\n')}` : ''}`, {...to, buttons: [{text: 'Freigeben und pushen', callback_data: `ok:${task.id}:${task.commit}`}], photo: task.photo});
+    if (task.status === 'frage') return this.notify(`Frage an dich: ${task.title}\n${name}\n\n${task.questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n\nIm Dashboard antworten.`, to);
+    if (task.status === 'fertig') return this.notify(`Fertig: ${task.title}\n\n${cut(task.out.research ?? '', 3000)}`, to);
+    if (task.status === 'fehler') return this.notify(`Fehler: ${task.title}\n${task.error}`, to);
+    if (task.status === 'limit') return this.notify(`Limit erreicht: ${task.title}\n${task.resumeAt ? `Geht weiter um ${new Date(task.resumeAt).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'})}` : 'Bitte später von Hand fortsetzen'}`, to);
   }
 
   /** Claude und Codex sind verschiedene Anbieter. Auf ein zweites Konto beim selben Anbieter wird nie gewechselt. */

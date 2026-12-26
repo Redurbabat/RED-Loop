@@ -5,6 +5,7 @@ import {createBoard} from './board.js';
 import {createLand, createNet, DAYS as LAND_DAYS, workHours} from './admin.js';
 import {createDash} from './dash.js';
 import {createConnect, createLocal} from './connect.js';
+import {createPhone, readLink} from './phone.js';
 import {createSafety, prove} from './safety.js';
 
 const $ = s => document.querySelector(s);
@@ -376,7 +377,7 @@ function fillSettings() {
   const f = $('#settings').elements, s = boot.settings;
   f.nightEnabled.checked = s.night.enabled; f.start.value = s.night.start; f.end.value = s.night.end; f.importIssues.checked = s.night.importIssues; f.chatId.value = s.telegram.chatId; f.botToken.value = '';
   for (const k of ['claudeProDir', 'ollamaModel', 'maxFixes', 'remoteHost']) f[k].value = s[k]; f.theme.value = localStorage.getItem('theme') || 'dark';
-  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.questions.checked = s.questions; f.autoSplit.checked = s.autoSplit; f.netMode.value = s.net.mode; f.netHosts.value = s.net.hosts.join('\n'); $('#net-hosts').hidden = s.net.mode !== 'liste'; f.keychain.checked = s.keychain; safety.show(); f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
+  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.questions.checked = s.questions; f.autoSplit.checked = s.autoSplit; f.netMode.value = s.net.mode; f.netHosts.value = s.net.hosts.join('\n'); $('#net-hosts').hidden = s.net.mode !== 'liste'; f.keychain.checked = s.keychain; safety.show(); phone.show(); f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
   $('#mac').hidden = !s.mac; if (s.mac) api('GET', 'autostart').then(({on}) => { $('#autostart').checked = on; }, () => {}); loadBackups();
   $('#telegram-state').textContent = s.telegram.ready ? 'Eingerichtet. Du bekommst Berichte und kannst im Chat freigeben.' : 'Nicht eingerichtet. Berichte erscheinen nur hier.';
   $('#telegram-test').disabled = $('#telegram-off').disabled = !s.telegram.ready;
@@ -457,7 +458,7 @@ $('#range').onclick = e => { if (e.target.dataset.days) { days = Number(e.target
 $('#stats-project').onchange = () => loadStats(true); setInterval(() => { if (!document.hidden && !$('#stats').matches(':hover,:focus-within')) loadStats(); }, 20_000);
 
 /** Das Dashboard: alles Wichtige auf einen Blick, dazu Netz und Landschaft in 3D. */
-let board, net, land, dash, tvNet, connect, local, safety, landscape = null, admin = null, homeInfo = null;
+let board, net, land, dash, tvNet, connect, local, safety, phone, landscape = null, admin = null, homeInfo = null;
 const uptime = s => s >= 86_400 ? `${Math.floor(s / 86_400)} ${Math.floor(s / 86_400) === 1 ? 'Tag' : 'Tage'}` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.max(1, Math.round(s / 60))} min`;
 /** Ein Bogen für Prozent, sonst eine Zahl. */
 function gauge(label, value, note, {share, hot, go} = {}) {
@@ -488,8 +489,8 @@ function gauges() {
 function renderAdmin() {
   const [tone, line] = stateLine(); $('#admin-state').dataset.t = tone; $('#admin-state').textContent = line; keepFocus($('#gauges'), gauges()); dash?.renderProjects();
   const p = $('#problems'); if (admin && !p.contains(document.activeElement)) p.replaceChildren(h('h2', {}, 'Zustand'), h('ul', {className: 'facts-list'}, [['RED Loop läuft seit', uptime(admin.uptime / 1000)], ['Letzte Sicherung', admin.backup ? new Date(`${admin.backup}T12:00`).toLocaleDateString('de-CH') : 'Noch keine'], ['Telegram', admin.telegram ? 'Eingerichtet' : 'Aus'], ['Sandbox', admin.sandbox ? 'An' : 'Aus'], ['Zugang für andere KIs', admin.mcp ? 'An' : 'Aus'], ['Arbeitsordner', String(admin.worktrees)]].map(([k, v]) => h('li', {}, h('span', {}, k), h('b', {}, v)))), h('h3', {}, 'Letzte Meldungen'), admin.problems.length ? h('ul', {className: 'problem-list'}, admin.problems.slice(0, 6).map(x => h('li', {'data-l': x.level}, h('time', {}, clock(x.at)), h('span', {}, x.text.split('\n')[0].slice(0, 160))))) : h('p', {className: 'hint'}, 'Keine Fehler oder Warnungen.'));
-  const s = homeInfo?.status, bar = (label, v, note) => h('li', {'data-hot': v >= 90 ? '' : null}, h('div', {}, h('span', {}, label), h('b', {}, v === null ? '–' : `${v} %`)), v !== null && h('meter', {min: 0, max: 100, value: v, 'aria-label': label}), note && h('small', {}, note));
-  if (homeInfo && !$('#home-card').contains(document.activeElement)) $('#home-card').replaceChildren(h('div', {className: 'chart-head'}, h('h2', {}, 'Red Home'), homeInfo.connected && h('span', {className: 'lamp', 'data-t': homeInfo.ok ? 'ok' : 'bad'}, homeInfo.ok ? `läuft seit ${s.uptime ? uptime(s.uptime) : '–'}` : homeInfo.note)), ...(s ? [h('ul', {className: 'home-bars'}, bar('CPU', s.cpu, s.temperature !== null ? `${Math.round(s.temperature)} °C` : null), bar('RAM', s.ram), bar('Speicher', s.disk, s.free !== null ? `${Math.round(s.free / 1e9)} GB frei` : null))] : [h('p', {className: 'hint'}, homeInfo.connected ? 'Noch keine Werte.' : 'Verbinde deinen Server, dann siehst du hier CPU, RAM und Speicher.'), !homeInfo.connected && h('div', {}, h('a', {className: 'button', href: '#verbindungen'}, 'Red Home verbinden'))].filter(Boolean)));
+  const s = homeInfo?.status, bar = (label, v, note) => h('li', {'data-hot': v >= 90 ? '' : null}, h('div', {}, h('span', {}, label), h('b', {}, v === null ? '–' : `${v} %`)), v !== null && h('meter', {min: 0, max: 100, value: v, 'aria-label': label}), note && h('small', {}, note)), on = s?.apps?.filter(a => a.connected) ?? [], service = {sqlite: 'Datenbank', sync: 'Abgleich', redId: 'RED ID', mcp: 'MCP-Zugang'}, row = (k, v, bad) => h('li', {}, h('span', {}, k), h('b', {'data-bad': bad ? '' : null}, v));
+  if (homeInfo && !$('#home-card').contains(document.activeElement)) $('#home-card').replaceChildren(h('div', {className: 'chart-head'}, h('h2', {}, 'Red Home'), homeInfo.connected && h('span', {className: 'lamp', 'data-t': homeInfo.ok ? 'ok' : 'bad'}, homeInfo.ok ? `läuft seit ${s.uptime ? uptime(s.uptime) : '–'}` : homeInfo.note)), ...(s ? [h('ul', {className: 'home-bars'}, bar('CPU', s.cpu, s.temperature !== null ? `${Math.round(s.temperature)} °C` : null), bar('RAM', s.ram), bar('Speicher', s.disk, s.free !== null ? `${Math.round(s.free / 1e9)} GB frei` : null)), h('ul', {className: 'facts-list'}, Object.entries(s.services ?? {}).map(([k, v]) => row(service[k] ?? k, ['ready', 'enabled'].includes(v) ? 'Läuft' : v === 'disabled' ? 'Aus' : v, !['ready', 'enabled', 'disabled'].includes(v))), s.storage && s.storage !== 'ok' && row('Speicherplatz', s.storage === 'critical' ? 'Fast voll' : 'Wird knapp', true), s.apps?.length > 0 && row('Apps verbunden', `${on.length} von ${s.apps.length}`), s.devices?.length > 0 && row('Geräte angemeldet', String(s.devices.length))), (on.length > 0 || s.devices?.length > 0) && h('details', {'data-id': 'home', open: $('#home-card details')?.open}, h('summary', {}, 'Apps und Geräte'), h('ul', {className: 'facts-list'}, on.map(a => row(a.name, `${a.sessions} ${a.sessions === 1 ? 'Gerät' : 'Geräte'}`)), (s.devices ?? []).slice(0, 12).map(d => row(d.name, d.own ? 'Diese Verbindung' : 'Angemeldet'))))].filter(Boolean) : [h('p', {className: 'hint'}, homeInfo.connected ? 'Noch keine Werte.' : 'Verbinde deinen Server, dann siehst du hier CPU, RAM und Speicher.'), !homeInfo.connected && h('div', {}, h('a', {className: 'button', href: '#verbindungen'}, 'Red Home verbinden'))].filter(Boolean)));
   net?.wake();
 }
 async function loadAdmin() { if (!boot || $('#auswertung').hidden || document.hidden) return; renderAdmin(); await Promise.all([api('GET', 'admin').then(x => { admin = x; }, () => {}), api('GET', 'home').then(x => { homeInfo = x; }, () => {})]); renderAdmin(); }
@@ -542,7 +543,14 @@ function route() {
   $('nav').hidden = $('#find-all').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
   if (view === 'auswertung') loadStats(true); if (view === 'projekte') loadHealth(); if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
 }
-addEventListener('hashchange', route);
+/** Aus einer Mitteilung oder von einem Knopf in Red Home. */
+function followLink() {
+  const to = boot && readLink(location.hash); if (!to) return false; history.replaceState(null, '', '#uebersicht'); route();
+  if (to.task) { state.tasks.some(t => t.id === to.task) ? showTask(to.task) : toast('Diesen Auftrag gibt es nicht mehr'); return true; }
+  const plain = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), p = to.project && state.projects.find(x => plain(x.name) === plain(to.project)), box = $('#composer').text; if (boot.kinds[to.kind] && !boot.kinds[to.kind].hidden) $('#kind').value = to.kind; if (p) $('#composer').project.value = p.id;
+  setMode('task'); box.value = to.text; box.focus(); toast(to.project && !p ? `Projekt «${to.project}» gibt es hier nicht. Bitte wählen` : to.text ? 'Vorbereitet. Schau ihn an und starte ihn selbst' : 'Was soll gebaut werden?'); return true;
+}
+addEventListener('hashchange', () => followLink() || route()); navigator.serviceWorker?.addEventListener('message', e => { if (typeof e.data?.open === 'string') { history.replaceState(null, '', e.data.open || '#uebersicht'); followLink() || route(); } });
 const link = (text, bad) => { $('#link').textContent = text; bad ? $('#link').dataset.bad = '' : delete $('#link').dataset.bad; };
 
 async function start() {
@@ -551,11 +559,11 @@ async function start() {
   $('#kind').replaceChildren(...Object.entries(boot.kinds).filter(([, k]) => !k.hidden).map(([id, k]) => h('option', {value: id}, k.label)));
   if (!board) {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
-    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx);
+    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); phone = createPhone($('#phone'), ctx);
     net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape}); tvNet = createNet($('#tv-net'), {now: ctx.now, open: () => {}});
     dash = createDash({...ctx, light, gauges, stateLine, keepFocus, openProject: id => { chosen = id; location.hash = 'projekte'; showProject(id); }});
   }
-  renderSystem(boot.system); render(); setMode(mode); route();
+  renderSystem(boot.system); render(); setMode(mode); followLink() || route();
   const events = new EventSource('/api/events'); let lost = false;
   events.onopen = async () => { link('Verbunden'); if (lost) { lost = false; try { const fresh = await api('GET', 'boot'); boot.settings = fresh.settings; logs = fresh.logs; renderLog(true); } catch { /* nächster Versuch folgt */ } } };
   events.onerror = () => { lost = true; link('Verbindung verloren', true); if (events.readyState === 2) setTimeout(() => location.reload(), 4000); };

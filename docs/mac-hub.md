@@ -69,7 +69,7 @@ Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
 - **Apps über MCP:** Adresse oder Programm eintragen. Am Anfang sind nur Werkzeuge erlaubt, die laut App nichts ändern. Diese Angabe kommt von der App selbst. Ein Programm läuft mit deinen Rechten.
 - **Skills:** werden aus den Ordnern von Claude und Codex, den Projekten und eigenen Ordnern gelesen.
 - **Zugang für andere KIs:** RED Loop ist selbst ein MCP-Server. Nach dem Einschalten stehen die fertigen Befehle für Claude Code und Codex da. Lesen und Starten sind getrennt erlaubt, freigeben kannst nur du.
-- **Red Home:** Adresse eintragen, RED Loop zeigt einen Code. Auf dem Server freigeben, mit den gleichen Umgebungsvariablen wie der laufende Dienst:
+- **Red Home:** Das Dashboard zeigt Leistung, Dienste, verbundene Apps und angemeldete Geräte. Adresse eintragen, RED Loop zeigt einen Code. Auf dem Server freigeben, mit den gleichen Umgebungsvariablen wie der laufende Dienst:
 
 ```bash
 node --experimental-strip-types server/home-server.ts approve-device CODE
@@ -151,6 +151,11 @@ tailscale serve --bg 7878
 ```
 
 Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone» eintragen, die Adresse auf dem iPhone öffnen und den Zugangsschlüssel aus dem Terminal-Link einfügen. Nicht öffentlich freigeben: Wer den Schlüssel hat, kann auf dem Mac Aufträge starten.
+
+- **Mitteilungen:** RED Loop in Safari öffnen, «Teilen», «Zum Home-Bildschirm», von dort starten und unter Einstellungen einschalten. Der Text ist bis zum Gerät verschlüsselt. Ein Tipp öffnet den Auftrag.
+- **Siri, Kurzbefehle und Widget:** brauchen einen eigenen Schlüssel aus den Einstellungen. Er kann den Stand lesen, Aufträge anlegen und pausieren, aber nichts freigeben. Die Schritte stehen dort. Das Widget läuft in der App Scriptable.
+- **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion selbst ist noch kein Knopf eingebaut.
+- **Eigene App:** `hub/iphone/RedLoop.xcodeproj` in Xcode 16 oder neuer öffnen, bei beiden Zielen dein Team wählen, iPhone anstecken, starten. Enthält Stand, neuen Auftrag, das ganze RED Loop, Widget und Siri («Auftrag an RED Loop», «Stand von RED Loop»). Face ID für Freigaben geht darin vermutlich nicht, dafür die Version auf dem Home-Bildschirm nehmen. **Noch nie gebaut**, weil es Swift hier nicht gibt.
 
 ## Sicherheit
 

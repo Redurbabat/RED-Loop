@@ -1,0 +1,28 @@
+// RED Loop Widget für die App Scriptable (kostenlos im App Store).
+// Neues Skript anlegen, das hier einfügen, «RED Loop» nennen. Danach Scriptable-Widget auf den Home-Bildschirm legen und dieses Skript wählen.
+const ADRESSE = '__ADRESSE__', SCHLUESSEL = '__SCHLUESSEL__';
+
+async function lade() {
+  const datei = FileManager.local(), pfad = datei.joinPath(datei.cacheDirectory(), 'red-loop.json');
+  try {
+    const r = new Request(`${ADRESSE}/kurz/status`); r.headers = {Authorization: `Bearer ${SCHLUESSEL}`}; r.timeoutInterval = 8;
+    const d = await r.loadJSON(); if (d.error) throw new Error(d.error);
+    datei.writeString(pfad, JSON.stringify({...d, at: Date.now()})); return {...d, at: Date.now()};
+  } catch (e) { return datei.fileExists(pfad) ? {...JSON.parse(datei.readString(pfad)), alt: true} : {fehlt: true}; }
+}
+const farbe = (hell, dunkel) => Color.dynamic(new Color(hell), new Color(dunkel));
+const TEXT = farbe('#23222a', '#eceef4'), LEISE = farbe('#5c5a66', '#a3a9ba'), ROT = farbe('#b81f40', '#ff6480'), GRUEN = farbe('#1f6b49', '#5ee6a8');
+const d = await lade(), klein = config.widgetFamily === 'small', w = new ListWidget(); w.backgroundColor = farbe('#fffaf0', '#151824'); w.url = `${ADRESSE}/`;
+const zeile = (t, groesse, f = TEXT, fett = false) => { const x = w.addText(t); x.font = fett ? Font.semiboldSystemFont(groesse) : Font.systemFont(groesse); x.textColor = f; x.lineLimit = 1; x.minimumScaleFactor = 0.8; return x; };
+zeile('RED Loop', 13, LEISE, true); w.addSpacer(6);
+if (d.fehlt) { zeile('Nicht erreichbar', 15, ROT, true); zeile('Tailscale an? Mac wach?', 12, LEISE); }
+else {
+  zeile(d.pause ? 'Pause' : d.laufen ? `${d.laufen} ${d.laufen === 1 ? 'läuft' : 'laufen'}` : 'Bereit', 22, d.laufen ? ROT : TEXT, true);
+  zeile(d.warten ? `${d.warten} ${d.warten === 1 ? 'wartet' : 'warten'} auf dich` : 'Nichts offen', 14, d.warten ? ROT : GRUEN);
+  if (d.fehler) zeile(`${d.fehler} Fehler`, 14, ROT);
+  if (!klein) { w.addSpacer(8); for (const a of d.auftraege.slice(0, config.widgetFamily === 'large' ? 5 : 2)) { zeile(a.titel, 14, TEXT, true); zeile(`${a.projekt}, ${a.status}`, 12, LEISE); } }
+  w.addSpacer(); const uhr = new DateFormatter(); uhr.useShortTimeStyle(); zeile(`${d.alt ? 'Alter Stand' : 'Stand'} ${uhr.string(new Date(d.at))}${d.kontingent === null ? '' : `, Kontingent ${d.kontingent} %`}`, 11, LEISE);
+}
+w.refreshAfterDate = new Date(Date.now() + 10 * 60000);
+if (config.runsInWidget) Script.setWidget(w); else await w.presentMedium();
+Script.complete();
