@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'hub/**'
+      - '!hub/companion/**'
       - 'tests/mac-hub*'
       - 'RED-Loop-*'
       - '.github/workflows/hub-mac.yml'
@@ -27,6 +28,21 @@ jobs:
           node-version: 22
       - name: Hub tests
         run: node --test --test-timeout=90000 --test-reporter=spec tests/mac-hub*.test.mjs
+      - name: Install, start the app and see the menu bar
+        if: always()
+        run: |
+          export RED_LOOP_FOLDER="$HOME/probe/RED-Loop" RED_LOOP_APPS="$HOME/probe/Apps" RED_LOOP_SOURCE="$GITHUB_WORKSPACE" RED_LOOP_NO_START=1
+          ./RED-Loop-Installieren.command < /dev/null
+          plutil -lint "$RED_LOOP_APPS/RED Loop.app/Contents/Info.plist"; test -s "$RED_LOOP_APPS/RED Loop.app/Contents/Resources/red-loop.icns"
+          open "$RED_LOOP_APPS/RED Loop.app"
+          for i in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:7878/ && break; sleep 1; done
+          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7878/
+          sleep 6; pgrep -fl 'osascript -l JavaScript' | cut -c1-80; mkdir -p "$RUNNER_TEMP/bild"; screencapture -x "$RUNNER_TEMP/bild/mac.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-bild
+          path: ${{ runner.temp }}/bild
   walker:
     runs-on: macos-15
     timeout-minutes: 30

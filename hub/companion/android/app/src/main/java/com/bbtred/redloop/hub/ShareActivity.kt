@@ -29,7 +29,7 @@ class ShareActivity : Activity() {
         later({ Hub(access).status().projects }) { r -> r.onSuccess { project.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, it); project.visibility = if (it.size > 1) View.VISIBLE else View.GONE }.onFailure(fail) }
     }
     private fun small(uri: Uri): ByteArray {
-        val bitmap = if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val big = maxOf(info.size.width, info.size.height); if (big > 2600) d.setTargetSize(maxOf(1, info.size.width * 2600 / big), maxOf(1, info.size.height * 2600 / big)) } else contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) }
+        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val big = maxOf(info.size.width, info.size.height); if (big > 2600) d.setTargetSize(maxOf(1, info.size.width * 2600 / big), maxOf(1, info.size.height * 2600 / big)) }
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 }

@@ -172,8 +172,17 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 
 - **Mitteilungen:** RED Loop in Safari öffnen, «Teilen», «Zum Home-Bildschirm», von dort starten und unter Einstellungen einschalten. Der Text ist bis zum Gerät verschlüsselt. Ein Tipp öffnet den Auftrag.
 - **Siri, Kurzbefehle und Widget:** brauchen einen eigenen Schlüssel aus den Einstellungen. Er kann den Stand lesen, Aufträge anlegen und pausieren, aber nichts freigeben. Die Schritte stehen dort. Das Widget läuft in der App Scriptable.
-- **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion selbst ist noch kein Knopf eingebaut.
-- **Eigene App:** `hub/iphone/RedLoop.xcodeproj` in Xcode 16 oder neuer öffnen, bei beiden Zielen dein Team wählen, iPhone anstecken, starten. Enthält Stand, neuen Auftrag, das ganze RED Loop, Widget und Siri («Auftrag an RED Loop», «Stand von RED Loop»). Face ID für Freigaben geht darin vermutlich nicht, dafür die Version auf dem Home-Bildschirm nehmen. **Noch nie gebaut**, weil es Swift hier nicht gibt.
+- **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion selbst ist noch kein Knopf eingebaut, dafür gibt es das Lesezeichen unten.
+- **Bildschirmfoto teilen:** Die Schritte für den Kurzbefehl stehen in den Einstellungen. Danach im Teilen-Menü wählen, und aus dem Bild wird ein Auftrag.
+- **Lesezeichen «An RED Loop»** (Einstellungen): Text in Redion oder auf irgendeiner Seite markieren, Lesezeichen drücken. RED Loop öffnet sich mit dem Text als Auftrag.
+
+## Begleiter-Apps
+
+Beide brauchen die private Adresse und den Schlüssel aus «Siri, Kurzbefehle und Widget». Freigeben geht darin bewusst nicht.
+
+- **iPhone und Apple Watch:** `hub/companion/ios/RedLoopHub.xcodeproj` in Xcode 16 oder neuer öffnen, bei allen vier Zielen dein Team wählen, iPhone anstecken, starten. Enthält Stand, Auftrag, Pause, Not-Stopp, das ganze RED Loop, Widget, Siri, «Teilen, An RED Loop» und die Live-Anzeige auf dem Sperrbildschirm. Die Watch fragt über das iPhone und hat keinen eigenen Schlüssel.
+- **Live-Anzeige:** Ohne Push-Schlüssel erneuert sie sich nur, solange die App offen ist. Mit einem Schlüssel von developer.apple.com (Einstellungen, «Apple-Konto») schickt RED Loop den Stand über Apple. Dabei gehen Titel und Projekt des Auftrags an Apple. Die Mitgliedschaft im Entwicklerprogramm kostet 99 Dollar im Jahr.
+- **Android** (ab Version 10): `hub/companion/android` in Android Studio öffnen und starten, oder die fertige Testdatei `app-debug.apk` aus dem Lauf «RED Loop companion apps» auf GitHub laden. Enthält Stand, Auftrag, Pause, Not-Stopp, Teilen, Widget und eine Mitteilung, wenn etwas wartet. Im Hintergrund schaut Android nur etwa alle 15 Minuten nach.
 
 ## Geführte Einrichtung
 
@@ -245,6 +254,20 @@ Mac und Windows arbeiten zusammen. Beide brauchen RED Loop und eine private Adre
 - **Ollama teilen:** Der schwächere Rechner lässt auf dem stärkeren rechnen. Modelle laden oder löschen kann er dort nicht.
 
 Der andere Rechner hat einen eigenen Schlüssel. Er kann hier Aufträge anlegen, pausieren und stoppen, aber nichts freigeben, löschen oder an Zugängen ändern.
+
+## Inhalte und Berichte
+
+- **Gespräch:** Der Knopf mit der Welle im Assistenten hört zu, schickt die Frage ab, liest die Antwort vor und hört wieder zu. Gibt es nur in Browsern mit Spracherkennung.
+- **Bilder malen:** Die KI schreibt die Beschreibung, das Bild entsteht auf deinem Rechner mit Draw Things oder Stable Diffusion (Einstellungen, «Malprogramm für Bilder»).
+- **Vorschauvideo:** aus den Bildern der App, mit weichen Übergängen. MP4 braucht `ffmpeg`.
+- **Übersetzen:** Sprachdateien der App. Fehlende Schlüssel und Platzhalter prüft RED Loop selbst.
+- **Webseite:** eine fertige Seite auf Deutsch und Englisch, mit Bildern der App und dem Link in den App Store.
+- **Neuigkeiten:** Text für den App Store aus den Änderungen seit der letzten Version.
+- **Bewertungen:** liest die Bewertungen aus fünf App Stores und schlägt Aufträge vor. Braucht die Nummer der App (Projekte).
+- **Abstürze:** sammelt Berichte aus Xcode und TestFlight, fasst gleiche zusammen und schlägt Aufträge vor. TestFlight braucht einen Schlüssel von App Store Connect.
+- **Monatsbericht:** am Ersten unter Auswertung und über Telegram.
+
+Vorschläge starten nie von selbst, du bestätigst sie zuerst.
 
 ## Bildvergleich
 

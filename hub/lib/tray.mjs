@@ -26,7 +26,8 @@ function show() { const s = ask('GET', 'status'); if (!s) return; paused = s.pau
 ObjC.registerSubclass({name: 'RedTray', methods: {'oeffnen:': {types: ['void', ['id']], implementation: () => { $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString(base)); }}, 'pause:': {types: ['void', ['id']], implementation: () => { ask('POST', 'pause', JSON.stringify({an: !paused})); show(); }}, 'stopp:': {types: ['void', ['id']], implementation: () => { ask('POST', 'stopp', '{}'); show(); }}, 'beenden:': {types: ['void', ['id']], implementation: () => { ask('POST', 'beenden', '{}'); app.terminate(null); }}, 'takt:': {types: ['void', ['id']], implementation: () => { if ($.getppid() === 1) app.terminate(null); show(); }}}});
 ObjC.bindFunction('getppid', ['int', []]); const target = $.RedTray.alloc.init, add = (title, action) => { const m = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(title, action, ''); if (action) m.target = target; menu.addItem(m); return m; };
 state = add('RED Loop', null); menu.addItem($.NSMenuItem.separatorItem); add('Dashboard öffnen', 'oeffnen:'); pause = add('Pause', 'pause:'); add('Not-Stopp', 'stopp:'); menu.addItem($.NSMenuItem.separatorItem); add('RED Loop beenden', 'beenden:'); item.menu = menu; show();
-$.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(5, target, 'takt:', null, true); app.run;
+if (env.RED_LOOP_TRAY_TEST) { const first = ObjC.unwrap(state.title); app.sendActionToFrom('pause:', target, null); console.log('SYMBOL ' + first + ' KLICK ' + paused); }
+else { $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(5, target, 'takt:', null, true); app.run; }
 `;
 export function trayCommand() { if (isWin) return powershell(WIN); if (process.platform === 'darwin') return ['/usr/bin/osascript', ['-l', 'JavaScript', '-e', MAC]]; return null; }
 /** Der Schlüssel gilt nur, solange RED Loop läuft, und darf nur Stand, Pause und Stopp. */

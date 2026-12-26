@@ -29,7 +29,9 @@ jobs:
           test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/Watch/RedLoopWatch.app"
           ls "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/PlugIns"
       - name: Pictures from the simulator
+        timeout-minutes: 12
         run: |
+          set -x
           mkdir -p "$RUNNER_TEMP/bilder"
           APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
           ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone 16")][0])')
@@ -39,6 +41,12 @@ jobs:
             xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 6; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-setup-$look.png"
             SIMCTL_CHILD_RED_DEMO=1 xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 4; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-home-$look.png"
           done
+      - name: Picture from the watch simulator
+        if: always()
+        timeout-minutes: 8
+        run: |
+          set -x
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
           W=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; l=[x["udid"] for k,v in sorted(d.items(), reverse=True) if "watchOS" in k for x in v]; print(l[0] if l else "")')
           if [ -n "$W" ]; then xcrun simctl bootstatus "$W" -b >/dev/null; xcrun simctl install "$W" "$APP/Watch/RedLoopWatch.app"; SIMCTL_CHILD_RED_DEMO=1 xcrun simctl launch "$W" com.bbtred.redloop.hub.watch; sleep 8; xcrun simctl io "$W" screenshot "$RUNNER_TEMP/bilder/watch.png"; fi
       - uses: actions/upload-artifact@v4

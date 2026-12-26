@@ -10,5 +10,12 @@ import SwiftUI
 }
 struct Root: View {
     @EnvironmentObject var model: Model
-    var body: some View { if model.access == nil { NavigationStack { Setup() } } else { NavigationStack { Home() } } }
+    var body: some View {
+        if let access = model.access {
+            TabView {
+                NavigationStack { Home() }.tabItem { Label("Stand", systemImage: "gauge.with.dots.needle.33percent") }
+                Web(address: access.address).ignoresSafeArea(.container, edges: .bottom).tabItem { Label("Alles", systemImage: "square.grid.2x2") }
+            }
+        } else { NavigationStack { Setup() } }
+    }
 }

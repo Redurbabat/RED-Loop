@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "com.bbtred.redloop.hub"
     compileSdk = 35
-    defaultConfig { applicationId = "com.bbtred.redloop.hub"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "1.0" }
+    defaultConfig { applicationId = "com.bbtred.redloop.hub"; minSdk = 29; targetSdk = 35; versionCode = 1; versionName = "1.0" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
