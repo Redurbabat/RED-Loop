@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {createPublicKey, generateKeyPairSync, verify} from 'node:crypto';
 import http from 'node:http';
 import http2 from 'node:http2';
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {execFile} from 'node:child_process';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createServer} from '../hub/server.mjs';
 import {Hub} from '../hub/lib/hub.mjs';
@@ -72,4 +74,12 @@ test('Video: leere Aufnahme wird wiederholt, danach ein klarer Fehler', async ()
   const {film} = await import('../hub/lib/film.mjs'), fake = good => { const b = {takes: 0, page: async () => { const n = ++b.takes; return {html: async () => {}, close: async () => {}, run: async code => { const data = n >= good ? 'A'.repeat(4000) : ''; return code.startsWith('film(') ? 'video/mp4' : code === 'reel.end()' ? data.length : code.startsWith('data.slice') ? data : null; }}; }}; return b; };
   const frames = [{data: Buffer.from([0x89]), ms: 1}], late = fake(2), v = await film(late, frames); assert.equal(late.takes, 2); assert.equal(v.ext, 'mp4'); assert.equal(v.data.length, 3000);
   const never = fake(9); await assert.rejects(film(never, frames), /blieb leer/); assert.equal(never.takes, 3);
+});
+
+test('Chrome schliessen: auch wenn ein Hilfsprogramm die Leitung festhält, bleibt nichts offen', {skip: !findChrome() ? 'Kein Chrome auf diesem Rechner' : process.platform === 'win32' && 'braucht eine Shell'}, async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'red-chrome-zu-')), file = path.join(dir, 'chrome.sh'), note = path.join(dir, 'pid'); t.after(() => { try { process.kill(Number(readFileSync(note, 'utf8'))); } catch { /* schon weg */ } rmSync(dir, {recursive: true, force: true}); });
+  // Der Helfer läuft in einer eigenen Gruppe weiter, wie die von Chrome auf dem Mac.
+  writeFileSync(file, `#!/bin/sh\n"${process.execPath}" -e 'const c = require("child_process").spawn("sleep", ["40"], {detached: true, stdio: ["ignore", "ignore", "inherit"]}); require("fs").writeFileSync(process.argv[1], String(c.pid)); c.unref()' "${note}"\nexec "${findChrome()}" "$@"\n`, {mode: 0o755});
+  const code = `import {openChrome} from ${JSON.stringify(new URL('../hub/lib/chrome.mjs', import.meta.url).href)}; const c = await openChrome({file: ${JSON.stringify(file)}}); await c.close(); console.log('zu');`, start = Date.now();
+  const out = await new Promise((yes, no) => execFile(process.execPath, ['--input-type=module', '-e', code], {timeout: 25_000}, (error, text) => error ? no(error) : yes(text))); assert.match(out, /zu/); assert.ok(Date.now() - start < 25_000); assert.ok(existsSync(note));
 });

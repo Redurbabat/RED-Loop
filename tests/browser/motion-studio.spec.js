@@ -218,6 +218,14 @@ test('focusable canvas supports arrow keys and Home without starting animation',
   await canvas.focus()
   await expect(canvas).toBeFocused()
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  // Focusing scrolls the canvas into view smoothly; measure only once the page has come to rest.
+  await page.evaluate(async () => {
+    for (let still = 0, last = window.scrollY; still < 12;) {
+      await new Promise(requestAnimationFrame)
+      still = window.scrollY === last ? still + 1 : 0
+      last = window.scrollY
+    }
+  })
   const initial = await canvas.evaluate(element => element.toDataURL('image/png'))
   const beforeScroll = await page.evaluate(() => window.scrollY)
 
