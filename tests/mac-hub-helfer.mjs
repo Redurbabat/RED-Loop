@@ -1,11 +1,13 @@
 import {execFileSync} from 'node:child_process';
-import {chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openStore} from '../hub/lib/store.mjs';
 import {Hub} from '../hub/lib/hub.mjs';
 import {isWin, shellFile} from '../hub/lib/windows.mjs';
 
+/** Ganzer Name statt Windows-Kurzname wie RUNNER~1. */
+export const tempDir = name => realpathSync.native(mkdtempSync(path.join(tmpdir(), name)));
 /** Legt ein nachgestelltes Programm ab. Unter Windows zusätzlich als .cmd, wie es npm macht. */
 export function program(bin, name, body) {
   mkdirSync(bin, {recursive: true}); writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(path.join(bin, name), 0o755);
@@ -14,12 +16,12 @@ export function program(bin, name, body) {
 export const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
 export function app(dir, name, files = {'a.js': 'export const a = 1;\n'}) {
   const root = path.join(dir, name); execFileSync('git', ['init', '-q', '-b', 'main', root]);
-  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false']]) sh(root, 'config', k, v);
+  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) sh(root, 'config', k, v);
   for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(root, f)), {recursive: true}); writeFileSync(path.join(root, f), text); } sh(root, 'add', '-A'); sh(root, 'commit', '-qm', 'Start'); return root;
 }
 export const skill = (root, name, does, body = 'Regel eins') => { mkdirSync(path.join(root, name), {recursive: true}); writeFileSync(path.join(root, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${does}\n---\n\n${body}\n`); };
 export async function setup(t, engine, {files, config = {}, skills = []} = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'red-board-')); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 5}));
+  const dir = tempDir('red-board-'); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 15, retryDelay: 100}));
   const roots = path.join(dir, 'skills'); mkdirSync(roots); for (const s of skills) skill(roots, ...s);
   const root = app(dir, 'app', files), store = await openStore(path.join(dir, 'home')); Object.assign(store.config, config);
   const hub = new Hub(store, {engine, skillRoots: [['Test', roots]], probeEngine: async () => ({ready: true, note: 'Bereit'})}); await hub.refreshEngines();

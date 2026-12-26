@@ -7,7 +7,7 @@ import path from 'node:path';
 /** Alles, was unter Windows anders geht. Auf anderen Systemen bleibt `launch` ohne Wirkung. */
 export const isWin = process.platform === 'win32';
 const W = path.win32, system = (env = process.env) => W.join(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows', 'System32');
-const get = (env, name) => env[Object.keys(env).find(k => k.toUpperCase() === name)] ?? '';
+const get = (env, name) => env[Object.keys(env).sort().find(k => k.toUpperCase() === name)] ?? '';
 const POWERSHELL = () => W.join(system(), 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 /** Sucht ein Programm nur im PATH und an den üblichen Orten, nie im Arbeitsordner: Dort könnte die KI eine falsche git.exe ablegen. */

@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {program} from './mac-hub-helfer.mjs';
+import {program, tempDir} from './mac-hub-helfer.mjs';
 import {openStore} from '../hub/lib/store.mjs';
 import {Hub, due, parseProposal} from '../hub/lib/hub.mjs';
 import {imageKind} from '../hub/lib/files.mjs';
@@ -14,11 +14,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
 function app(dir, name) {
   const root = path.join(dir, name); execFileSync('git', ['init', '-q', '-b', 'main', root]);
-  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false']]) sh(root, 'config', k, v);
+  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) sh(root, 'config', k, v);
   writeFileSync(path.join(root, 'a.txt'), 'alt\n'); sh(root, 'add', '-A'); sh(root, 'commit', '-qm', 'Start'); return root;
 }
 async function setup(t, engine, {project = {}, now, config = {}} = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'red-plus-')); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 5}));
+  const dir = tempDir('red-plus-'); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 15, retryDelay: 100}));
   const root = app(dir, 'app'), store = await openStore(path.join(dir, 'home')), messages = []; Object.assign(store.config, config);
   const hub = new Hub(store, {engine, now, probeEngine: async () => ({ready: true, note: 'Bereit'})}); hub.notify = async text => { messages.push(text); };
   await hub.refreshEngines(); const p = await hub.addProject({path: root}); await hub.updateProject(p.id, project);
@@ -136,7 +136,7 @@ test('Pull Request erst nach der Freigabe, einmal, mit genauem Branch', async t 
   const text = readFileSync(log, 'utf8'); assert.equal(text.match(/pr create/g).length, 1); assert.ok(text.includes(`--head ${x.branch}`)); assert.ok(text.includes('$(Zeichen)')); assert.match(text, /Nicht getestet/);
 });
 
-test('iPhone-Bilder: baut einmal, fotografiert jedes Gerät, ein fehlendes Gerät stört nicht', {skip: existsSync('/usr/bin/plutil') && 'nur mit nachgestelltem Xcode'}, async t => {
+test('iPhone-Bilder: baut einmal, fotografiert jedes Gerät, ein fehlendes Gerät stört nicht', {skip: (process.platform === 'win32' || existsSync('/usr/bin/plutil')) && 'nur mit nachgestelltem Xcode'}, async t => {
   const {hub, p, dir} = await setup(t, good), log = path.join(dir, 'x.log'); writeFileSync(path.join(dir, 'bild.png'), PNG);
   fake(t, dir, {xcodebuild: `echo build >> '${log}'; while [ "$1" != -derivedDataPath ]; do shift; done; mkdir -p "$2/Build/Products/Debug-iphonesimulator/Red Fit.app"`, sleep: ':', xcrun: `echo "$2 $3" >> '${log}'; case "$2:$3" in bootstatus:"iPhone X") exit 1;; io:*) cp '${path.join(dir, 'bild.png')}' "$5";; esac`});
   // plutil gibt es nur auf dem Mac, darum steht hier eine Kopie des Skripts mit festem Wert.

@@ -11,13 +11,14 @@ import {claudeArgs, codexArgs, createParser, engineEnv} from '../hub/lib/engines
 import {browse, readImage} from '../hub/lib/files.mjs';
 import {createTelegram} from '../hub/lib/telegram.mjs';
 import {createServer} from '../hub/server.mjs';
+import {tempDir} from './mac-hub-helfer.mjs';
 
 const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
 async function setup(t, engine, {remote = true, project = {}, now} = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'red-hub-')), root = path.join(dir, 'app'), origin = path.join(dir, 'origin.git');
+  const dir = tempDir('red-hub-'), root = path.join(dir, 'app'), origin = path.join(dir, 'origin.git');
   t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}));
   execFileSync('git', ['init', '-q', '-b', 'main', root]);
-  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false']]) sh(root, 'config', k, v);
+  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) sh(root, 'config', k, v);
   writeFileSync(path.join(root, 'a.txt'), 'alt\n'); sh(root, 'add', '-A'); sh(root, 'commit', '-qm', 'Start');
   if (remote) { execFileSync('git', ['init', '-q', '--bare', origin]); sh(root, 'remote', 'add', 'origin', origin); sh(root, 'push', '-q', 'origin', 'main'); }
   const store = await openStore(path.join(dir, 'home')), messages = [];
