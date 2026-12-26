@@ -3,7 +3,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import * as repo from './git.mjs';
 import {run} from './exec.mjs';
-import {ENGINES} from './engines.mjs';
+import {ENGINES, ollamaAt} from './engines.mjs';
 import {ROLES, STEPS} from './roles.mjs';
 import {CodeSearch} from './search.mjs';
 
@@ -17,8 +17,8 @@ export function registerRole(r) { ROLES[r.id] = {label: r.label, group: 'Eigene 
 export const craft = {
   /** Suche nach Bedeutung. Das Modell läuft in Ollama. */
   searcher() {
-    const model = () => (this.engines.ollama.models ?? []).find(m => /embed|bge|minilm/i.test(m)), base = process.env.RED_LOOP_OLLAMA || this.ollamaUrl || 'http://127.0.0.1:11434';
-    return this.codeFinder ??= new CodeSearch({home: this.store.home, embed: async (input, task) => { const m = model(); if (!m) return null; const r = await fetch(`${base}/api/embed`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({model: m, input: /nomic/.test(m) ? input.map(t => `${task}: ${t}`) : input, truncate: true}), signal: AbortSignal.timeout(120_000)}); return r.ok ? (await r.json()).embeddings : null; }});
+    const model = () => (this.engines.ollama.models ?? []).find(m => /embed|bge|minilm/i.test(m));
+    return this.codeFinder ??= new CodeSearch({home: this.store.home, embed: async (input, task) => { const m = model(); if (!m) return null; const {url, headers} = ollamaAt(this.config), r = await fetch(`${url}/api/embed`, {method: 'POST', redirect: 'error', headers: {...headers, 'content-type': 'application/json'}, body: JSON.stringify({model: m, input: /nomic/.test(m) ? input.map(t => `${task}: ${t}`) : input, truncate: true}), signal: AbortSignal.timeout(120_000)}); return r.ok ? (await r.json()).embeddings : null; }});
   },
   async searchCode(id, query) {
     const project = this.project(id), s = this.searcher(), r = await s.find(project, query), model = (this.engines.ollama.models ?? []).some(m => /embed|bge|minilm/i.test(m)); if (model && r.learnt < r.pieces) s.learn(project);

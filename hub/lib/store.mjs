@@ -15,7 +15,7 @@ const defaults = () => ({
   night: {enabled: true, start: '22:00', end: '06:00', importIssues: false},
   roles: Object.fromEntries(Object.entries(ROLES).map(([id, r]) => [id, r.engine])),
   claudeProDir: '~/.claude-pro', ollamaModel: '', maxFixes: 3, remoteHost: '',
-  parallel: 2, fallback: false, autoSkills: true, ownRoles: [], sandbox: false, skillFolders: [], apps: [], reposDir: '~/Developer', mcp: {enabled: false, write: false, token: ''}, homeServer: {url: '', token: ''}, local: {enabled: false, projects: null, auto: false, open: 3}, net: {mode: 'offen', hosts: []}, questions: true, autoSplit: true, keychain: false, passkeys: [], backupKey: '', homeBackup: false, shortcutKey: '', push: {publicKey: '', privateKey: '', devices: []}, desktop: true, weekly: {enabled: true, day: 0, time: '18:00'},
+  parallel: 2, fallback: false, autoSkills: true, ownRoles: [], partner: null, tray: true, sandbox: false, skillFolders: [], apps: [], reposDir: '~/Developer', mcp: {enabled: false, write: false, token: ''}, homeServer: {url: '', token: ''}, local: {enabled: false, projects: null, auto: false, open: 3}, net: {mode: 'offen', hosts: []}, questions: true, autoSplit: true, keychain: false, passkeys: [], backupKey: '', homeBackup: false, shortcutKey: '', push: {publicKey: '', privateKey: '', devices: []}, desktop: true, weekly: {enabled: true, day: 0, time: '18:00'},
 });
 
 async function readJson(file, fallback) {

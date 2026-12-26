@@ -5,7 +5,7 @@ on:
     paths:
       - 'hub/**'
       - 'tests/mac-hub*'
-      - 'RED-Loop-Windows.cmd'
+      - 'RED-Loop-*'
       - '.github/workflows/hub-windows.yml'
   workflow_dispatch:
 

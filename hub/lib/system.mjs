@@ -20,6 +20,6 @@ export async function measure() {
 let awake = null;
 export function keepAwake(on) {
   if (process.platform !== 'darwin' && !isWin) return;
-  if (on && !awake) { const [command, args] = isWin ? powershell(AWAKE) : ['caffeinate', ['-i', '-w', String(process.pid)]]; awake = spawn(command, args, {stdio: 'ignore', windowsHide: true, env: {...process.env, RED_LOOP_PID: String(process.pid)}}); awake.on('error', () => {}); const me = awake; me.on('exit', () => { if (awake === me) awake = null; }); }
+  if (on && !awake) { const [command, args] = isWin ? powershell(AWAKE) : ['caffeinate', ['-i', '-w', String(process.pid)]]; awake = spawn(command, args, {stdio: 'ignore', windowsHide: true, env: {...process.env, RED_LOOP_PID: String(process.pid)}}); awake.on('error', () => {}); awake.unref(); const me = awake; me.on('exit', () => { if (awake === me) awake = null; }); }
   if (!on && awake) { awake.kill(); awake = null; }
 }

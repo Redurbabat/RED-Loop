@@ -6,6 +6,7 @@ import {createLand, createNet, DAYS as LAND_DAYS, workHours} from './admin.js';
 import {createDash} from './dash.js';
 import {createConnect, createLocal} from './connect.js';
 import {createSetup} from './setup.js';
+import {createPartner} from './partner.js';
 import {createPhone, readLink} from './phone.js';
 import {createSafety, prove} from './safety.js';
 
@@ -56,7 +57,7 @@ function render() {
   const select = $('#composer').project, wanted = select.value || localStorage.getItem('project');
   const names = state.projects.map(p => p.id + p.name).join(); if (select.dataset.names !== names) { select.dataset.names = names; select.replaceChildren(...(state.projects.length ? state.projects.map(p => h('option', {value: p.id}, p.name)) : [h('option', {value: ''}, 'Kein Projekt')])); renderTree(); if (state.projects.some(p => p.id === wanted)) select.value = wanted; }
 
-  const rank = {laeuft: 0, frage: 1, freigabe: 1, fehler: 2, limit: 3, pausiert: 3, wartet: 4, gestoppt: 5, fertig: 6, ausgelassen: 7};
+  partner?.draw(); const rank = {laeuft: 0, frage: 1, freigabe: 1, fehler: 2, limit: 3, pausiert: 3, wartet: 4, gestoppt: 5, fertig: 6, ausgelassen: 7};
   const sorted = [...tasks].sort((a, b) => rank[a.status] - rank[b.status] || (a.status === 'wartet' ? b.high - a.high || a.created - b.created : b.updated - a.updated));
   keepFocus($('#tasks'), sorted.length ? sorted.map(t => h('li', {}, h('button', {'data-key': t.id, onclick: () => showTask(t.id)}, h('strong', {}, t.title), h('span', {className: 'tag', 'data-s': t.status}, statusText(t)), h('span', {className: 'tag'}, `${projectName(t.project)}${t.variant ? `, Lösung von ${t.variant}` : ''}`)))) : [h('li', {className: 'hint'}, 'Noch keine Aufträge.')]);
 
@@ -399,7 +400,7 @@ function fillSettings() {
   const f = $('#settings').elements, s = boot.settings;
   f.nightEnabled.checked = s.night.enabled; f.start.value = s.night.start; f.end.value = s.night.end; f.importIssues.checked = s.night.importIssues; f.chatId.value = s.telegram.chatId; f.botToken.value = '';
   for (const k of ['claudeProDir', 'ollamaModel', 'maxFixes', 'remoteHost']) f[k].value = s[k]; f.theme.value = localStorage.getItem('theme') || 'dark';
-  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.questions.checked = s.questions; f.autoSplit.checked = s.autoSplit; f.netMode.value = s.net.mode; f.netHosts.value = s.net.hosts.join('\n'); $('#net-hosts').hidden = s.net.mode !== 'liste'; f.keychain.checked = s.keychain; safety.show(); phone.show(); f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = $('#sandbox-test').disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
+  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.questions.checked = s.questions; f.autoSplit.checked = s.autoSplit; f.netMode.value = s.net.mode; f.netHosts.value = s.net.hosts.join('\n'); $('#net-hosts').hidden = s.net.mode !== 'liste'; f.keychain.checked = s.keychain; safety.show(); phone.show(); partner.draw(); partner.showAbout(); f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = $('#sandbox-test').disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
   $('#mac').hidden = !s.mac && !s.win; if (s.win) windowsTexts(); if (s.mac || s.win) api('GET', 'autostart').then(({on}) => { $('#autostart').checked = on; }, () => {}); loadBackups();
   $('#telegram-state').textContent = s.telegram.ready ? 'Eingerichtet. Du bekommst Berichte und kannst im Chat freigeben.' : 'Nicht eingerichtet. Berichte erscheinen nur hier.';
   $('#telegram-test').disabled = $('#telegram-off').disabled = !s.telegram.ready;
@@ -440,7 +441,7 @@ $('#composer').onsubmit = act(async form => {
   const f = form.elements, project = f.project.value; localStorage.setItem('project', project);
   if (mode === 'ask') { await api('POST', 'chat', {text: f.text.value, project: project || undefined}); f.text.value = ''; return; }
   if (!project) { location.hash = 'projekte'; throw new Error('Zuerst ein Projekt hinzufügen'); }
-  await api('POST', 'tasks', {text: f.text.value, project, kind: $('#kind').value, night: f.night.checked, high: f.high.checked, images: attached, compare: f.compare.checked && !f.compare.closest('label').hidden}); f.text.value = ''; f.high.checked = f.compare.checked = false; attached = []; openOptions(false); setMode('task'); showTab('tasks');
+  const sent = await api('POST', 'tasks', {where: f.where.value, text: f.text.value, project, kind: $('#kind').value, night: f.night.checked, high: f.high.checked, images: attached, compare: f.compare.checked && !f.compare.closest('label').hidden}); if (sent.partner) toast(`An ${sent.partner} geschickt`); f.text.value = ''; f.high.checked = f.compare.checked = false; attached = []; openOptions(false); setMode('task'); showTab('tasks');
 });
 $('#composer').text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && (mode === 'ask' || e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#composer').requestSubmit($('#send')); } };
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => { setMode(b.dataset.mode); $('#composer').text.focus(); };
@@ -488,7 +489,7 @@ $('#range').onclick = e => { if (e.target.dataset.days) { days = Number(e.target
 $('#stats-project').onchange = () => loadStats(true); setInterval(() => { if (!document.hidden && !$('#stats').matches(':hover,:focus-within')) loadStats(); }, 20_000);
 
 /** Das Dashboard: alles Wichtige auf einen Blick, dazu Netz und Landschaft in 3D. */
-let board, net, land, dash, tvNet, connect, local, safety, phone, landscape = null, admin = null, homeInfo = null;
+let board, net, land, dash, tvNet, connect, local, safety, phone, partner, landscape = null, admin = null, homeInfo = null;
 const uptime = s => s >= 86_400 ? `${Math.floor(s / 86_400)} ${Math.floor(s / 86_400) === 1 ? 'Tag' : 'Tage'}` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.max(1, Math.round(s / 60))} min`;
 /** Ein Bogen für Prozent, sonst eine Zahl. */
 function gauge(label, value, note, {share, hot, go} = {}) {
@@ -589,7 +590,7 @@ async function start() {
   $('#kind').replaceChildren(...Object.entries(boot.kinds).filter(([, k]) => !k.hidden).map(([id, k]) => h('option', {value: id}, k.label)));
   if (!board) {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
-    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); phone = createPhone($('#phone'), ctx); setupGuide = createSetup($('#guided'), ctx);
+    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); phone = createPhone($('#phone'), ctx); partner = createPartner({settings: $('#partner'), card: $('#partner-card'), about: $('#about')}, ctx); setupGuide = createSetup($('#guided'), ctx);
     net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape}); tvNet = createNet($('#tv-net'), {now: ctx.now, open: () => {}});
     dash = createDash({...ctx, light, gauges, stateLine, keepFocus, openProject: id => { chosen = id; location.hash = 'projekte'; showProject(id); }});
   }

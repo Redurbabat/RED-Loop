@@ -51,7 +51,7 @@
         <textarea name="text" rows="2" required aria-label="Frage oder Auftrag"></textarea>
         <ul id="attached" class="attached" hidden></ul>
         <p id="estimate" class="hint" role="status" hidden></p>
-        <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="check" title="Claude und Codex lösen denselben Auftrag. Das braucht etwa doppelt so viel Kontingent."><input type="checkbox" name="compare"><span>Zwei Lösungen vergleichen</span></label></div>
+        <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="check" title="Claude und Codex lösen denselben Auftrag. Das braucht etwa doppelt so viel Kontingent."><input type="checkbox" name="compare"><span>Zwei Lösungen vergleichen</span></label><label class="inline" id="where-box" hidden>Wo<select name="where"><option value="hier">Auf diesem Rechner</option></select></label></div>
         <div class="row end tools"><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
       </form>
     </div>
@@ -81,6 +81,7 @@
       <dl id="metrics" class="metrics"></dl>
       <ul id="engines" class="engines"></ul>
     </div>
+    <section id="partner-card" class="panel partner" aria-label="Zweiter Rechner" hidden></section>
     <div class="panel">
       <div class="bar"><h2>Aktivität</h2><span class="live" id="rate"></span></div>
       <canvas id="wave" class="wave" role="img" aria-label="Verlauf der Aktivität, letzte Minute"></canvas>
@@ -195,9 +196,9 @@
       <label class="check"><input type="checkbox" id="autostart"><span id="autostart-text">Mit dem Mac starten, auch nach einem Absturz</span></label>
       <p class="hint" id="autostart-note">Wirkt sofort. Liegt RED Loop unter Dokumente oder Schreibtisch, kann macOS den Start blockieren. Besser ist ein Ordner wie Developer.</p>
     </fieldset>
-    <fieldset><legend>iPhone</legend>
+    <fieldset><legend>Privates Netz</legend>
       <label>Private Adresse dieses Rechners<input name="remoteHost" placeholder="macbook.beispiel.ts.net" spellcheck="false" autocapitalize="none"></label>
-      <p class="hint">Nur nötig für den Zugriff vom iPhone über einen privaten Tunnel. Anleitung in docs/mac-hub.md.</p>
+      <p class="hint">Für das iPhone und den zweiten Rechner, über einen privaten Tunnel wie Tailscale. Anleitung in docs/mac-hub.md.</p>
     </fieldset>
     <fieldset><legend>Darstellung</legend>
       <label>Farben<select name="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
@@ -205,6 +206,8 @@
     <button class="primary">Speichern</button>
   </form>
   <section class="check-setup"><div class="head"><div><h2>Sicherung</h2><p class="hint">Jeden Tag eine Kopie von Aufträgen, Auswertung und Einstellungen, 14 Tage lang. Sie liegt auf diesem Rechner.</p></div><button id="backup">Jetzt sichern</button></div><ul id="backups" class="plain"></ul></section>
+  <section class="check-setup stack"><div><h2>Zweiter Rechner</h2><p class="hint">Mac und Windows arbeiten zusammen: Stand in einem Dashboard, Aufträge dorthin schicken, iPhone-Bilder vom Mac.</p></div><div id="partner" class="stack"></div></section>
+  <section class="check-setup stack"><h2>Update</h2><div id="about" class="stack"></div></section>
   <div id="phone"></div>
   <div id="safety"></div>
 </main>

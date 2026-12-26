@@ -78,7 +78,7 @@ const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', NAME = 'R
 /** Startet RED Loop unsichtbar bei der Anmeldung und nach einem Absturz neu. Ein normales Beenden bleibt beendet. */
 export function startScript({node, server, home, port}) {
   const q = text => `'${String(text).replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
-  return `\ufeff$env:RED_LOOP_HOME = ${q(home)}\r\n$env:RED_LOOP_PORT = ${q(port)}\r\n$env:RED_LOOP_QUIET = '1'\r\ndo {\r\n  & ${q(node)} ${q(server)} 2>> ${q(W.join(home, 'server.log'))}\r\n  $code = $LASTEXITCODE\r\n  if ($code -ne 0) { Start-Sleep -Seconds 30 }\r\n} while ($code -ne 0)\r\n`;
+  return `\ufeff$env:RED_LOOP_HOME = ${q(home)}\r\n$env:RED_LOOP_PORT = ${q(port)}\r\n$env:RED_LOOP_QUIET = '1'\r\ndo {\r\n  & ${q(node)} ${q(server)} 2>> ${q(W.join(home, 'server.log'))}\r\n  $code = $LASTEXITCODE\r\n  if ($code -eq 75) { Start-Sleep -Seconds 1 } elseif ($code -ne 0) { Start-Sleep -Seconds 30 }\r\n} while ($code -ne 0)\r\n`;
 }
 export const winAutostart = {
   on: async run => (await run(reg(), ['query', RUN, '/v', NAME])).code === 0,

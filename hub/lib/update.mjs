@@ -1,0 +1,39 @@
+/** RED Loop aktualisiert sich selbst: neuen Stand holen, zuerst probeweise starten, dann umschalten und neu starten. */
+import {spawn} from 'node:child_process';
+import {access, rm} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {killAll, run} from './exec.mjs';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url)), quiet = {...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never'};
+const git = async (cwd, args) => { const r = await run('git', args, {cwd, timeout: 120_000, env: quiet}); return {ok: r.code === 0, text: r.out.trim()}; };
+/** Ein Fenster oder ein Doppelklick startet anders als der automatische Start: Der startet nach Code 75 selbst neu. */
+export const AGAIN = 75, supervised = (env = process.env) => Boolean(env.RED_LOOP_QUIET && !env.RED_LOOP_AGAIN);
+export const update = {
+  updateRoot: ROOT,
+  updateView() { const f = this.fresh; return {at: f?.at ?? null, ready: Boolean(f?.next), news: f?.news ?? [], stuck: f?.stuck ?? null, busy: this.updating === true}; },
+  async updateCheck() {
+    const root = this.updateRoot; if (!await access(path.join(root, '.git')).then(() => true, () => false)) throw new Error('Dieser Ordner kommt nicht direkt von GitHub. Mit dem Installer geht das Update auf Knopfdruck');
+    const branch = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'])).text; if (branch === 'HEAD') throw new Error('Dieser Ordner steht auf einem festen Stand und kann sich nicht selbst aktualisieren');
+    if (!(await git(root, ['fetch', '--quiet', 'origin', branch])).ok) throw new Error('GitHub ist nicht erreichbar oder du bist dort nicht angemeldet');
+    const next = (await git(root, ['rev-parse', 'FETCH_HEAD'])).text; if ((await git(root, ['merge-base', '--is-ancestor', next, 'HEAD'])).ok) { this.fresh = {at: Date.now(), next: null, news: [], stuck: null}; return this.updateView(); }
+    const dirty = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).text, news = (await git(root, ['log', '--format=%s', '-n', '30', `HEAD..${next}`])).text.split('\n').filter(Boolean);
+    this.fresh = {at: Date.now(), next, news, stuck: dirty ? 'In diesem Ordner sind Dateien geändert. RED Loop überschreibt sie nicht' : !(await git(root, ['merge-base', '--is-ancestor', 'HEAD', next])).ok ? 'Dieser Ordner hat eigene Commits. Bitte von Hand zusammenführen' : null}; return this.updateView();
+  },
+  /** Der neue Stand muss zuerst in einem eigenen Ordner starten können. Erst dann wird umgeschaltet. */
+  async updateNow() {
+    if (this.updating) throw new Error('Das Update läuft schon'); if (this.running.size) throw new Error('Zuerst die laufenden Aufträge fertig machen lassen oder stoppen'); if (!this.fresh?.next) throw new Error('Es gibt nichts Neues'); if (this.fresh.stuck) throw new Error(this.fresh.stuck);
+    this.updating = true; const {next} = this.fresh, root = this.updateRoot, trial = path.join(this.store.home, 'update'), clean = async () => { await git(root, ['worktree', 'remove', '--force', trial]); await rm(trial, {recursive: true, force: true}); await git(root, ['worktree', 'prune']); };
+    try {
+      await clean(); if (!(await git(root, ['worktree', 'add', '--detach', '--quiet', trial, next])).ok) throw new Error('Der neue Stand liess sich nicht auspacken');
+      const test = await run(process.execPath, [path.join(trial, 'hub', 'server.mjs')], {cwd: trial, timeout: 30_000, env: {...process.env, RED_LOOP_PROBE: '1', RED_LOOP_HOME: path.join(trial, '.probe')}});
+      if (test.code !== 0 || !/RED Loop ist bereit/.test(test.out)) throw new Error('Der neue Stand startet nicht. Es bleibt alles beim Alten');
+      if (this.running.size) throw new Error('Inzwischen läuft ein Auftrag. Bitte danach nochmals versuchen'); if (!(await git(root, ['merge', '--ff-only', '--quiet', next])).ok) throw new Error('Der Ordner liess sich nicht aktualisieren. Es bleibt alles beim Alten');
+      this.fresh = null; await this.protocol('RED Loop aktualisiert'); this.log('done', 'Aktualisiert, RED Loop startet neu'); setTimeout(() => this.restart(), 500); return {ok: true};
+    } finally { await clean().catch(() => {}); this.updating = false; }
+  },
+  async restart() {
+    await this.store.saveState().catch(() => {}); this.leaving?.(); killAll(); if (supervised()) process.exit(AGAIN);
+    const {RED_LOOP_OPEN, ...env} = process.env; spawn(process.execPath, process.argv.slice(1), {detached: true, stdio: 'ignore', windowsHide: true, env: {...env, RED_LOOP_AGAIN: '1', RED_LOOP_QUIET: '1'}}).unref(); process.exit(0);
+  },
+};

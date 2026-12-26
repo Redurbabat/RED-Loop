@@ -64,7 +64,10 @@ export const studio = {
 
   /** iPhone-App im Simulator durchklicken. Ein eigener kleiner Test bedient sie von aussen, dein Projekt bleibt unverändert. */
   async walkPhone(task, project, signal) {
-    if (process.platform !== 'darwin' && !this.anyMac) throw new Error('iPhone-Apps lassen sich nur auf einem Mac mit Xcode durchklicken');
+    if (process.platform !== 'darwin' && !this.anyMac) {
+      if (this.config.partner?.platform !== 'darwin') throw new Error('iPhone-Apps lassen sich nur auf einem Mac mit Xcode durchklicken. Unter Einstellungen kannst du einen Mac verbinden');
+      const r = await this.partnerPhone(task, project, signal, 'walk'); if (!r) return {status: 'gestoppt'}; task.photos = await this.keepShots(task, r.photos.map(p => ({name: String(p.name).slice(0, 80), data: Buffer.from(p.data, 'base64')}))); task.photo = task.photos[0]?.file ?? null; const save = await this.resultFolder(task); for (const f of r.files) await save(path.basename(f.name), Buffer.from(f.data, 'base64')); task.out.walk = task.out.research = String(r.report ?? '').slice(0, 40_000); return null;
+    }
     await this.resultFolder(task); const folder = path.join(this.store.home, 'ergebnisse', task.id), device = (project.iosDevices || 'iPhone 16').split(',')[0].trim();
     const r = await this.shell(`sh "${WALKER}/walk.sh"`, task, signal, {RED_LOOP_SCHEME: project.iosScheme, RED_LOOP_DEVICE: device, RED_LOOP_OUT: folder, RED_LOOP_WALKER: WALKER, RED_LOOP_DERIVED: path.join(this.store.home, 'xcode', project.id)}, 40 * 60_000); if (signal.aborted) return {status: 'gestoppt'}; if (r.code !== 0) throw new Error(`Durchklicken fehlgeschlagen: ${r.out.trim().slice(-300)}`);
     const d = JSON.parse(await readFile(path.join(folder, 'ios.json'), 'utf8')), merged = new Map(); for (const f of d.found) merged.has(f.what) ? merged.get(f.what).where.push(f.place) : merged.set(f.what, {what: f.what, level: f.level, where: [f.place]}); const rank = {schlimm: 0, stört: 1, klein: 2}, found = [...merged.values()].sort((a, b) => rank[a.level] - rank[b.level]), one = (n, a, b) => `${n} ${n === 1 ? a : b}`;
@@ -73,7 +76,10 @@ export const studio = {
     task.out.walk = task.out.research = [`Auf ${device}: ${one(d.clicks, 'Knopf', 'Knöpfe')} gedrückt, ${one(d.typed, 'Feld', 'Felder')} ausgefüllt, ${found.length ? one(found.length, 'Fund', 'Funde') : 'nichts gefunden'}.`, ...(found.length ? ['', ...found.slice(0, 40).map(f => `- **${f.level}**: ${f.what}. Ort: ${f.where.slice(0, 3).join('; ')}`)] : []), '', `Nicht geprüft: Wischen, Bereiche ohne Knopf${d.risky.length ? `, Knöpfe mit Folgen (${[...new Set(d.risky)].slice(0, 8).map(x => `«${x}»`).join(', ')})` : ''}${d.late ? ', der Rest nach acht Minuten' : ''}.`].join('\n');
     this.log(found.length ? 'warn' : 'done', task.out.walk.split('\n')[0], task); await repo.cleanup(task.worktree).catch(() => {}); return null;
   },
+  /** Der zweite Rechner möchte nur Bilder der iPhone-App. */
+  async do_phone(task, project, signal) { task.photos = await this.shoot(task, {...project, shot: '', iosScheme: task.scheme || project.iosScheme, iosDevices: task.devices || project.iosDevices}, signal, 'nachher'); if (signal.aborted) return {status: 'gestoppt'}; if (!task.photos.length) throw new Error('Es entstand kein Bild. Baut die App auf diesem Mac?'); task.photo = task.photos[0].file; task.out.research = 'Die Bilder sind fertig.'; return null; },
   async do_walk(task, project, signal) {
+    if (task.scheme) project = {...project, iosScheme: task.scheme, iosDevices: task.devices, serve: ''};
     if (project.iosScheme && !project.serve && !await staticFolder(task.worktree)) return this.walkPhone(task, project, signal);
     let site, browser; try {
       browser = await this.openChrome({signal}); site = await this.openSite(task, project, signal); const result = await walk(browser, site.url, {signal, record: true, log: text => this.log('out', text, task)}); if (signal.aborted) return {status: 'gestoppt'};

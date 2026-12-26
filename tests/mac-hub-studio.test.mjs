@@ -1,5 +1,6 @@
 import {describe, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {isWin} from '../hub/lib/windows.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
@@ -22,7 +23,7 @@ const SITE = {'index.html': `<!doctype html><meta name="viewport" content="width
 describe('Studio', {concurrency: 4}, () => {
 test('App durchklicken: findet tote, verdeckte und kaputte Knöpfe, lässt gefährliche aus', {skip: noChrome, timeout: 120_000}, async t => {
   const prompts = [], {hub, store, p} = await setup(t, async (id, o) => { prompts.push(o); return {ok: true, text: 'Liste von RED UI'}; }, {files: SITE});
-  const a = await hub.addTask({text: '', project: p.id, kind: 'walk'}); for (let i = 0; i < 6000 && !['fertig', 'fehler'].includes(a.status); i++) await new Promise(r => setTimeout(r, 10)); assert.equal(a.status, 'fertig', a.error);
+  hub.otherBrowsers = () => []; const a = await hub.addTask({text: '', project: p.id, kind: 'walk'}); for (let i = 0; i < 6000 && !['fertig', 'fehler'].includes(a.status); i++) await new Promise(r => setTimeout(r, 10)); assert.equal(a.status, 'fertig', a.error);
   const r = a.out.walk; assert.match(r, /«Nichts» tut nichts/); assert.match(r, /«Verdeckt» ist verdeckt/); assert.match(r, /fehlt is not defined/); assert.match(r, /«Im Menü tot» tut nichts.*Menü/); assert.match(r, /weg\.png/); assert.match(r, /zu breit/); assert.match(r, /Alles löschen/); assert.match(r, /2 Seiten geöffnet/);
   assert.ok(!/«(Zählen|Menü|Zwei|Kaputt)» tut nichts/.test(r), r); assert.equal(a.out.research, 'Liste von RED UI'); assert.equal(prompts[0].images.length, 4); assert.match(prompts[0].prompt, /tut nichts/); assert.equal(a.photos.length, 4); assert.ok(a.photos.every(f => existsSync(f.file))); assert.ok(a.photo.startsWith(store.home));
 });
@@ -72,7 +73,7 @@ test('Bestes Modell: Code läuft wirklich, eingesperrt, und das beste gewinnt', 
   const {hub} = await setup(t, async (id, {config, prompt}) => { const k = Object.keys(right).find(k => prompt.includes(`${k}(`)); return {ok: true, text: `\`\`\`js\n${config.ollamaModel === 'gut' || k === 'seite' ? right[k] : 'let x'}\n\`\`\``}; }); hub.engines.ollama.models = ['schwach', 'gut', 'nomic-embed-text']; hub.startBench(); assert.throws(() => hub.startBench(), /läuft schon/); await hub.benchDone;
   const v = hub.benchView(); assert.equal(v.best, 'gut'); assert.deepEqual(v.results.map(r => [r.model, r.right]), [['schwach', 1], ['gut', 3]]); await assert.rejects(hub.pickModel('fremd'), /nicht geladen/); await hub.pickModel('gut'); assert.equal(hub.config.ollamaModel, 'gut');
 });
-test('Sandbox-Selbsttest schaltet nur ein, wenn alles dicht ist', async t => {
+test('Sandbox-Selbsttest schaltet nur ein, wenn alles dicht ist', {skip: isWin && 'unter Windows prüft der echte Selbsttest'}, async t => {
   const {hub} = await setup(t, good); let leak = true; const exec = async (_, args) => ({reason: null, code: /PROBE_SECRET/.test(args[4]) ? leak ? 0 : 1 : /PROBE_OUT|nc -z/.test(args[4]) ? 1 : 0});
   await assert.rejects(hub.testSandbox(exec, false), /nur auf Mac und Windows/); const a = await hub.testSandbox(exec, true); assert.equal(a.ok, false); assert.equal(a.on, false); leak = false; const b = await hub.testSandbox(exec, true); assert.equal(b.ok, true); assert.equal(hub.config.sandbox, true); assert.equal(b.list.length, 5);
 });

@@ -8,7 +8,8 @@ export const ENGINES = {
   codex:        {label: 'Codex', kind: 'codex'},
   ollama:       {label: 'Ollama', kind: 'ollama', readOnly: true},
 };
-const OLLAMA = process.env.RED_LOOP_OLLAMA || 'http://127.0.0.1:11434';
+/** Ollama läuft hier oder auf dem zweiten Rechner. */
+export const ollamaAt = config => config.partner?.ollama && config.partner.url ? {url: `${config.partner.url}/partner/ollama`, headers: {authorization: `Bearer ${config.partner.key}`}, away: config.partner.name} : {url: process.env.RED_LOOP_OLLAMA || 'http://127.0.0.1:11434', headers: {}, away: null};
 const STEP_TIMEOUT = 45 * 60_000;
 const LIMIT_TEXT = /usage limit|hit your .{0,30}limit|limit reached|rate.?limit|too many requests/i;
 
@@ -24,9 +25,9 @@ export async function probe(id, config) {
   const {kind} = ENGINES[id];
   if (kind === 'ollama') {
     try {
-      const response = await fetch(`${OLLAMA}/api/tags`, {signal: AbortSignal.timeout(2500), redirect: 'error'});
+      const {url, headers, away} = ollamaAt(config), response = await fetch(`${url}/api/tags`, {headers, signal: AbortSignal.timeout(away ? 8000 : 2500), redirect: 'error'});
       const models = ((await response.json()).models ?? []).map(m => m.name);
-      return models.length ? {ready: true, note: config.ollamaModel || models[0], models} : {ready: false, note: 'Kein Modell geladen'};
+      return models.length ? {ready: true, note: `${config.ollamaModel || models[0]}${away ? ` auf ${away}` : ''}`, models} : {ready: false, note: 'Kein Modell geladen'};
     } catch { return {ready: false, note: 'Läuft nicht'}; }
   }
   const env = engineEnv(id, config);
@@ -102,7 +103,7 @@ async function runOllama({config, prompt, signal}) {
   try {
     const model = config.ollamaModel || (await probe('ollama', config)).models?.[0];
     if (!model) return {ok: false, error: 'Ollama läuft nicht oder hat kein Modell'};
-    const response = await fetch(`${OLLAMA}/api/generate`, {method: 'POST', redirect: 'error', headers: {'content-type': 'application/json'},
+    const {url, headers} = ollamaAt(config), response = await fetch(`${url}/api/generate`, {method: 'POST', redirect: 'error', headers: {...headers, 'content-type': 'application/json'},
       body: JSON.stringify({model, prompt, stream: true, options: {num_ctx: 16_384}}), signal: AbortSignal.any([AbortSignal.timeout(STEP_TIMEOUT), ...(signal ? [signal] : [])])});
     if (!response.ok) return {ok: false, error: `Ollama antwortet mit ${response.status}`};
     let text = '', rest = '';
@@ -126,7 +127,7 @@ async function ollamaWithApps({config, prompt, signal, onActivity, list}) {
     if (!tools.size) return runOllama({config, prompt, signal});
     const messages = [{role: 'user', content: prompt}], offer = [...tools].map(([name, {t}]) => ({type: 'function', function: {name, description: String(t.description ?? '').slice(0, 500), parameters: t.inputSchema ?? {type: 'object', properties: {}}}}));
     for (let round = 0; round < 12; round++) {
-      const response = await fetch(`${OLLAMA}/api/chat`, {method: 'POST', redirect: 'error', signal: all, headers: {'content-type': 'application/json'}, body: JSON.stringify({model, messages, stream: false, options: {num_ctx: 16_384}, ...(round < 11 ? {tools: offer} : {})})}), data = await response.json().catch(() => ({}));
+      const response = await fetch(`${ollamaAt(config).url}/api/chat`, {method: 'POST', redirect: 'error', signal: all, headers: {...ollamaAt(config).headers, 'content-type': 'application/json'}, body: JSON.stringify({model, messages, stream: false, options: {num_ctx: 16_384}, ...(round < 11 ? {tools: offer} : {})})}), data = await response.json().catch(() => ({}));
       if (response.status === 400 && /tools/i.test(data.error ?? '')) { onActivity?.(`${model} kann keine Apps benutzen. Mit qwen3 oder llama3.1 geht es`); return runOllama({config, prompt, signal}); }
       if (!response.ok) return {ok: false, error: `Ollama antwortet mit ${response.status}`}; const answer = data.message ?? {}, calls = answer.tool_calls ?? [];
       if (!calls.length) return answer.content?.trim() ? {ok: true, text: answer.content} : {ok: false, error: 'Leere Antwort'}; messages.push(answer);

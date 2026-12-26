@@ -25,6 +25,8 @@ import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
 import {actor} from './lib/smart.mjs';
 import {RIGHTS} from './lib/guard.mjs';
+import {answerPartner} from './lib/partner.mjs';
+import {createTray} from './lib/tray.mjs';
 import {listedRoles} from './lib/craft.mjs';
 import {cleanHosts} from './lib/gate.mjs';
 import {Passkeys} from './lib/passkey.mjs';
@@ -32,7 +34,7 @@ import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} fro
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
@@ -177,6 +179,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/roles': async ({body}) => ({...await hub.saveRole(body), roles: listedRoles(), steps: STEPS, settings: settings()}),
     'DELETE /api/roles/:id': async ({id}) => { await hub.dropRole(id); return {roles: listedRoles(), settings: settings()}; },
     'GET /api/projects/:id/search': ({id, url}) => hub.searchCode(id, url.searchParams.get('q')),
+    'GET /api/update': () => hub.updateView(), 'POST /api/update/check': () => hub.updateCheck(), 'POST /api/update': () => hub.updateNow(),
+    'GET /api/tray': () => ({on: hub.config.tray, can: Boolean(hub.tray)}), 'POST /api/tray': async ({body}) => { hub.config.tray = body.on === true; await hub.store.saveConfig(); hub.tray?.set(hub.config.tray); return {on: hub.config.tray, can: Boolean(hub.tray)}; },
+    'GET /api/partner': () => hub.partnerView() ?? {}, 'POST /api/partner/code': () => hub.partnerCode(), 'POST /api/partner/koppeln': ({body}) => hub.partnerJoin(body), 'PUT /api/partner': ({body}) => hub.partnerSet(body), 'DELETE /api/partner': () => hub.partnerDrop(),
+    'POST /api/partner/pause': async ({body}) => { await hub.partnerCall('pause', {an: body.an !== false}); await hub.watchPartner(true); }, 'POST /api/partner/stopp': async () => { const r = await hub.partnerCall('stopp', {}); await hub.watchPartner(true); return r; },
     'POST /api/pause': ({body}) => hub.pauseAll(Boolean(body.paused)),
     'POST /api/engines/refresh': () => hub.refreshEngines(),
     'POST /api/telegram/test': async () => { if (!await telegram.send('RED Loop ist verbunden.')) throw fail(400, 'Nachricht konnte nicht gesendet werden. Schlüssel und Chat-Nummer prüfen'); },
@@ -187,7 +193,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/projects/:id/status': ({id}) => repoStatus(hub.project(id).path),
     'GET /api/projects/:id/files': ({id, url}) => browse(hub.project(id).path, url.searchParams.get('path') ?? ''),
     'POST /api/projects/:id/issues': async ({id}) => ({added: await hub.importIssues(id)}),
-    'POST /api/tasks': async ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); return {id: (await hub.addTask({text: body.text, project: body.project, kind: body.kind, night: body.night, high: body.high, images: body.images, compare: body.compare === true})).id}; },
+    'POST /api/tasks': async ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); if (body.where === 'partner' || (body.where === 'auto' && await hub.partnerBetter(body.project) && !body.images?.length && !body.compare)) return hub.partnerSend(body); return {id: (await hub.addTask({text: body.text, project: body.project, kind: body.kind, night: body.night, high: body.high, images: body.images, compare: body.compare === true})).id}; },
     'GET /api/tasks/:id': async ({id}) => {
       const task = hub.task(id), {worktree, before, photos, diffs, ...rest} = task, names = list => (list ?? []).map(x => x.name);
       const diff = worktree && task.base ? await diffOf(worktree, task.base).catch(() => '') : '';
@@ -230,7 +236,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       const host = request.headers.host ?? '', actual = port || server.address().port;
       if (![`127.0.0.1:${actual}`, `localhost:${actual}`, ...(config.remoteHost ? [config.remoteHost.toLowerCase()] : [])].includes(host.toLowerCase())) throw fail(421, 'Unbekannte Adresse');
       const url = new URL(request.url, 'http://hub'), {method} = request;
-      if (!['GET', 'HEAD'].includes(method) && url.pathname !== '/mcp' && !url.pathname.startsWith('/kurz/')) {
+      if (!['GET', 'HEAD'].includes(method) && url.pathname !== '/mcp' && !url.pathname.startsWith('/kurz/') && !url.pathname.startsWith('/partner/')) {
         const origin = request.headers.origin;
         if (!origin || !URL.canParse(origin) || new URL(origin).host.toLowerCase() !== host.toLowerCase()) throw fail(403, 'Fremde Herkunft');
       }
@@ -246,13 +252,16 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         if (method !== 'POST') throw fail(405, 'Nur POST');
         const answer = await answerMcp(hub, await readBody(request)); if (answer) return send(200, answer); response.writeHead(202, HEADERS); return response.end();
       }
+      if (url.pathname.startsWith('/partner/')) return await actor.run({by: config.partner?.name ?? 'Zweiter Rechner'}, () => answerPartner(hub, {method, url, request, response, readBody, send, same, headers: HEADERS}));
       if (url.pathname.startsWith('/kurz/')) {
         // Eigener Schlüssel, nie das Cookie. Fremde Webseiten schicken immer eine Herkunft mit und bleiben draussen.
-        if (request.headers.origin || !config.shortcutKey || !same(request.headers.authorization ?? '', `Bearer ${config.shortcutKey}`)) throw fail(401, 'Der Schlüssel stimmt nicht');
+        const auth = request.headers.authorization ?? '', icon = Boolean(hub.tray) && same(auth, `Bearer ${hub.tray.key}`);
+        if (request.headers.origin || (!icon && (!config.shortcutKey || !same(auth, `Bearer ${config.shortcutKey}`)))) throw fail(401, 'Der Schlüssel stimmt nicht');
         const what = `${method} ${url.pathname.slice(6)}`; if (what === 'GET status') return send(200, brief(hub));
-        if (what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
-        if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }
-        if (what === 'POST stopp') { const {stopped} = await actor.run({by: 'Kurzbefehl'}, () => hub.stopAll()); return send(200, {text: stopped ? `Gestoppt. ${stopped === 1 ? 'Ein Auftrag wurde' : `${stopped} Aufträge wurden`} angehalten.` : 'Es lief nichts. Alles ist pausiert.'}); }
+        if (icon && what === 'POST beenden') { send(200, {}); setTimeout(() => hub.quit?.(), 100); return; }
+        if (!icon && what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
+        if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }
+        if (what === 'POST stopp') { const {stopped} = await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.stopAll()); return send(200, {text: stopped ? `Gestoppt. ${stopped === 1 ? 'Ein Auftrag wurde' : `${stopped} Aufträge wurden`} angehalten.` : 'Es lief nichts. Alles ist pausiert.'}); }
         throw fail(404, 'Nicht gefunden');
       }
       const cookie = request.headers.cookie?.match(/(?:^|;\s*)red_loop=([0-9a-f]+)/)?.[1] ?? '';
@@ -292,6 +301,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
 async function main() {
   const port = Number(process.env.RED_LOOP_PORT || 7878), home = process.env.RED_LOOP_HOME || path.join(homedir(), '.red-loop');
   const store = await openStore(home), hub = new Hub(store);
+  if (process.env.RED_LOOP_PROBE) { const s = createServer({hub, telegram: {ready: () => false, restart() {}}, port: 0}); await new Promise((yes, no) => { s.once('error', no); s.listen(0, '127.0.0.1', yes); }); const r = await fetch(`http://127.0.0.1:${s.address().port}/`); console.log(r.ok ? 'RED Loop ist bereit' : 'Kein Dashboard'); process.exit(r.ok ? 0 : 1); }
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
   const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error(`Freigaben gehen nur im Dashboard, mit ${BIO}`); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
@@ -303,19 +313,24 @@ async function main() {
   const phone = new Push(store, {log: (level, text) => hub.log(level, text)});
   hub.notify = (text, options) => { if (store.config.desktop) notifyDesktop(text); if (store.config.push.devices.length) phone.send(text, options).catch(error => hub.log('warn', `Mitteilungen: ${error.message}`)); return telegram.send(text, options); };
   const server = createServer({hub, telegram, port});
-  server.on('error', async error => {
+  let tries = 0; server.on('error', async error => {
+    // Nach einem Update braucht der alte Prozess noch einen Augenblick.
+    if (error.code === 'EADDRINUSE' && process.env.RED_LOOP_AGAIN && tries++ < 60) { setTimeout(() => server.listen(port, '127.0.0.1'), 500); return; }
     // Läuft RED Loop schon im Hintergrund, öffnet der Doppelklick einfach das Dashboard.
     if (error.code === 'EADDRINUSE' && process.env.RED_LOOP_OPEN && await fetch(`http://127.0.0.1:${port}/api/boot`).then(async r => r.status === 401 && (await r.json()).error === 'Bitte anmelden', () => false)) { console.log('RED Loop läuft schon, das Dashboard wird geöffnet.'); await openDashboard(`http://127.0.0.1:${port}/#token=${store.config.token}`); process.exit(0); }
      console.error(error.code === 'EADDRINUSE' ? `Port ${port} ist belegt. Läuft RED Loop schon?` : error.message); process.exit(1); });
   // Nur dieser Rechner. Das iPhone kommt über einen privaten Tunnel, siehe docs/mac-hub.md.
-  server.listen(port, '127.0.0.1', () => {
+  server.once('listening', () => {
     const link = `http://127.0.0.1:${port}/#token=${store.config.token}`;
     if (!process.env.RED_LOOP_QUIET) console.log(`\nRED Loop läuft. Diesen Link nur selbst benutzen:\n\n  ${link}\n\nBeenden mit Ctrl+C.\n`);
     if (process.env.RED_LOOP_OPEN) openDashboard(link);
+    if (isWin || process.platform === 'darwin') { hub.tray = createTray(`http://127.0.0.1:${port}`, {log: text => hub.log('warn', text)}); hub.tray.set(store.config.tray); }
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
     let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
-  const quit = async () => { keepAwake(false); telegram.stop(); await store.saveState().catch(() => {});
+  server.listen(port, '127.0.0.1');
+  hub.leaving = () => { keepAwake(false); telegram.stop(); hub.tray?.stop(); };
+  const quit = hub.quit = async () => { hub.leaving(); await store.saveState().catch(() => {});
     // Ohne Pause dazwischen, sonst würde der abgebrochene Schritt noch als Fehler gespeichert.
     killAll(); process.exit(0); };
   // SIGHUP kommt, wenn jemand das Fenster schliesst. Sonst liefen angefangene Programme weiter.

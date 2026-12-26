@@ -4,6 +4,10 @@ Ein lokaler Server mit Dashboard. Er nimmt Aufträge an, lässt sie von deinen K
 
 ## Einrichten
 
+**Am einfachsten:** Doppelklick auf `RED-Loop-Installieren.cmd` (Windows) oder `RED-Loop-Installieren.command` (Mac). Die eine Datei genügt. Sie installiert, was fehlt (Windows mit winget, Mac mit Homebrew), holt RED Loop und legt ein Symbol zum Starten an: auf Schreibtisch und Startmenü oder als App unter «Programme» in deinem Benutzerordner. Fremde Ordner werden nie überschrieben. RED Loop läuft dann ohne Fenster, beenden kannst du es über das Symbol neben der Uhr.
+
+Von Hand geht es so:
+
 Für Windows siehe [Windows](#windows). Die Schritte hier sind für den Mac.
 
 1. Doppelklick auf `RED-Loop-Mac.command`. Blockiert macOS die Datei, in den Systemeinstellungen unter «Datenschutz & Sicherheit» erlauben. Oder im Terminal:
@@ -224,6 +228,23 @@ An deinem Projekt ändert sich nichts.
 - **Auslöser GitHub:** Neues Issue, neuer Pull Request oder rote Tests. Issues und Pull Requests zählen nur von Leuten mit Schreibrecht.
 - **Probelauf:** Zeigt Reihenfolge, Dauer und alles, was noch fehlt. Er startet nichts.
 - **Als Datei:** Speichert die Tafel ohne Bilder, Aufträge und Pfade. Beim Öffnen entsteht immer eine neue Tafel, und nichts läuft los.
+
+## Update und Symbol neben der Uhr
+
+- **Update** (Einstellungen): «Nach Updates suchen» zeigt, was neu ist. «Jetzt aktualisieren» startet den neuen Stand zuerst probeweise in einem eigenen Ordner. Nur wenn das klappt, wird umgeschaltet und neu gestartet. Geänderte Dateien und eigene Commits werden nie überschrieben, und während ein Auftrag läuft, geht es nicht.
+- **Symbol:** Farbe und Text zeigen den Stand. Im Menü: Dashboard, Pause, Not-Stopp, Beenden. Es hat einen eigenen Schlüssel, der nur dafür gilt und beim Beenden verfällt.
+
+## Zweiter Rechner
+
+Mac und Windows arbeiten zusammen. Beide brauchen RED Loop und eine private Adresse (siehe iPhone, Tailscale). Unter Einstellungen «Zweiter Rechner» zeigt der eine einen Code an, der andere gibt ihn ein.
+
+- **Ein Dashboard:** Die Übersicht zeigt Stand und Aufträge des anderen Rechners, mit Pause und Stopp. Freigeben geht nur dort, wo der Auftrag liegt.
+- **Aufträge schicken:** Unter «Optionen» wählst du «Auf diesem Rechner», «Wer frei ist» oder den anderen. Das Projekt muss auf beiden eingetragen sein. Der genaue Stand reist mit, auch wenn er noch nicht auf GitHub ist. Aufträge mit Bildern bleiben hier.
+- **Abgleich:** Regeln, Wissen und Stil je Projekt, eigene Rollen, KI-Wahl und Zeiten. Das Neuere gilt. Befehle, Rechte, Zugänge und Internet-Regeln bleiben auf jedem Rechner für sich. Laufende Aufträge werden angezeigt, aber nicht kopiert.
+- **iPhone-Apps vom Windows-PC:** Der Mac baut genau diesen Stand und schickt Bilder und Funde zurück.
+- **Ollama teilen:** Der schwächere Rechner lässt auf dem stärkeren rechnen. Modelle laden oder löschen kann er dort nicht.
+
+Der andere Rechner hat einen eigenen Schlüssel. Er kann hier Aufträge anlegen, pausieren und stoppen, aber nichts freigeben, löschen oder an Zugängen ändern.
 
 ## Bildvergleich
 

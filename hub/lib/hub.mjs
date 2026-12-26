@@ -28,6 +28,8 @@ import {guard, readRights} from './guard.mjs';
 import {winBox} from './winbox.mjs';
 import {craft} from './craft.mjs';
 import {loops} from './loops.mjs';
+import {partner} from './partner.mjs';
+import {update} from './update.mjs';
 import {comparePng} from './pixels.mjs';
 
 const minutes = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
@@ -56,7 +58,7 @@ const IOS_SHOT = fileURLToPath(new URL('../ios-shot.sh', import.meta.url));
 const SKILLED = ['planner', 'designer', 'developer', 'fixer', 'uicheck', 'research', 'boss', 'artist'], APPS = {planner: true, designer: true, boss: true, developer: false, research: false, artist: true}, INFORMED = ['planner', 'designer', 'developer', 'research', 'boss'];
 const MEDIA = /\.(mp4|m4v|webm|mov|mp3|m4a|wav|png|jpg|jpeg|gif|srt|vtt|pdf)$/i;
 /** Diese Arten ändern kein Projekt und warten darum nicht auf eine Freigabe. */
-export const READS = ['research', 'debate', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script'];
+export const READS = ['research', 'debate', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script', 'phone'];
 const REDO = {goal: 'split', local: 'brief'};
 export const OPEN = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'];
 
@@ -215,7 +217,7 @@ export class Hub extends EventEmitter {
       else await this.addTask({text: plan.text, project: plan.project, kind: plan.kind, schedule: plan.id}).catch(error => this.log('error', `Zeitplan: ${error.message}`));
       await this.changed();
     }
-    await this.clocks();
+    await this.clocks(); this.watchPartner().catch(error => this.log('warn', error.message));
     const {weekly} = this.config;
     if (weekly.enabled && due({days: [weekly.day], time: weekly.time, last: this.state.weeklyLast}, now)) {
       this.state.weeklyLast = today; const text = this.weeklyReport();
@@ -244,7 +246,7 @@ export class Hub extends EventEmitter {
       else if (task.status === 'laeuft') task.status = 'gestoppt';
     for (const [target, source] of [[state, old.state], [stats, old.stats]]) { for (const key of Object.keys(target)) delete target[key]; Object.assign(target, source); }
     if (old.board) { const top = Math.max(...this.store.board.boards.map(b => b.rev)) + 1, back = openBoards(old.board); for (const b of back.boards) b.rev += top; Object.assign(this.store.board, back); await this.store.saveBoard(); }
-    Object.assign(config, old.config, {token: config.token, passkeys: config.passkeys, keychain: config.keychain, backupKey: config.backupKey || old.config.backupKey || ''}); await this.protocol(`Sicherung vom ${name} zurückgeholt`); state.paused = true;
+    Object.assign(config, old.config, {token: config.token, partner: config.partner, passkeys: config.passkeys, keychain: config.keychain, backupKey: config.backupKey || old.config.backupKey || ''}); await this.protocol(`Sicherung vom ${name} zurückgeholt`); state.paused = true;
     await Promise.all([this.store.saveConfig(), this.store.saveStats()]); this.log('info', `Sicherung vom ${name} geladen, alles ist pausiert`); await this.changed();
   }
   watchNight() {
@@ -511,7 +513,11 @@ export class Hub extends EventEmitter {
     for (const old of await readdir(folder)) if (old.startsWith(when)) await rm(path.join(folder, old));
     const devices = project.iosScheme && !project.shot ? (project.iosDevices || 'iPhone 16').split(',').map(d => d.trim()).filter(Boolean).slice(0, 6) : null;
     const wanted = devices ? devices.map((name, i) => ({name, file: `${stem}-${i}.png`})) : [{name: '', file: `${stem}.png`}];
-    if (devices && isWin) { this.log('warn', 'iPhone-Bilder gehen nur auf einem Mac mit Xcode', task); return []; }
+    if (devices && process.platform !== 'darwin' && (isWin || this.config.partner?.platform === 'darwin')) {
+      if (this.config.partner?.platform !== 'darwin') { this.log('warn', 'iPhone-Bilder gehen nur auf einem Mac mit Xcode', task); return []; }
+      let r; try { r = await this.partnerPhone(task, project, signal, 'phone'); } catch (error) { this.log('warn', `iPhone-Bilder: ${error.message}`, task); task.notes.push(`Keine iPhone-Bilder: ${error.message}`); return []; } const list = [];
+      for (const [i, p] of (r?.photos ?? []).entries()) { const data = Buffer.from(p.data, 'base64'), file = `${stem}-${i}.png`; if (imageKind(data)) { await writeFile(file, data, {mode: 0o600}); list.push({name: String(p.name).slice(0, 80), file}); } } return list;
+    }
     if (devices) await this.shell(`sh "$RED_LOOP_SCRIPT"`, task, signal, {RED_LOOP_SCRIPT: IOS_SHOT, RED_LOOP_SCHEME: project.iosScheme, RED_LOOP_DEVICES: `${devices.join('\n')}\n`, RED_LOOP_SHOTS: stem, RED_LOOP_DERIVED: path.join(this.store.home, 'xcode', project.id)});
     else await this.shell(project.shot, task, signal, {RED_LOOP_SHOT: wanted[0].file});
     await repo.cleanup(task.worktree);
@@ -536,7 +542,7 @@ export class Hub extends EventEmitter {
         await repo.removeWorktree(project.path, folder, null);
         if (project.managed) { const pull = await run('git', ['pull', '--ff-only', '--quiet'], {cwd: project.path, timeout: 300_000, env: {...process.env, GIT_TERMINAL_PROMPT: '0'}}); if (pull.code !== 0) task.notes.push('Der neueste Stand von GitHub liess sich nicht laden'); }
         const before = task.after && this.state.tasks.find(t => t.id === task.after);
-        Object.assign(task, await repo.addWorktree(project.path, folder, branch, before?.commit ?? task.start ?? 'HEAD'), {worktree: folder}); await this.changed();
+        Object.assign(task, await repo.addWorktree(project.path, folder, branch, before?.commit ?? task.start ?? 'HEAD'), {worktree: folder}); if (task.partnerRef) { await run('git', ['update-ref', '-d', task.partnerRef], {cwd: project.path}); delete task.partnerRef; } await this.changed();
       }
       if (project.setup && this.may(task, 'run') && !['research', 'debate', 'learn', 'goal', 'image'].includes(task.kind)) {
         const result = await this.shell(project.setup, task, signal);
@@ -749,11 +755,11 @@ export class Hub extends EventEmitter {
   }
 
   snapshot() {
-    return {chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
+    return {partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects, engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e, forecast: forecast((this.store.stats.usage ?? []).filter(p => p.id === id), this.now().getTime())})),
       tasks: this.state.tasks.map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';
