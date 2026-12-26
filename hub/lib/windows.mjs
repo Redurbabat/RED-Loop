@@ -22,6 +22,8 @@ export function behindShim(file, {read = f => readFileSync(f, 'utf8'), exists = 
   const folder = W.dirname(file), base = W.basename(file).replace(/\.cmd$/i, '').toLowerCase(), node = exists(W.join(folder, 'node.exe')) ? W.join(folder, 'node.exe') : process.execPath;
   if (base === 'npm' || base === 'npx') { const cli = W.join(folder, 'node_modules', 'npm', 'bin', `${base}-cli.js`); if (exists(cli)) return {command: node, args: [cli]}; }
   let text; try { text = read(file); } catch { return null; }
+  // Nur Dateien, die npm selbst gemacht hat. Eigene .cmd-Dateien stellen vielleicht noch etwas ein.
+  if (!/find_dp0|%_prog%|%~dp0\\node\.exe/i.test(text)) return null;
   const inner = text.match(/"%(?:~dp0|dp0%)\\?([^"%]+\.(?:js|cjs|mjs|exe))"\s+%\*/i)?.[1]; if (!inner) return null;
   const target = W.join(folder, inner); if (!exists(target)) return null; return /\.exe$/i.test(target) ? {command: target, args: []} : {command: node, args: [target]};
 }

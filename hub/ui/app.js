@@ -402,7 +402,7 @@ document.addEventListener('sicherungen', () => loadBackups());
 function windowsTexts() {
   $('#mac legend').textContent = 'Windows'; $('#sandbox-part').hidden = true;
   for (const [id, text] of [['keychain-text', 'Zugänge mit deinem Windows-Konto verschlüsseln'], ['desktop-text', 'Mitteilungen in Windows zeigen'], ['autostart-text', 'Mit Windows starten, auch nach einem Absturz'], ['autostart-note', 'Gilt ab der nächsten Anmeldung. Tests laufen unter Windows ohne Sandbox. Trage darum nur eigene Projekte ein.']]) $(`#${id}`).textContent = text;
-  document.querySelector('[name=path][list=found]').placeholder = 'C:\\Users\\name\\Developer\\Redion';
+  document.querySelector('[name=path][list=found]').placeholder = 'C:\\Users\\name\\Developer\\Redion'; $('#settings').elements.remoteHost.placeholder = 'mein-pc.beispiel.ts.net';
 }
 $('#autostart').onchange = async e => { const box = e.target; box.disabled = true; try { box.checked = (await api('POST', 'autostart', {on: box.checked})).on; toast(box.checked ? `RED Loop startet jetzt mit ${boot.settings.win ? 'Windows' : 'dem Mac'}` : 'Automatischer Start ist aus'); } catch (error) { box.checked = !box.checked; toast(error.message); } finally { box.disabled = false; } };
 async function runCheck() {

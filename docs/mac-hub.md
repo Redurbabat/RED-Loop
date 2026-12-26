@@ -1,8 +1,10 @@
-# RED Loop auf dem Mac
+# RED Loop auf Mac und Windows
 
 Ein lokaler Server mit Dashboard. Er nimmt Aufträge an, lässt sie von deinen KI-Abos bearbeiten, testet das Ergebnis und wartet auf deine Freigabe. Er braucht nur Node.js 22 oder neuer und keine weiteren Pakete.
 
 ## Einrichten
+
+Für Windows siehe [Windows](#windows). Die Schritte hier sind für den Mac.
 
 1. Doppelklick auf `RED-Loop-Mac.command`. Blockiert macOS die Datei, in den Systemeinstellungen unter «Datenschutz & Sicherheit» erlauben. Oder im Terminal:
 
@@ -169,6 +171,28 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 - **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion selbst ist noch kein Knopf eingebaut.
 - **Eigene App:** `hub/iphone/RedLoop.xcodeproj` in Xcode 16 oder neuer öffnen, bei beiden Zielen dein Team wählen, iPhone anstecken, starten. Enthält Stand, neuen Auftrag, das ganze RED Loop, Widget und Siri («Auftrag an RED Loop», «Stand von RED Loop»). Face ID für Freigaben geht darin vermutlich nicht, dafür die Version auf dem Home-Bildschirm nehmen. **Noch nie gebaut**, weil es Swift hier nicht gibt.
 
+## Windows
+
+1. Node.js 22 oder neuer von nodejs.org und Git für Windows installieren. Git bringt die Shell mit, in der Testbefehle laufen. Darum gehen `&&`, `$PORT` und Anführungszeichen gleich wie auf dem Mac.
+
+```powershell
+winget install --id Git.Git -e
+```
+
+2. Doppelklick auf `RED-Loop-Windows.cmd`. Das Fenster offen lassen, solange RED Loop laufen soll. Warnt Windows vor der Datei, auf «Weitere Informationen» und «Trotzdem ausführen» drücken.
+3. Unter Einstellungen den Einrichtungs-Check starten. Er zeigt zu jedem fehlenden Punkt den passenden Befehl.
+4. Claude Pro in PowerShell anmelden:
+
+```powershell
+$env:CLAUDE_CONFIG_DIR="$HOME\.claude-pro"; claude auth login
+```
+
+Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `"C:/Users/name/x"`.
+
+- **Gleich wie auf dem Mac:** Aufträge, Whiteboard, Dashboard, lokale KI, Bilder, Web-Apps durchklicken (mit Chrome oder Edge), Mitteilungen, automatischer Start, Wachhalten und verschlüsselte Zugänge (mit dem Windows-Konto).
+- **Bestätigen:** mit Windows Hello statt Touch ID.
+- **Gibt es unter Windows nicht:** Sandbox und Internet-Sperre für Tests, Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
+
 ## Sicherheit
 
 - Die KI darf im Arbeitsordner lesen und schreiben. Claude bekommt keine Befehlszeile, Codex läuft in seiner eigenen Sandbox.
@@ -187,6 +211,8 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu Durchläufe mit echtem Claude Code: Auftrag im Browser, Whiteboard mit Test-App, Entwürfe mit Kontrolle und Claude als Nutzer des MCP-Servers. Red Home und die Sicherung dorthin sind gegen den echten Servercode geprüft, auf demselben Rechner. Face ID und Touch ID sind mit einem nachgestellten Gerät in Chromium geprüft.
 
 **Noch nicht auf einem Mac geprüft:** Startdatei, Sandbox mit Internet-Sperre, Schlüsselbund, echtes Face ID und Touch ID, Wachhalten, RAM-Anzeige, automatischer Start, Mitteilungen, Diktat, Xcode und Simulator (nur mit nachgestellten Programmen), getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram, GitHub-Anmeldung, Pull Request über `gh`, Tailscale und RED-Atlas** sind nicht mit den echten Diensten geprüft.
+
+**Auf echtem Windows geprüft** (Rechner von GitHub, bei jeder Änderung): alle Tests, Startdatei, Shell, Programme von npm, Stopp mit Unterprogrammen, automatischer Start, Schutz der Schlüssel, Wachhalten, Browser-Steuerung. **Unter Windows nicht geprüft:** Claude, Codex und Ollama mit echter Anmeldung, Windows Hello, ob Mitteilungen sichtbar erscheinen, Neustart mit Anmeldung.
 
 **Noch nicht gebaut:** gemalte Bilder und Fotos, Fernsteuerung über BABAT RED.
 

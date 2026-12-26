@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {program, tempDir} from './mac-hub-helfer.mjs';
+import {clear, program, tempDir} from './mac-hub-helfer.mjs';
 import {openStore} from '../hub/lib/store.mjs';
 import {Hub, due, parseProposal} from '../hub/lib/hub.mjs';
 import {imageKind} from '../hub/lib/files.mjs';
@@ -18,7 +18,7 @@ function app(dir, name) {
   writeFileSync(path.join(root, 'a.txt'), 'alt\n'); sh(root, 'add', '-A'); sh(root, 'commit', '-qm', 'Start'); return root;
 }
 async function setup(t, engine, {project = {}, now, config = {}} = {}) {
-  const dir = tempDir('red-plus-'); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 15, retryDelay: 100}));
+  const dir = tempDir('red-plus-'); t.after(() => clear(dir));
   const root = app(dir, 'app'), store = await openStore(path.join(dir, 'home')), messages = []; Object.assign(store.config, config);
   const hub = new Hub(store, {engine, now, probeEngine: async () => ({ready: true, note: 'Bereit'})}); hub.notify = async text => { messages.push(text); };
   await hub.refreshEngines(); const p = await hub.addProject({path: root}); await hub.updateProject(p.id, project);

@@ -24,7 +24,7 @@ test('Programme suchen: nur im PATH, nie im Arbeitsordner', () => {
 test('Hinter npm-Dateien wird das echte Programm gestartet', () => {
   const js = 'C:\\n\\node_modules\\@openai\\codex\\bin\\codex.js', text = '@ECHO off\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n';
   assert.deepEqual(behindShim('C:\\n\\codex.cmd', {read: () => text, exists: f => f === js}), {command: process.execPath, args: [js]});
-  assert.deepEqual(behindShim('C:\\n\\claude.cmd', {read: () => '"%~dp0\\node_modules\\c\\claude.exe" %*', exists: f => f.endsWith('claude.exe')}), {command: 'C:\\n\\node_modules\\c\\claude.exe', args: []});
+  assert.deepEqual(behindShim('C:\\n\\claude.cmd', {read: () => 'CALL :find_dp0\r\n"%~dp0\\node_modules\\c\\claude.exe" %*', exists: f => f.endsWith('claude.exe')}), {command: 'C:\\n\\node_modules\\c\\claude.exe', args: []});
   assert.equal(behindShim('C:\\n\\x.cmd', {read: () => 'echo hallo', exists: () => false}), null);
 });
 test('Gefährliche Windows-Namen und Zeilenenden', () => {
@@ -39,7 +39,7 @@ test('Windows: Befehle laufen in der Shell von Git', only, async t => {
   writeFileSync(path.join(dir, 'whoami.cmd'), '@echo falsch'); assert.doesNotMatch((await run('whoami', [], {cwd: dir})).out, /falsch/);
 });
 test('Windows: Sonderzeichen kommen heil durch cmd-Dateien', only, async t => {
-  const dir = box(t), args = ['a b', '"zitat"', '100%PATH%', 'x&calc', 'a^b|c>d<e', '(k)!', 'ende\\', '']; writeFileSync(path.join(dir, 'zeig.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)))'); writeFileSync(path.join(dir, 'zeig.cmd'), `@node "%~dp0zeig.mjs" %*\r\n`);
+  const dir = box(t), args = ['a b', '"zitat"', '100%PATH%', 'x&calc', 'a^b|c>d<e', '(k)!', 'ende\\', '']; writeFileSync(path.join(dir, 'zeig.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)))'); writeFileSync(path.join(dir, 'zeig.cmd'), `@set "ZIEL=%~dp0zeig.mjs"\r\n@node "%ZIEL%" %*\r\n`);
   const env = {...process.env, PATH: `${dir};${process.env.PATH}`}; const start = launch('zeig', args, env); assert.ok(start.options.windowsVerbatimArguments); const r = await run('zeig', args, {env}); assert.deepEqual(JSON.parse(r.out), args);
 });
 test('Windows: Stopp beendet auch Unterprogramme', only, async t => {
@@ -57,6 +57,6 @@ test('Windows: Doppelklick-Datei und automatischer Start', {...only, skip: isWin
   const dir = box(t), port = 7931, up = p => fetch(`http://127.0.0.1:${p}/api/boot`).then(r => r.status === 401, () => false);
   const one = spawn(process.env.ComSpec, ['/d', '/s', '/c', `""${path.join(ROOT, 'RED-Loop-Windows.cmd')}""`], {windowsVerbatimArguments: true, stdio: 'ignore', env: {...process.env, RED_LOOP_HOME: path.join(dir, 'eins'), RED_LOOP_PORT: String(port)}}); t.after(() => killTree(one, 'SIGKILL', true)); await until(() => up(port), 'Start per Doppelklick');
   const home = path.join(dir, 'zwei ü'); mkdirSync(home); assert.equal(await winAutostart.on(run), false); await winAutostart.set(true, {home, port: port + 1, server: path.join(ROOT, 'hub', 'server.mjs')}, run); t.after(() => winAutostart.set(false, {home}, run)); assert.equal(await winAutostart.on(run), true);
-  const line = (await run('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'RED Loop'])).out.match(/REG_SZ\s+(.+)/)[1].trim(); assert.ok(line.length <= 260, String(line.length)); const two = spawn(line, {shell: true}); let said = ''; two.stdout.on('data', d => said += d); two.stderr.on('data', d => said += d); t.after(() => killTree(two, 'SIGKILL', true)); await until(() => up(port + 1), 'automatischer Start').catch(e => { const f = path.join(home, 'server.log'); throw new Error(`${e.message}\n${line}\n${said}\n${existsSync(f) ? readFileSync(f, 'utf16le') : 'kein Protokoll'}\n${readFileSync(path.join(home, 'start.ps1'), 'utf8')}`); });
+  const saved = await run(...powershell(`[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').'RED Loop'))`)), line = Buffer.from(saved.out.trim(), 'base64').toString(); assert.ok(line.length <= 260, String(line.length)); const two = spawn(line, {shell: true}); let said = ''; two.stdout.on('data', d => said += d); two.stderr.on('data', d => said += d); t.after(() => killTree(two, 'SIGKILL', true)); await until(() => up(port + 1), 'automatischer Start').catch(e => { const f = path.join(home, 'server.log'); throw new Error(`${e.message}\n${line}\n${said}\n${existsSync(f) ? readFileSync(f, 'utf16le') : 'kein Protokoll'}\n${readFileSync(path.join(home, 'start.ps1'), 'utf8')}`); });
   await winAutostart.set(false, {home}, run); assert.equal(await winAutostart.on(run), false); killTree(two, 'SIGKILL', true); killTree(one, 'SIGKILL', true);
 });

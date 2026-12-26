@@ -1,5 +1,6 @@
 import {execFileSync} from 'node:child_process';
-import {chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync} from 'node:fs';
+import {rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openStore} from '../hub/lib/store.mjs';
@@ -8,6 +9,8 @@ import {isWin, shellFile} from '../hub/lib/windows.mjs';
 
 /** Ganzer Name statt Windows-Kurzname wie RUNNER~1. */
 export const tempDir = name => realpathSync.native(mkdtempSync(path.join(tmpdir(), name)));
+/** Räumt auf, ohne zu blockieren: Unter Windows halten auslaufende Programme den Ordner noch kurz fest. */
+export const clear = dir => rm(dir, {recursive: true, force: true, maxRetries: isWin ? 20 : 5, retryDelay: 100});
 /** Legt ein nachgestelltes Programm ab. Unter Windows zusätzlich als .cmd, wie es npm macht. */
 export function program(bin, name, body) {
   mkdirSync(bin, {recursive: true}); writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(path.join(bin, name), 0o755);
@@ -21,13 +24,13 @@ export function app(dir, name, files = {'a.js': 'export const a = 1;\n'}) {
 }
 export const skill = (root, name, does, body = 'Regel eins') => { mkdirSync(path.join(root, name), {recursive: true}); writeFileSync(path.join(root, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${does}\n---\n\n${body}\n`); };
 export async function setup(t, engine, {files, config = {}, skills = []} = {}) {
-  const dir = tempDir('red-board-'); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 15, retryDelay: 100}));
+  const dir = tempDir('red-board-'); t.after(() => clear(dir));
   const roots = path.join(dir, 'skills'); mkdirSync(roots); for (const s of skills) skill(roots, ...s);
   const root = app(dir, 'app', files), store = await openStore(path.join(dir, 'home')); Object.assign(store.config, config);
   const hub = new Hub(store, {engine, skillRoots: [['Test', roots]], probeEngine: async () => ({ready: true, note: 'Bereit'})}); await hub.refreshEngines();
   return {dir, root, store, hub, p: await hub.addProject({path: root})};
 }
-export const until = async (check, what = 'Bedingung') => { for (let i = 0; i < 1000; i++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`${what} nicht erreicht`); };
+export const until = async (check, what = 'Bedingung') => { for (let i = 0; i < (isWin ? 4000 : 1000); i++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`${what} nicht erreicht`); };
 export const settle = async (hub, id, ...states) => { await until(() => states.includes(hub.task(id).status) && !hub.running.has(id), String(states)).catch(e => { throw new Error(`${e.message} (ist ${hub.task(id).status}: ${hub.task(id).error})`); }); return hub.task(id); };
 let n = 100; export const good = async (id, {write, cwd, prompt}) => { if (write) writeFileSync(path.join(cwd, 'a.js'), `export const a = ${n++};\n`); return {ok: true, text: /BEFUND/.test(prompt) ? 'BEFUND: OK' : `Bericht ${id}`}; };
 export const node = (id, type, extra) => ({id: id.repeat(8), type, x: 0, y: 0, ...extra});
