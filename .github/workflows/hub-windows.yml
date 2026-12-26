@@ -28,3 +28,8 @@ jobs:
       - name: Hub tests
         shell: cmd
         run: node --test --test-timeout=90000 --test-reporter=spec "tests/mac-hub*.test.mjs"
+      # Allein, ohne ein anderes Git Bash daneben: So läuft es auch auf einem gewöhnlichen Rechner.
+      - name: Sandbox without any other Git Bash
+        if: always()
+        shell: cmd
+        run: for /L %%i in (1,1,5) do node --test --test-timeout=90000 --test-reporter=spec --test-name-pattern="Sandbox. schreibt" tests/mac-hub-windows.test.mjs || exit /b 1
