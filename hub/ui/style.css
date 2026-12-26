@@ -120,3 +120,4 @@ code{font:max(13px,.9em) var(--mono);background:var(--soft);border-radius:5px;pa
 #more-menu nav{justify-content:stretch}
 @media(max-width:700px){.land-box{height:270px;flex-basis:270px}}
 @media(max-width:700px){#detail .tabbar{overflow-x:auto;scrollbar-width:none;justify-content:flex-start}#detail .tabbar button{flex:none}}
+@media(max-width:700px){#nav-more{min-width:44px}}
