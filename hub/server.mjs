@@ -27,7 +27,7 @@ import {Passkeys} from './lib/passkey.mjs';
 import {autostartOn, checkSetup, notifyDesktop, setAutostart} from './lib/mac.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
 
@@ -87,7 +87,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
 
   const routes = {
     'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: ROLES, builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES}),
-    'GET /api/stats': () => ({...hub.store.stats, marks: undefined, grades: hub.grades()}),
+    'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, grades: hub.grades()}),
     'GET /api/estimate': ({url}) => { const kind = url.searchParams.get('kind'), project = url.searchParams.get('project'); if (!Object.hasOwn(KINDS, kind ?? '')) throw fail(400, 'Unbekannte Art'); return hub.estimate({kind, project}); },
     'GET /api/protocol': () => hub.audit.read(),
     'POST /api/skills': ({body}) => hub.saveSkill(body.text),

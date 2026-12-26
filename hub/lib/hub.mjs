@@ -1,3 +1,4 @@
+import {forecast} from './forecast.mjs';
 import {EventEmitter} from 'node:events';
 import {randomBytes} from 'node:crypto';
 import {access, copyFile, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
@@ -88,7 +89,7 @@ export class Hub extends EventEmitter {
   /** Bleibt für die Auswertung erhalten, auch wenn der Auftrag gelöscht wird. Enthält keine Texte. */
   record(kind, entry) {
     const {stats} = this.store; if (kind === 'ends') stats.ends = stats.ends.filter(e => e.task !== entry.task);
-    stats[kind].push({at: Date.now(), ...entry}); stats[kind].splice(0, stats[kind].length - {steps: 20_000, ends: 5000, marks: 5000, system: 300}[kind]);
+    (stats[kind] ??= []).push({at: Date.now(), ...entry}); stats[kind].splice(0, stats[kind].length - {steps: 20_000, ends: 5000, marks: 5000, system: 300, usage: 3000}[kind]);
     return this.store.saveStats().catch(error => this.log('error', `Auswertung nicht gespeichert: ${error.message}`));
   }
   task(id) { const task = this.state.tasks.find(t => t.id === id); if (!task) throw new Error('Auftrag nicht gefunden'); return task; }
@@ -476,7 +477,9 @@ export class Hub extends EventEmitter {
   }
 
   /** Der Unterschied zum letzten Stand ist, was dieser Schritt gekostet hat. Laufen mehrere gleichzeitig, ist es nur ungefähr. */
-  noteUsage(id, usage, task = null) { const old = this.engines[id].usage; if (task && old && old.type === usage.type && old.resetsAt === usage.resetsAt && typeof old.utilization === 'number' && typeof usage.utilization === 'number') (task.share ??= {})[id] = (task.share[id] ?? 0) + Math.max(0, usage.utilization - old.utilization); this.engines[id].usage = (this.state.usage ??= {})[id] = {...usage, at: Date.now()}; }
+  noteUsage(id, usage, task = null) { const old = this.engines[id].usage; if (task && old && old.type === usage.type && old.resetsAt === usage.resetsAt && typeof old.utilization === 'number' && typeof usage.utilization === 'number') (task.share ??= {})[id] = (task.share[id] ?? 0) + Math.max(0, usage.utilization - old.utilization); this.engines[id].usage = (this.state.usage ??= {})[id] = {...usage, at: Date.now()};
+    if (typeof usage.utilization !== 'number') return; const last = (this.store.stats.usage ?? []).findLast(p => p.id === id); if (!last || last.use !== usage.utilization || last.resetsAt !== usage.resetsAt || Date.now() - last.at > 600_000) this.record('usage', {id, use: usage.utilization, resetsAt: usage.resetsAt ?? null, type: usage.type ?? null});
+  }
   /** Legt Bilder dorthin, wo die KI lesen darf. Sie kommen nie in einen Commit. */
   async attach(task, shots) {
     const from = [...(task.images ?? []).map(n => path.join(this.store.home, 'uploads', n)), ...shots.map(s => s.file)]; if (!from.length) return [];
@@ -708,7 +711,7 @@ export class Hub extends EventEmitter {
 
   snapshot() {
     return {chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
-      projects: this.state.projects, engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e})),
+      projects: this.state.projects, engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e, forecast: forecast((this.store.stats.usage ?? []).filter(p => p.id === id), this.now().getTime())})),
       tasks: this.state.tasks.map(({out, text, problem, worktree, photo, photos, before, history, proposal, jobs, share, answers, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }

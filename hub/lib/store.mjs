@@ -34,7 +34,7 @@ export async function openStore(home, {ring = keychain} = {}) {
   if (raw.vault) { key = await ring.read(); if (!key) throw new Error('Der Mac-Schlüsselbund gibt den Schlüssel von RED Loop nicht frei. Bitte am Mac anmelden, den Zugriff erlauben und neu starten.'); }
   const saved = openConfig(raw, key);
   const config = {...base, ...saved, telegram: {...base.telegram, ...saved.telegram}, night: {...base.night, ...saved.night}, weekly: {...base.weekly, ...saved.weekly}, roles: {...base.roles, ...saved.roles}, mcp: {...base.mcp, ...saved.mcp}, homeServer: {...base.homeServer, ...saved.homeServer}, local: {...base.local, ...saved.local}, net: {...base.net, ...saved.net}, push: {...base.push, ...saved.push}};
-  const state = await readJson(files.state, {projects: [], tasks: [], paused: false}), stats = {steps: [], ends: [], system: [], marks: [], ...await readJson(files.stats, {})};
+  const state = await readJson(files.state, {projects: [], tasks: [], paused: false}), stats = {steps: [], ends: [], system: [], marks: [], usage: [], ...await readJson(files.stats, {})};
   const board = openBoards(await readJson(files.board, {})), local = await readJson(files.local, {});
   let chain = Promise.resolve(); const sealed = () => key ? sealConfig(config, key) : config;
   const write = (file, value) => {

@@ -2,7 +2,8 @@ import {createRobot} from './robot.js';
 import {createStats} from './charts.js';
 import {createWave, play} from './live.js';
 import {createBoard} from './board.js';
-import {createLand, createNet, workHours} from './admin.js';
+import {createLand, createNet, DAYS as LAND_DAYS, workHours} from './admin.js';
+import {createDash} from './dash.js';
 import {createConnect, createLocal} from './connect.js';
 import {createSafety, prove} from './safety.js';
 
@@ -78,7 +79,7 @@ function render() {
   $('#engines').replaceChildren(...engines.map(e => { const limit = e.blockedUntil > Date.now(), use = e.usage?.utilization; return h('li', {}, e.label, h('span', {'data-s': limit || e.ready === false || use >= .8 ? 'bad' : e.ready ? 'ok' : null}, limit ? `bis ${clock(e.blockedUntil)}` : typeof use === 'number' ? `${Math.round(use * 100)} %` : e.note)); }));
   // Töne nur bei echten Wechseln, nie beim ersten Laden.
   const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) play(x.status === 'frage' ? 'freigabe' : x.status); moods = seen;
-  renderAgents(); renderProjects(); renderInbox(); board?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin();
+  renderAgents(); renderProjects(); renderInbox(); board?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin(); dash?.renderTv(); tvNet?.wake();
   if (openTask) { const x = tasks.find(y => y.id === openTask); if (x && detailKey !== `${x.status}${x.updated}`) showTask(openTask, true); }
   document.title = active ? `${p} % · RED Loop` : tasks.some(x => x.status === 'freigabe') ? 'Freigabe nötig · RED Loop' : 'RED Loop';
 }
@@ -92,7 +93,7 @@ function renderInbox() {
 function keepFocus(box, children) { const key = box.contains(document.activeElement) && document.activeElement.dataset.key; box.replaceChildren(...children); if (key) box.querySelector(`[data-key="${key}"]`)?.focus(); }
 
 let system = null;
-function renderSystem(s) { system = s; if (s) $('#host').textContent = s.host; if (state) { renderMetrics(); if (boot && !$('#auswertung').hidden) renderAdmin(); } }
+function renderSystem(s) { system = s; if (s) $('#host').textContent = s.host; if (state) { renderMetrics(); if (boot && !$('#auswertung').hidden) renderAdmin(); if (boot) dash?.renderTv(); } }
 function renderMetrics() {
   const ready = state.engines.filter(e => e.ready).length, open = state.tasks.filter(t => ['wartet', 'laeuft', 'pausiert', 'limit', 'freigabe'].includes(t.status)).length;
   $('#metrics').replaceChildren(...[['KI bereit', `${ready}/${state.engines.length}`, !ready], ['Offen', open], ['CPU', system ? `${system.cpu}%` : '–', system?.cpu > 90], ['RAM', system ? `${system.ram}%` : '–', system?.ram > 90]].map(([name, v, hot]) => h('div', {}, h('dt', {}, name), h('dd', {'data-hot': hot ? '' : null}, String(v)))));
@@ -213,7 +214,7 @@ function light(p) {
   if (health[p.id]?.commit && health[p.id].commit !== p.health.commit) return ['old', `Geändert seit dem letzten Test, ${ago(p.health.at)}`];
   return p.health.ok ? ['ok', `Tests grün, ${ago(p.health.at)}`] : ['bad', `Tests rot, ${ago(p.health.at)}`];
 }
-async function loadHealth() { try { const {projects} = await api('GET', 'health'); health = Object.fromEntries(projects.map(p => [p.id, p])); renderProjects(); } catch { /* die Ampel zeigt dann den letzten Test */ } }
+async function loadHealth() { try { const {projects} = await api('GET', 'health'); health = Object.fromEntries(projects.map(p => [p.id, p])); renderProjects(); if (!$('#auswertung').hidden) dash?.renderProjects(); dash?.renderTv(); } catch { /* die Ampel zeigt dann den letzten Test */ } }
 const testProject = id => api('POST', 'tasks', {project: id, kind: 'check'});
 $('#test-all').onclick = act(async () => { const list = state.projects.filter(p => p.test); if (!list.length) throw new Error('Noch kein Projekt mit Testbefehl'); for (const p of list) await testProject(p.id).catch(error => toast(`${p.name}: ${error.message}`)); });
 let healthKey = '';
@@ -432,7 +433,7 @@ function renderQuota() {
   $('#quota').replaceChildren(h('h2', {}, 'Kontingent'), h('ul', {className: 'quota'}, state.engines.map(e => {
     const u = e.usage, over = u?.resetsAt && u.resetsAt < Date.now(), use = !over && typeof u?.utilization === 'number' ? Math.min(1, u.utilization) : null, blocked = e.blockedUntil > Date.now();
     const text = e.id === 'ollama' ? 'Läuft auf deinem Rechner, ohne Limit' : blocked ? `Limit erreicht, weiter ${when(e.blockedUntil)}` : !e.ready ? e.note : over ? 'Seit dem Zurücksetzen noch nicht benutzt' : use === null ? u?.status === 'allowed' ? 'Im Rahmen, Prozent werden nicht gemeldet' : 'Meldet keinen Stand' : `${LIMIT[u.type] ?? 'Limit'}${u.resetsAt ? `, neu ${when(u.resetsAt)}` : ''}`;
-    return h('li', {'data-hot': blocked || use >= .8 ? '' : null}, h('div', {}, h('strong', {}, e.label), use !== null && h('b', {}, `${Math.round(use * 100)} % benutzt`)), use !== null && h('meter', {min: 0, max: 1, value: use, 'aria-label': `${e.label}, Verbrauch`}), h('p', {className: 'hint'}, text), u && !over && h('p', {className: 'hint'}, `Stand ${ago(u.at)}`));
+    return h('li', {'data-hot': blocked || use >= .8 ? '' : null}, h('div', {}, h('strong', {}, e.label), use !== null && h('b', {}, `${Math.round(use * 100)} % benutzt`)), use !== null && h('meter', {min: 0, max: 1, value: use, 'aria-label': `${e.label}, Verbrauch`}), usageCurve(e), emptyText(e) && h('p', {className: 'hint', 'data-empty': e.forecast.enough ? null : ''}, emptyText(e)), h('p', {className: 'hint'}, text), u && !over && h('p', {className: 'hint'}, `Stand ${ago(u.at)}`));
   })));
 }
 
@@ -449,14 +450,14 @@ async function loadStats(force = false) {
   const pick = $('#stats-project'), chosenProject = pick.value; pick.replaceChildren(h('option', {value: ''}, 'Alle Projekte'), ...state.projects.map(p => h('option', {value: p.id}, p.name))); pick.value = state.projects.some(p => p.id === chosenProject) ? chosenProject : '';
   for (const b of $('#range').children) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days));
   let data; try { data = await api('GET', 'stats'); } catch (error) { if (force) toast(error.message); return; }
-  showLand(data.steps); const key = JSON.stringify(data); if (!force && key === statsKey) return; statsKey = key;
+  dash.ends(data.ends); showLand(data.steps); const key = JSON.stringify(data); if (!force && key === statsKey) return; statsKey = key;
   drawStats ??= createStats($('#stats'), {role: id => boot.roles[id]?.label ?? boot.builtin.find(b => b.id === id)?.label ?? id}); drawStats(data, {days, project: pick.value}); renderGrades(data.grades); renderQuota(); $('#reports').replaceChildren(...(state.reports.length ? [h('h2', {}, 'Wochenberichte'), ...[...state.reports].reverse().map((x, i) => h('details', {open: !i}, h('summary', {}, new Date(x.at).toLocaleDateString('de-CH', {day: 'numeric', month: 'long', year: 'numeric'})), h('p', {className: 'text'}, x.text.split('\n').slice(2).join('\n'))))] : []));
 }
 $('#range').onclick = e => { if (e.target.dataset.days) { days = Number(e.target.dataset.days); localStorage.setItem('days', days); loadStats(true); } };
 $('#stats-project').onchange = () => loadStats(true); setInterval(() => { if (!document.hidden && !$('#stats').matches(':hover,:focus-within')) loadStats(); }, 20_000);
 
 /** Das Dashboard: alles Wichtige auf einen Blick, dazu Netz und Landschaft in 3D. */
-let board, net, land, connect, local, safety, landscape = null, admin = null, homeInfo = null;
+let board, net, land, dash, tvNet, connect, local, safety, landscape = null, admin = null, homeInfo = null;
 const uptime = s => s >= 86_400 ? `${Math.floor(s / 86_400)} ${Math.floor(s / 86_400) === 1 ? 'Tag' : 'Tage'}` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.max(1, Math.round(s / 60))} min`;
 /** Ein Bogen für Prozent, sonst eine Zahl. */
 function gauge(label, value, note, {share, hot, go} = {}) {
@@ -464,11 +465,28 @@ function gauge(label, value, note, {share, hot, go} = {}) {
   for (const [cls, len] of [['track', 100], ['fill', share ?? 0]]) if (len > 0) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M8 52a42 42 0 0 1 84 0'); p.setAttribute('pathLength', '100'); p.setAttribute('class', cls); p.style.strokeDasharray = `${len} 200`; svg.append(p); }
   return h(go ? 'button' : 'div', {className: 'gauge', 'data-hot': hot ? '' : null, 'data-key': label, onclick: go}, share !== undefined && svg, h('strong', {}, value), h('span', {}, label), note && h('small', {}, note));
 }
+const soon = t => new Date(t).toDateString() === new Date().toDateString() ? `um ${clock(t)}` : when(t);
+/** Satz zur Vorhersage. Kurz für die Anzeige, lang für die Kontingent-Karte. */
+function emptyText(e, short) {
+  const f = e.forecast, reset = e.usage?.resetsAt; if (!f || !e.ready || f.full === null || e.blockedUntil > Date.now()) return short ? '' : null;
+  if (f.enough) return short ? ', reicht' : 'Reicht bei diesem Tempo bis zum Zurücksetzen'; const early = reset ? Math.round((reset - f.full) / 60_000) : 0;
+  return short ? `, leer ${soon(f.full)}` : `Bei diesem Tempo leer ${soon(f.full)}${early > 0 ? `, ${early < 60 ? `${early} min` : early < 2880 ? `${Math.round(early / 60)} h` : `${Math.round(early / 1440)} Tage`} zu früh` : ''}`;
+}
+/** Verbrauch bis jetzt als Linie, danach gestrichelt, wie es weitergeht. */
+function usageCurve(e) {
+  const f = e.forecast, reset = e.usage?.resetsAt; if (!f || f.curve.length < 2 || !e.ready) return null; const NS = 'http://www.w3.org/2000/svg', from = f.curve[0][0], [at, use] = f.curve.at(-1), to = Math.max(reset ?? 0, at + (at - from) * .3), x = t => (t - from) / (to - from) * 300, y = u => 57 - Math.min(1, u) * 52, make = (tag, a) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); return n; };
+  const svg = make('svg', {viewBox: '0 0 300 60', preserveAspectRatio: 'none', class: 'use-curve', 'aria-hidden': 'true'}), d = f.curve.map(([t, u], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)} ${y(u).toFixed(1)}`).join('');
+  svg.append(make('path', {class: 'full', d: 'M0 5H300'}), make('path', {class: 'area', d: `${d}L${x(at)} 57L0 57Z`}), make('path', {class: 'line', d})); if (f.full !== null) { const end = Math.min(f.full, to), then = use + (1 - use) * (f.full > at ? (end - at) / (f.full - at) : 1); svg.append(make('path', {class: f.enough ? 'next' : 'next bad', d: `M${x(at)} ${y(use)}L${x(end)} ${y(then)}`})); }
+  return svg;
+}
+const stateLine = () => { const bad = state.tasks.filter(t => t.status === 'fehler').length, ready = state.engines.filter(e => e.ready).length; return [bad || !ready ? 'bad' : state.paused ? 'old' : state.running.length ? 'run' : 'ok', !ready ? 'Keine KI bereit' : bad ? `${bad} ${bad === 1 ? 'Auftrag hat' : 'Aufträge haben'} einen Fehler` : state.paused ? 'Alles pausiert' : state.running.length ? `${state.running.length} ${state.running.length === 1 ? 'Auftrag läuft' : 'Aufträge laufen'}` : 'Alles in Ordnung']; };
+function gauges() {
+  const wait = state.tasks.filter(t => t.status === 'freigabe').length, open = state.tasks.filter(t => ['wartet', 'limit', 'pausiert'].includes(t.status)).length, rate = [...state.engines].filter(e => e.ready && typeof e.usage?.utilization === 'number' && !(e.usage.resetsAt < Date.now())).sort((a, b) => b.usage.utilization - a.usage.utilization)[0], l = state.local, tasks = () => { location.hash = 'uebersicht'; };
+  return [gauge('CPU', system ? `${system.cpu} %` : '–', null, {share: system?.cpu ?? 0, hot: system?.cpu > 90}), gauge('RAM', system ? `${system.ram} %` : '–', null, {share: system?.ram ?? 0, hot: system?.ram > 90}), gauge('Kontingent', rate ? `${Math.round(rate.usage.utilization * 100)} %` : '–', rate ? `${rate.label}${emptyText(rate, true)}` : 'Noch nicht gemeldet', {share: rate ? rate.usage.utilization * 100 : 0, hot: rate?.usage.utilization >= .8}),
+    gauge('Läuft', String(state.running.length), open ? `${open} ${open === 1 ? 'wartet' : 'warten'}` : 'Nichts wartet', {go: tasks}), gauge('Freigabe nötig', String(wait), wait ? 'Jetzt ansehen' : 'Nichts offen', {hot: wait, go: wait ? () => showTask(state.tasks.find(t => t.status === 'freigabe').id) : tasks}), gauge('Lokale KI', l.enabled ? String(l.finds) : 'Aus', l.enabled ? l.finds === 1 ? 'Hinweis' : 'Hinweise' : 'Einschalten', {go: () => { location.hash = 'agenten'; }})];
+}
 function renderAdmin() {
-  const wait = state.tasks.filter(t => t.status === 'freigabe').length, bad = state.tasks.filter(t => t.status === 'fehler').length, open = state.tasks.filter(t => ['wartet', 'limit', 'pausiert'].includes(t.status)).length, ready = state.engines.filter(e => e.ready).length, rate = [...state.engines].filter(e => e.ready && typeof e.usage?.utilization === 'number' && !(e.usage.resetsAt < Date.now())).sort((a, b) => b.usage.utilization - a.usage.utilization)[0], l = state.local, tasks = () => { location.hash = 'uebersicht'; };
-  $('#admin-state').dataset.t = bad || !ready ? 'bad' : state.paused ? 'old' : state.running.length ? 'run' : 'ok'; $('#admin-state').textContent = !ready ? 'Keine KI bereit' : bad ? `${bad} ${bad === 1 ? 'Auftrag hat' : 'Aufträge haben'} einen Fehler` : state.paused ? 'Alles pausiert' : state.running.length ? `${state.running.length} ${state.running.length === 1 ? 'Auftrag läuft' : 'Aufträge laufen'}` : 'Alles in Ordnung';
-  keepFocus($('#gauges'), [gauge('CPU', system ? `${system.cpu} %` : '–', null, {share: system?.cpu ?? 0, hot: system?.cpu > 90}), gauge('RAM', system ? `${system.ram} %` : '–', null, {share: system?.ram ?? 0, hot: system?.ram > 90}), gauge('Kontingent', rate ? `${Math.round(rate.usage.utilization * 100)} %` : '–', rate?.label ?? 'Noch nicht gemeldet', {share: rate ? rate.usage.utilization * 100 : 0, hot: rate?.usage.utilization >= .8}),
-    gauge('Läuft', String(state.running.length), open ? `${open} ${open === 1 ? 'wartet' : 'warten'}` : 'Nichts wartet', {go: tasks}), gauge('Freigabe nötig', String(wait), wait ? 'Jetzt ansehen' : 'Nichts offen', {hot: wait, go: wait ? () => showTask(state.tasks.find(t => t.status === 'freigabe').id) : tasks}), gauge('Lokale KI', l.enabled ? String(l.finds) : 'Aus', l.enabled ? l.finds === 1 ? 'Hinweis' : 'Hinweise' : 'Einschalten', {go: () => { location.hash = 'agenten'; }})]);
+  const [tone, line] = stateLine(); $('#admin-state').dataset.t = tone; $('#admin-state').textContent = line; keepFocus($('#gauges'), gauges()); dash?.renderProjects();
   const p = $('#problems'); if (admin && !p.contains(document.activeElement)) p.replaceChildren(h('h2', {}, 'Zustand'), h('ul', {className: 'facts-list'}, [['RED Loop läuft seit', uptime(admin.uptime / 1000)], ['Letzte Sicherung', admin.backup ? new Date(`${admin.backup}T12:00`).toLocaleDateString('de-CH') : 'Noch keine'], ['Telegram', admin.telegram ? 'Eingerichtet' : 'Aus'], ['Sandbox', admin.sandbox ? 'An' : 'Aus'], ['Zugang für andere KIs', admin.mcp ? 'An' : 'Aus'], ['Arbeitsordner', String(admin.worktrees)]].map(([k, v]) => h('li', {}, h('span', {}, k), h('b', {}, v)))), h('h3', {}, 'Letzte Meldungen'), admin.problems.length ? h('ul', {className: 'problem-list'}, admin.problems.slice(0, 6).map(x => h('li', {'data-l': x.level}, h('time', {}, clock(x.at)), h('span', {}, x.text.split('\n')[0].slice(0, 160))))) : h('p', {className: 'hint'}, 'Keine Fehler oder Warnungen.'));
   const s = homeInfo?.status, bar = (label, v, note) => h('li', {'data-hot': v >= 90 ? '' : null}, h('div', {}, h('span', {}, label), h('b', {}, v === null ? '–' : `${v} %`)), v !== null && h('meter', {min: 0, max: 100, value: v, 'aria-label': label}), note && h('small', {}, note));
   if (homeInfo && !$('#home-card').contains(document.activeElement)) $('#home-card').replaceChildren(h('div', {className: 'chart-head'}, h('h2', {}, 'Red Home'), homeInfo.connected && h('span', {className: 'lamp', 'data-t': homeInfo.ok ? 'ok' : 'bad'}, homeInfo.ok ? `läuft seit ${s.uptime ? uptime(s.uptime) : '–'}` : homeInfo.note)), ...(s ? [h('ul', {className: 'home-bars'}, bar('CPU', s.cpu, s.temperature !== null ? `${Math.round(s.temperature)} °C` : null), bar('RAM', s.ram), bar('Speicher', s.disk, s.free !== null ? `${Math.round(s.free / 1e9)} GB frei` : null))] : [h('p', {className: 'hint'}, homeInfo.connected ? 'Noch keine Werte.' : 'Verbinde deinen Server, dann siehst du hier CPU, RAM und Speicher.'), !homeInfo.connected && h('div', {}, h('a', {className: 'button', href: '#verbindungen'}, 'Red Home verbinden'))].filter(Boolean)));
@@ -476,8 +494,16 @@ function renderAdmin() {
 }
 async function loadAdmin() { if (!boot || $('#auswertung').hidden || document.hidden) return; renderAdmin(); await Promise.all([api('GET', 'admin').then(x => { admin = x; }, () => {}), api('GET', 'home').then(x => { homeInfo = x; }, () => {})]); renderAdmin(); }
 setInterval(loadAdmin, 15_000);
+let landSteps = [], landBack = 0, playing = 0;
+const landDay = back => { const d = new Date(); if (back) { d.setDate(d.getDate() - back); d.setHours(23, 59, 59, 0); } return d.getTime(); }, longDay = t => new Date(t).toLocaleDateString('de-CH', {day: 'numeric', month: 'long'});
+function stopPlay() { clearInterval(playing); playing = 0; $('#land-play').setAttribute('aria-pressed', 'false'); $('#land-play').setAttribute('aria-label', 'Abspielen'); }
+/** Regler: links am weitesten zurück, rechts heute. */
+$('#land-slide').oninput = () => { stopPlay(); landBack = $('#land-slide').max - $('#land-slide').value; showLand(landSteps); };
+$('#land-play').onclick = () => { if (playing) return stopPlay(); if (!landBack) landBack = Number($('#land-slide').max); $('#land-play').setAttribute('aria-pressed', 'true'); $('#land-play').setAttribute('aria-label', 'Anhalten'); showLand(landSteps); playing = setInterval(() => { if (!landBack || $('#auswertung').hidden) return stopPlay(); landBack--; showLand(landSteps); if (!landBack) stopPlay(); }, 260); };
 function showLand(steps) {
-  landscape = workHours(steps, Date.now()); land?.wake(); const t = h('table', {}, h('thead', {}, h('tr', {}, ['Tag', 'Minuten', 'Stärkste Stunde'].map(x => h('th', {scope: 'col'}, x)))), h('tbody', {}, [...landscape].reverse().map(d => { const sum = d.hours.reduce((a, b) => a + b, 0), top = d.hours.indexOf(Math.max(...d.hours)); return h('tr', {}, h('th', {scope: 'row'}, new Date(d.at).toLocaleDateString('de-CH', {weekday: 'short', day: 'numeric', month: 'numeric'})), h('td', {}, String(Math.round(sum))), h('td', {}, sum ? `${top} Uhr` : '–')); }))); $('#land-data').replaceChildren(t);
+  landSteps = steps; const oldest = steps.find(s => s.engine)?.at ?? Date.now(), most = Math.max(0, Math.min(365, Math.ceil((Date.now() - oldest) / 86_400_000) - LAND_DAYS + 1)); landBack = Math.min(landBack, most); $('#land-time').hidden = !most; $('#land-slide').max = most; $('#land-slide').value = most - landBack;
+  landscape = workHours(steps, landDay(landBack)); const first = landscape[0].at, last = landscape.at(-1).at; $('#land-when').textContent = `${longDay(first)} bis ${landBack ? longDay(last) : 'heute'}`; $('#land-slide').setAttribute('aria-valuetext', $('#land-when').textContent); $('#land-note').textContent = `Minuten KI-Arbeit pro Stunde. Jede Kurve ist ein Tag, vorne ist ${landBack ? `der ${longDay(last)}` : 'heute'}.`; $('.land').toggleAttribute('data-past', landBack > 0);
+  land?.wake(); const t = h('table', {}, h('thead', {}, h('tr', {}, ['Tag', 'Minuten', 'Stärkste Stunde'].map(x => h('th', {scope: 'col'}, x)))), h('tbody', {}, [...landscape].reverse().map(d => { const sum = d.hours.reduce((a, b) => a + b, 0), top = d.hours.indexOf(Math.max(...d.hours)); return h('tr', {}, h('th', {scope: 'row'}, new Date(d.at).toLocaleDateString('de-CH', {weekday: 'short', day: 'numeric', month: 'numeric'})), h('td', {}, String(Math.round(sum))), h('td', {}, sum ? `${top} Uhr` : '–')); }))); $('#land-data').replaceChildren(t);
 }
 $('#land-table').onclick = e => { const on = $('#land-data').hidden; $('#land-data').hidden = !on; $('.land-box').hidden = on; e.currentTarget.setAttribute('aria-pressed', String(on)); land?.wake(); };
 $('#nav-more').onclick = () => { $('#more-menu nav').replaceChildren(...[...document.querySelectorAll('.top nav .wide-only')].map(a => { const c = a.cloneNode(true); c.classList.remove('wide-only'); c.onclick = () => $('#more-menu').close(); return c; })); $('#more-menu').showModal(); };
@@ -489,7 +515,7 @@ function commands() {
   const open = view => () => { location.hash = view; }, write = next => () => { location.hash = 'uebersicht'; setMode(next); setTimeout(() => $('#composer').text.focus()); };
   return [['Aktion', 'Neuer Auftrag', write('task')], ['Aktion', 'Frage stellen', write('ask')],
     ['Aktion', state.paused ? 'Fortsetzen' : 'Alles pausieren', act(() => api('POST', 'pause', {paused: !state.paused}))],
-    ['Aktion', 'Vorlagen öffnen', openLibrary], ['Aktion', 'Einrichtung prüfen', () => { location.hash = 'einstellungen'; act(runCheck)(); }], ['Aktion', 'Alle Projekte testen', () => $('#test-all').click()], ['Aktion', 'Jetzt sichern', () => $('#backup').click()], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
+    ['Aktion', 'Vorlagen öffnen', openLibrary], ['Aktion', 'Grossansicht für den Fernseher', () => $('#tv-open').click()], ['Aktion', 'Einrichtung prüfen', () => { location.hash = 'einstellungen'; act(runCheck)(); }], ['Aktion', 'Alle Projekte testen', () => $('#test-all').click()], ['Aktion', 'Jetzt sichern', () => $('#backup').click()], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
     ['Aktion', document.documentElement.dataset.theme === 'light' ? 'Dunkle Darstellung' : 'Helle Darstellung', () => $('#light').click()],
     ...[['uebersicht', 'Übersicht'], ['whiteboard', 'Whiteboard'], ['projekte', 'Projekte'], ['auswertung', 'Dashboard und Auswertung'], ['agenten', 'Agenten und lokale KI'], ['verbindungen', 'Verbindungen, GitHub, Apps und Skills'], ['einstellungen', 'Einstellungen']].map(([id, name]) => ['Bereich', name, open(id)]),
     ...[...state.tasks].sort((a, b) => b.updated - a.updated).map(t => ['Auftrag', t.title, () => showTask(t.id), statusText(t)]),
@@ -508,11 +534,11 @@ addEventListener('keydown', e => { if ((mac ? e.metaKey : e.ctrlKey) && e.key.to
 for (const box of document.querySelectorAll('dialog')) box.addEventListener('click', e => { if (e.target !== box) return; const b = box.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) box.close(); });
 
 function route() {
-  const views = ['uebersicht', 'whiteboard', 'verbindungen', 'agenten', 'projekte', 'auswertung', 'einstellungen'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
+  const views = ['uebersicht', 'whiteboard', 'verbindungen', 'agenten', 'projekte', 'auswertung', 'einstellungen', 'tv'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
   for (const id of ['login', ...views]) $(`#${id}`).hidden = id !== view;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#${view}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   ['agenten', 'verbindungen', 'einstellungen'].includes(view) ? $('#nav-more').setAttribute('aria-current', 'page') : $('#nav-more').removeAttribute('aria-current'); $('#more-menu').close();
-  if (boot) { board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') loadAdmin(); }
+  if (boot) { board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); tvNet.show(view === 'tv'); dash.tv(view === 'tv'); if (view !== 'auswertung') dash.stop(); if (['tv', 'auswertung'].includes(view)) loadHealth(); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') loadAdmin(); }
   $('nav').hidden = $('#find-all').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
   if (view === 'auswertung') loadStats(true); if (view === 'projekte') loadHealth(); if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
 }
@@ -526,7 +552,8 @@ async function start() {
   if (!board) {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
     board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx);
-    net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape});
+    net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape}); tvNet = createNet($('#tv-net'), {now: ctx.now, open: () => {}});
+    dash = createDash({...ctx, light, gauges, stateLine, keepFocus, openProject: id => { chosen = id; location.hash = 'projekte'; showProject(id); }});
   }
   renderSystem(boot.system); render(); setMode(mode); route();
   const events = new EventSource('/api/events'); let lost = false;

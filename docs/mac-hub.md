@@ -32,6 +32,11 @@ codex login
 - **Aktivität:** Ausschläge sind echte Protokollzeilen. Ohne Arbeit ist die Linie flach.
 - **Roboter:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht.
 - **Dashboard:** 3D-Netz aus KIs, Projekten und Apps, 3D-Arbeitslandschaft der letzten 14 Tage, Kontingent, Red Home und Zustand. Beides lässt sich drehen.
+  - **Projekte:** Testampel, was läuft oder wartet und die letzten zwölf Ergebnisse. Probleme stehen zuerst.
+  - **Zeitregler** unter der Landschaft: frühere Wochen ansehen oder abspielen.
+  - **Kontingent-Vorschau:** wann es beim Tempo der letzten 90 Minuten (Wochenlimit: 24 Stunden) leer ist. Das ist eine Schätzung aus den Meldungen von Claude Code. Codex meldet keinen Stand.
+  - **Anpassen:** Kacheln verschieben und ausblenden, pro Gerät.
+  - **Grossansicht:** ganzer Bildschirm für den Fernseher, der Bildschirm bleibt dabei an. Mit Esc zurück.
 - **Auswertung** (im Dashboard, weiter unten): Diagramme zu Aufträgen, Testläufen, Zeit pro Agent und KI sowie CPU und RAM. Die Zahlen liegen in `~/.red-loop/stats.json` und bleiben, wenn du einen Auftrag löschst. Darin stehen keine Texte und kein Code.
 - **Schnellsuche:** `⌘K` findet jede Aktion, jeden Auftrag, jedes Projekt und jede Vorlage.
 - **Auftrag öffnen:** Ergebnis, Änderungen pro Datei, Berichte der Agenten und Verlauf mit Dauer.

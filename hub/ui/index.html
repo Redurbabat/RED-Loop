@@ -96,21 +96,27 @@
 </main>
 
 <main id="auswertung" class="page" hidden>
-  <div class="head"><h1>Dashboard</h1><span id="admin-state" class="lamp" role="status"></span></div>
-  <div class="admin">
-    <section class="scene" aria-label="Netz"><canvas id="net" role="img"></canvas><ul class="scene-legend"><li><i data-c="teal"></i>KI</li><li><i data-c="violet"></i>Projekt</li><li><i data-c="warn"></i>Tests rot</li><li><i data-c="sky"></i>App</li><li><i data-c="accent"></i>Arbeitet</li></ul></section>
-    <div id="gauges" class="gauges"></div>
+  <div class="head"><h1>Dashboard</h1><span id="admin-state" class="lamp" role="status"></span><div class="row"><button id="dash-edit" aria-pressed="false">Anpassen</button><button id="tv-open">Grossansicht</button></div></div>
+  <div id="dash-bar" class="dash-bar" hidden></div>
+  <div id="dash" class="dash">
+    <div class="slot w2" data-block="net" data-name="Netz"><section class="scene" aria-label="Netz"><canvas id="net" role="img"></canvas><ul class="scene-legend"><li><i data-c="teal"></i>KI</li><li><i data-c="violet"></i>Projekt</li><li><i data-c="warn"></i>Tests rot</li><li><i data-c="sky"></i>App</li><li><i data-c="accent"></i>Arbeitet</li></ul></section></div>
+    <div class="slot" data-block="gauges" data-name="Kennzahlen"><div id="gauges" class="gauges"></div></div>
+    <div class="slot w3" data-block="projects" data-name="Projekte"><section id="dash-projects" class="chart"></section></div>
+    <div class="slot w2 tall" data-block="land" data-name="Arbeitslandschaft"><section class="chart land"><div class="chart-head"><div><h2>Arbeitslandschaft</h2><p id="land-note" class="hint"></p></div><button id="land-table" class="to-table" aria-pressed="false" aria-label="Arbeitslandschaft als Tabelle">Tabelle</button></div><div class="land-box"><canvas id="land" role="img" aria-label="Arbeitslandschaft von 14 Tagen. Die Tabelle zeigt alle Werte."></canvas><p id="land-tip" class="tip" hidden></p></div><div id="land-data" class="data" tabindex="0" hidden></div><div id="land-time" class="land-time" hidden><button id="land-play" aria-label="Abspielen" aria-pressed="false"></button><input id="land-slide" type="range" min="0" step="1" aria-label="Zeitraum verschieben"><output id="land-when" for="land-slide"></output></div></section></div>
+    <div class="slot" data-block="home" data-name="Red Home"><section id="home-card" class="chart"></section></div>
+    <div class="slot" data-block="problems" data-name="Zustand"><section id="problems" class="chart"></section></div>
+    <div class="slot w3" data-block="quota" data-name="Kontingent"><section id="quota"></section></div>
+    <div class="slot w3" data-block="stats" data-name="Auswertung"><h2 class="between">Auswertung</h2><div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div><div id="stats"></div></div>
+    <div class="slot w3" data-block="grades" data-name="KI-Zeugnis"><section id="grades" class="chart" hidden></section></div>
+    <div class="slot w3" data-block="reports" data-name="Wochenberichte"><section id="reports"></section></div>
   </div>
-  <div class="admin two">
-    <section class="chart land"><div class="chart-head"><div><h2>Arbeitslandschaft</h2><p class="hint">Minuten KI-Arbeit pro Stunde. Jede Kurve ist ein Tag, vorne ist heute.</p></div><button id="land-table" class="to-table" aria-pressed="false" aria-label="Arbeitslandschaft als Tabelle">Tabelle</button></div><div class="land-box"><canvas id="land" role="img" aria-label="Arbeitslandschaft der letzten 14 Tage. Die Tabelle zeigt alle Werte."></canvas><p id="land-tip" class="tip" hidden></p></div><div id="land-data" class="data" tabindex="0" hidden></div></section>
-    <div class="side"><section id="home-card" class="chart"></section><section id="problems" class="chart"></section></div>
-  </div>
-  <h2 class="between">Auswertung</h2>
-  <div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div>
-  <section id="quota"></section>
-  <div id="stats"></div>
-  <section id="grades" class="chart" hidden></section>
-  <section id="reports"></section>
+</main>
+
+<main id="tv" class="tv" hidden>
+  <header><strong class="tv-brand">RED Loop</strong><span id="tv-state" class="lamp" role="status"></span><time id="tv-clock"></time><button id="tv-close">Schliessen</button></header>
+  <section class="scene" aria-label="Netz"><canvas id="tv-net" role="img"></canvas></section>
+  <div class="tv-side"><div id="tv-gauges" class="gauges"></div><section><h2>Jetzt</h2><ul id="tv-now" class="tv-now"></ul></section></div>
+  <section id="tv-projects" class="tv-projects" aria-label="Projekte"></section>
 </main>
 
 <main id="agenten" class="page" hidden>

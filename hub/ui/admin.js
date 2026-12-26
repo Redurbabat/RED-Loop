@@ -1,5 +1,5 @@
 /** Das Dashboard in 3D: ohne Bibliothek, auf einer normalen Zeichenfläche mit eigener Perspektive. */
-const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim(), still = matchMedia('(prefers-reduced-motion:reduce)'), TAU = Math.PI * 2;
+const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim(), still = globalThis.matchMedia?.('(prefers-reduced-motion:reduce)') ?? {}, TAU = Math.PI * 2;
 /** Zeichenfläche mit Ziehen zum Drehen. Gezeichnet wird nur, wenn man sie sieht. */
 function scene(canvas, {yaw, pitch, limits, paint, spin = 0, click}) {
   const cam = {yaw, pitch}, c = canvas.getContext('2d'); let visible = false, seen = false, frame = 0, last = 0, drag = null, mouse = null, size = {w: 0, h: 0};
@@ -37,7 +37,7 @@ export function createNet(canvas, {now, open}) {
     const order = [...all, {core: true, at: core.at}].sort((a, b) => b.at.z - a.at.z), pulse = state.running.length && !still.matches ? 1 + Math.sin(time / 400) * .05 : 1;
     for (const n of order) n.core ? ball(n.at, .46 * k * pulse, color('--fill'), state.running.length ? 46 : 26) : ball(n.at, n.r * k * n.at.k * (n === over ? 1.25 : 1), color(n.color), n.off ? 0 : 12);
     // Namen: die nächsten zuerst. Was sich überdecken würde, erscheint beim Drüberfahren.
-    c.font = '600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; const used = [{x: core.at.x - .46 * k, y: core.at.y - .46 * k, w: .92 * k, h: .92 * k}], back = color('--card'), text = color('--text');
+    c.font = `600 ${w > 1000 ? 17 : 13}px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; const used = [{x: core.at.x - .46 * k, y: core.at.y - .46 * k, w: .92 * k, h: .92 * k}], back = color('--card'), text = color('--text');
     for (const n of [...all].sort((a, b) => (b === over) - (a === over) || a.at.z - b.at.z)) { const name = n.name.length > 20 ? `${n.name.slice(0, 19)}…` : n.name, tw = c.measureText(name).width + 14, r = n.r * k * n.at.k + 5, free = b => !used.some(u => b.x < u.x + u.w && u.x < b.x + b.w && b.y < u.y + u.h && u.y < b.y + b.h), left = Math.max(4, Math.min(w - tw - 4, n.at.x - tw / 2)), spots = [n.at.y + r, n.at.y - r - 22].map(y => ({x: left, y: Math.max(30, Math.min(h - 26, y)), w: tw, h: 22})), box = spots.find(free) ?? (n === over ? spots[0] : null); if (!box) continue; used.push(box); c.globalAlpha = .88; c.fillStyle = back; c.beginPath(); c.roundRect(box.x, box.y, box.w, box.h, 6); c.fill(); c.globalAlpha = 1; c.fillStyle = text; c.fillText(name, box.x + tw / 2, box.y + 11.5); }
     spots = all;
     canvas.setAttribute('aria-label', `Netz in 3D: ${engines.filter(e => !e.off).length} von ${engines.length} KIs bereit, ${state.projects.length} Projekte, ${state.apps.length} Apps, ${state.running.length} Aufträge laufen. Pfeiltasten drehen.`);
@@ -45,14 +45,14 @@ export function createNet(canvas, {now, open}) {
   return scene(canvas, {yaw: .5, pitch: -.42, limits: {pitch: [-1, .1]}, spin: .00012, paint, click: p => { const n = [...spots].sort((a, b) => a.at.z - b.at.z).find(n => Math.hypot(n.at.x - p.x, n.at.y - p.y) < 24); n?.go(); }});
 }
 
-const DAYS = 14, HOUR = 3_600_000;
+export const DAYS = 14; const HOUR = 3_600_000;
 /** Minuten KI-Arbeit pro Stunde und Tag. Lange Schritte verteilen sich auf ihre Stunden. */
 export function workHours(steps, now) {
   const midnight = new Date(now); midnight.setHours(0, 0, 0, 0); const days = Array.from({length: DAYS}, (_, i) => { const d = new Date(midnight); d.setDate(d.getDate() - (DAYS - 1 - i)); return {at: d.getTime(), hours: new Array(24).fill(0)}; });
   for (const s of steps) { if (!s.engine || s.at < days[0].at - 86_400_000) continue; for (let t = s.at - s.ms, left = s.ms; left > 0;) { const part = Math.min(left, HOUR - t % HOUR), d = new Date(t), day = days.findLast(x => x.at <= t); if (day && t <= now) day.hours[d.getHours()] += part / 60_000; t += part; left -= part; } }
   return days;
 }
-/** Die Landschaft: jede Kurve ist ein Tag, vorne ist heute. */
+/** Die Landschaft: jede Kurve ist ein Tag, vorne ist der letzte gewählte. */
 export function createLand(canvas, tip, {data}) {
   const smooth = (v, i, t) => { const p = j => v[Math.max(0, Math.min(23, j))], [a, b, c, d] = [p(i - 1), p(i), p(i + 1), p(i + 2)]; return Math.max(0, .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)); };
   const paint = ({c, w, h, spot, mouse}) => {
@@ -65,7 +65,7 @@ export function createLand(canvas, tip, {data}) {
       if (mouse) day.hours.forEach((v, x) => { const p = put(x, v, z), d = Math.hypot(p.x - mouse.x, p.y - mouse.y); if (d < 26 && (!best || d <= best.d)) best = {d, p, x, v, day}; });
     });
     c.font = '13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'; c.fillStyle = muted; c.textAlign = 'center'; for (const x of [0, 6, 12, 18, 23]) { const p = put(x, 0, DAYS + .3); c.fillText(x === 23 ? '23 Uhr' : String(x), p.x, p.y + 12); }
-    c.textAlign = 'right'; for (const z of [0, 7, DAYS - 1]) { const p = put(-.5, 0, z), label = z === DAYS - 1 ? 'Heute' : new Date(days[z].at).toLocaleDateString('de-CH', {day: 'numeric', month: 'numeric'}); c.fillText(label, Math.max(p.x, c.measureText(label).width + 2), p.y + 4); }
+    c.textAlign = 'right'; for (const z of [0, 7, DAYS - 1]) { const p = put(-.5, 0, z), label = new Date(days[z].at).toDateString() === new Date().toDateString() ? 'Heute' : new Date(days[z].at).toLocaleDateString('de-CH', {day: 'numeric', month: 'numeric'}); c.fillText(label, Math.max(p.x, c.measureText(label).width + 2), p.y + 4); }
     tip.hidden = !best; if (best) { c.fillStyle = css(canvas, '--text'); c.beginPath(); c.arc(best.p.x, best.p.y, 4.5, 0, TAU); c.fill(); tip.textContent = `${new Date(best.day.at).toLocaleDateString('de-CH', {weekday: 'short', day: 'numeric', month: 'long'})}, ${best.x} Uhr: ${Math.round(best.v)} min`; tip.style.left = `${Math.max(0, Math.min(w - tip.offsetWidth, best.p.x - tip.offsetWidth / 2))}px`; tip.style.top = `${Math.max(0, best.p.y - 44)}px`; }
   };
   return scene(canvas, {yaw: -.32, pitch: -.5, limits: {yaw: [-.75, .75], pitch: [-1, -.2]}, paint});
