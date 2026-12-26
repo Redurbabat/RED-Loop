@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn, spawnSync} from 'node:child_process';
-import {closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync} from 'node:fs';
+import {closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createServer} from '../hub/server.mjs';
 import {supervised} from '../hub/lib/update.mjs';
 import {trayCommand, trayEnv} from '../hub/lib/tray.mjs';
@@ -25,6 +25,10 @@ test('Update: prüft zuerst, schaltet um und startet neu', async t => {
 test('Neustart: der neue Prozess wartet, bis der alte weg ist', async t => {
   const dir = tempDir('neustart'), port = 20_000 + Math.floor(Math.random() * 20_000), env = {...process.env, RED_LOOP_HOME: path.join(dir, 'home'), RED_LOOP_PORT: String(port), RED_LOOP_QUIET: '1', RED_LOOP_AGAIN: '1', NODE_TEST_CONTEXT: undefined}; const log = openSync(path.join(dir, 'log.txt'), 'a'); t.after(() => closeSync(log)); const a = spawn(process.execPath, [path.join(ROOT, 'hub/server.mjs')], {env, stdio: ['ignore', log, log]}); const said = () => readFileSync(path.join(dir, 'log.txt'), 'utf8'), up = async () => { try { return (await fetch(`http://127.0.0.1:${port}/api/boot`, {signal: AbortSignal.timeout(2000)})).status === 401; } catch { return false; } }; t.after(() => a.kill()); await until(up, 15_000);
   const b = spawn(process.execPath, [path.join(ROOT, 'hub/server.mjs')], {env, stdio: ['ignore', log, log]}); t.after(() => b.kill()); await new Promise(r => setTimeout(r, 1200)); assert.equal(b.exitCode, null, said()); assert.equal(a.exitCode, null, said()); const gone = new Promise(r => a.once('exit', r)); a.kill('SIGKILL'); await gone; await until(up, 15_000).catch(() => assert.fail(`Der neue Prozess antwortet nicht. ${said()}`)); assert.equal(b.exitCode, null, said());
+});
+test('Zwei Starts im gleichen Augenblick: keiner stürzt ab, beide haben denselben Zugangsschlüssel', async t => {
+  for (let i = 0; i < 6; i++) { const home = path.join(tempDir('doppelt'), 'home'), code = `import {openStore} from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'hub/lib/store.mjs')).href)}; const s = await openStore(${JSON.stringify(home)}); console.log(s.config.token);`;
+    const all = await Promise.all([1, 2, 3].map(() => new Promise(r => { const c = spawn(process.execPath, ['--input-type=module', '-e', code], {env: {...process.env, NODE_TEST_CONTEXT: undefined}}); let out = ''; for (const x of [c.stdout, c.stderr]) x.on('data', d => { out += d; }); c.once('close', n => r({n, out: out.trim()})); }))); assert.ok(all.every(x => x.n === 0), all.map(x => x.out).join('\n')); assert.equal(new Set(all.map(x => x.out)).size, 1); assert.equal(JSON.parse(readFileSync(path.join(home, 'config.json'), 'utf8')).token, all[0].out); assert.deepEqual(readdirSync(home).filter(f => f.endsWith('.tmp')), []); }
 });
 test('Symbol neben der Uhr: eigener Schlüssel, nur Stand, Pause, Stopp und Beenden', async t => {
   const {hub} = await setup(t, good); hub.tray = {key: 'k'.repeat(64)}; let quit = 0; hub.quit = () => { quit++; }; const s = createServer({hub, telegram: {ready: () => false, restart() {}}, port: 0}); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.closeAllConnections(); s.close(); }); const base = `http://127.0.0.1:${s.address().port}`, ask = (what, method = 'POST', key = hub.tray.key) => fetch(`${base}/kurz/${what}`, {method, headers: {authorization: `Bearer ${key}`, 'content-type': 'application/json'}, ...(method === 'POST' ? {body: '{"an":true,"text":"x"}'} : {})});

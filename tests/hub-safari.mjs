@@ -12,7 +12,8 @@ const call = async (what, method = 'POST', body = {}) => { const r = await fetch
 const js = script => call(`/session/${id}/execute/sync`, 'POST', {script, args: []});
 let bad = 0;
 try {
-  await wait(2000); id = (await call('/session', 'POST', {capabilities: {alwaysMatch: {browserName: 'safari'}}})).sessionId;
+  await wait(2000); // Beim ersten Mal braucht Safari auf einem frischen Rechner oft länger.
+  for (let i = 0; !id; i++) try { id = (await call('/session', 'POST', {capabilities: {alwaysMatch: {browserName: 'safari'}}})).sessionId; } catch (error) { if (i > 3) throw error; console.log('Safari antwortet noch nicht'); await wait(3000); }
   await call(`/session/${id}/window/rect`, 'POST', {width: 1280, height: 800}); await call(`/session/${id}/url`, 'POST', {url: `http://127.0.0.1:7878/#token=${token}`});
   for (let i = 0; i < 40 && !await js("return Boolean(document.querySelector('nav a[href^=\"#\"], nav button')?.offsetParent)"); i++) await wait(500);
   await js("window.fehler = []; addEventListener('error', e => fehler.push(e.message)); addEventListener('unhandledrejection', e => fehler.push(String(e.reason)));");

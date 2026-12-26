@@ -1,5 +1,5 @@
 import {openBoards} from './board.mjs';
-import {mkdir, readFile, readdir, rm, writeFile, chmod} from 'node:fs/promises';
+import {link, mkdir, readFile, readdir, rm, writeFile, chmod} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import path from 'node:path';
@@ -27,6 +27,7 @@ async function readJson(file, fallback) {
   }
 }
 
+let parts = 0;
 export async function openStore(home, {ring = keychainFor(home)} = {}) {
   await mkdir(home, {recursive: true, mode: 0o700});
   await chmod(home, 0o700);
@@ -40,7 +41,7 @@ export async function openStore(home, {ring = keychainFor(home)} = {}) {
   let chain = Promise.resolve(); const sealed = () => key ? sealConfig(config, key) : config;
   const write = (file, value) => {
     const text = JSON.stringify(value, null, 1);
-    const run = async () => { await writeFile(`${file}.tmp`, text, {mode: 0o600}); await moveFile(`${file}.tmp`, file); };
+    const run = async () => { const part = `${file}.${process.pid}.${++parts}.tmp`; await writeFile(part, text, {mode: 0o600}); try { await moveFile(part, file); } catch (error) { await rm(part, {force: true}); throw error; } };
     return chain = chain.then(run, run);
   };
   const store = {home, config, state, stats, board, local, saveBoard: () => write(files.board, board), saveLocal: () => write(files.local, local), saveStats: () => write(files.stats, stats), saveConfig: () => write(files.config, sealed()), saveState: () => write(files.state, state)};
@@ -67,6 +68,8 @@ export async function openStore(home, {ring = keychainFor(home)} = {}) {
     if (on && !key) { const fresh = await ring.read() ?? randomBytes(32); await ring.write(fresh); const back = await ring.read(); if (!back?.equals(fresh)) throw new Error('Der Schlüsselbund gibt den Schlüssel nicht zurück. Es bleibt alles, wie es war'); key = fresh; }
     if (!on) key = null; config.keychain = on; await store.saveConfig();
   };
+  // Der allererste Start: Startet gleichzeitig ein zweites RED Loop, gilt, was zuerst da war. Sonst hätten beide einen anderen Zugangsschlüssel.
+  if (!raw.token) { const part = `${files.config}.${process.pid}.${++parts}.tmp`; await writeFile(part, JSON.stringify(sealed(), null, 1), {mode: 0o600}); const first = await link(part, files.config).then(() => true, error => error.code !== 'EEXIST'); await rm(part, {force: true}); if (!first && (await readJson(files.config, {})).token) return openStore(home, {ring}); }
   await store.saveConfig();
   return store;
 }

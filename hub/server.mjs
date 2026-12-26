@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createServer as createProbe} from 'node:net';
 import http from 'node:http';
 import {createHmac, randomBytes, timingSafeEqual} from 'node:crypto';
 import {createReadStream} from 'node:fs';
@@ -317,6 +318,8 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
 
 async function main() {
   const port = Number(process.env.RED_LOOP_PORT || 7878), home = process.env.RED_LOOP_HOME || path.join(homedir(), '.red-loop');
+  // Nach einem Update schreibt der alte Prozess noch seinen Stand. Erst danach lesen.
+  if (process.env.RED_LOOP_AGAIN) for (let i = 0; i < 60 && await new Promise(yes => { const probe = createProbe().once('error', () => yes(true)).once('listening', () => probe.close(() => yes(false))); probe.listen(port, '127.0.0.1'); }); i++) await new Promise(r => setTimeout(r, 500));
   const store = await openStore(home), hub = new Hub(store);
   if (process.env.RED_LOOP_PROBE) { const s = createServer({hub, telegram: {ready: () => false, restart() {}}, port: 0}); await new Promise((yes, no) => { s.once('error', no); s.listen(0, '127.0.0.1', yes); }); const r = await fetch(`http://127.0.0.1:${s.address().port}/`); console.log(r.ok ? 'RED Loop ist bereit' : 'Kein Dashboard'); process.exit(r.ok ? 0 : 1); }
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps

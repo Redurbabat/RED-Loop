@@ -41,9 +41,11 @@ jobs:
           sleep 6; pgrep -fl 'osascript -l JavaScript' | cut -c1-80; mkdir -p "$RUNNER_TEMP/bild"; sleep 20; screencapture -x "$RUNNER_TEMP/bild/mac.png"
       - name: Dashboard in real Safari
         if: always()
-        timeout-minutes: 4
+        timeout-minutes: 6
         run: |
           sudo safaridriver --enable
+          killall Safari || true
+          sleep 2
           node tests/hub-safari.mjs "$RUNNER_TEMP/bild"
       - name: Show pictures in the log
         if: always()
