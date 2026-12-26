@@ -90,6 +90,11 @@ test('Entwürfe: Pfade und Ersetzungen sind streng', () => {
   for (const bad of ['../x', '/etc/passwd', '.git/config', 'a/.env', 'x/../../y', 'k.pem', '', null]) assert.equal(safePath(bad), null, String(bad)); assert.equal(safePath('./src/a.js'), 'src/a.js');
   assert.match(readCode('<<<<<<< SUCHEN\nz\n=======\ny\n>>>>>>> ERSETZEN', 'x\n').error, /nicht genau so/); assert.match(readCode('<<<<<<< SUCHEN\nx\n=======\ny\n>>>>>>> ERSETZEN', 'x\nx\n').error, /mehrmals/); assert.equal(readCode('<<<<<<< SUCHEN\nx\n=======\n$& $1\n>>>>>>> ERSETZEN', 'x\n').text, '$& $1\n'); assert.equal(parseJobs('nichts'), null); assert.deepEqual(parseJobs('Alles gut []'), []);
 });
+test('Übernehmen folgt keinen Verweisen aus dem Projekt', async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'red-draft-')), root = path.join(dir, 'p'), out = path.join(dir, 'aussen'); t.after(() => rmSync(dir, {recursive: true, force: true})); mkdirSync(root); mkdirSync(out);
+  symlinkSync(out, path.join(root, 'ordner')); symlinkSync(path.join(out, 'neu.js'), path.join(root, 'leer.js')); const {Drafts} = await import('../hub/lib/drafts.mjs'), d = new Drafts(path.join(dir, 'e'), root);
+  for (const f of ['ordner/x/a.js', 'leer.js']) { await d.write(f, 'x'); await assert.rejects(d.take(f), /Verweis/); } assert.ok(!existsSync(path.join(out, 'x')) && !existsSync(path.join(out, 'neu.js'))); await d.write('b/c.js', 'x'); await d.take('b/c.js'); assert.ok(existsSync(path.join(root, 'b/c.js')));
+});
 test('Rundgang: nur belegte und bestätigte Hinweise zählen, danach ist Ruhe bis zur nächsten Änderung', async t => {
   let asks = 0; const {hub, p, root} = await setup(t, async (id, o) => { asks++; assert.equal(id, 'ollama'); if (/Ein anderer Prüfer/.test(o.prompt)) return {ok: true, text: /erfunden/.test(o.prompt) ? 'NEIN' : 'JA, stimmt'}; return {ok: true, text: /echte Fehler/.test(o.prompt) ? '[{"titel":"Falsch","stelle":"export const geheim = 1234567890;","warum":"w"},{"titel":"Gibt es nicht","stelle":"steht nirgends","warum":"w"}]' : '[]'}; }, {files: {'a.js': `// ${'x'.repeat(100)}\nexport const geheim = 1234567890;\n`}});
   while (await hub.finder.step([p])); const {finds} = hub.store.local; assert.deepEqual(finds.map(f => [f.title, f.line]), [['Falsch', 2]]); const before = asks; assert.equal(await hub.finder.step([p]), null); assert.equal(asks, before);

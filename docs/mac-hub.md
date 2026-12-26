@@ -31,13 +31,54 @@ codex login
 - **Agenten-Netzwerk:** Die Aufgabe (Bauen, Design, Recherche) bestimmt, wer führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. Darunter stehen fertige Vorlagen.
 - **Aktivität:** Ausschläge sind echte Protokollzeilen. Ohne Arbeit ist die Linie flach.
 - **Roboter:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht.
-- **Auswertung:** Diagramme zu Aufträgen, Testläufen, Zeit pro Agent und KI sowie CPU und RAM. Die Zahlen liegen in `~/.red-loop/stats.json` und bleiben, wenn du einen Auftrag löschst. Darin stehen keine Texte und kein Code.
+- **Dashboard:** 3D-Netz aus KIs, Projekten und Apps, 3D-Arbeitslandschaft der letzten 14 Tage, Kontingent, Red Home und Zustand. Beides lässt sich drehen.
+- **Auswertung** (im Dashboard, weiter unten): Diagramme zu Aufträgen, Testläufen, Zeit pro Agent und KI sowie CPU und RAM. Die Zahlen liegen in `~/.red-loop/stats.json` und bleiben, wenn du einen Auftrag löschst. Darin stehen keine Texte und kein Code.
 - **Schnellsuche:** `⌘K` findet jede Aktion, jeden Auftrag, jedes Projekt und jede Vorlage.
 - **Auftrag öffnen:** Ergebnis, Änderungen pro Datei, Berichte der Agenten und Verlauf mit Dauer.
 - **Als App im Dock:** In Safari «Ablage», dann «Zum Dock hinzufügen». In Chrome im Menü als App installieren. Der Server muss trotzdem laufen.
 - **Schalter unten links:** hell oder dunkel, Ton an oder aus.
 
+## Whiteboard
+
+Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
+
+1. Links eine **KI** einfügen, die KI wählen und den Auftrag hineinschreiben.
+2. Vom Punkt rechts an der Karte eine Linie zur nächsten Karte ziehen, oder beide Punkte nacheinander antippen.
+3. Jede KI braucht einen **Ordner**, direkt oder über die Karte davor. Nur dort darf sie arbeiten, auf einem eigenen Branch.
+4. «Starten» führt eine Karte aus, «Alles starten» alle in der richtigen Reihenfolge. Das Ergebnis geht an die nächste Karte weiter.
+
+- **Skills:** Passende kommen von selbst dazu, mit × weglassen oder als Karte anhängen.
+- **Apps:** als Karte an die KI hängen. Benutzen kann sie im Moment nur Claude.
+- **Vorlagen:** fünf fertige, eigene lassen sich speichern.
+- Ohne Ordner, bei einem Kreis oder wenn etwas fehlt, startet nichts und die Meldung sagt, warum.
+
+## Verbindungen
+
+- **GitHub:** anmelden, Repo suchen, «Holen». Braucht die GitHub CLI `gh`. Erst geholte Repos können die KIs bearbeiten.
+- **Apps über MCP:** Adresse oder Programm eintragen. Am Anfang sind nur Werkzeuge erlaubt, die laut App nichts ändern. Diese Angabe kommt von der App selbst. Ein Programm läuft mit deinen Rechten.
+- **Skills:** werden aus den Ordnern von Claude und Codex, den Projekten und eigenen Ordnern gelesen.
+- **Zugang für andere KIs:** RED Loop ist selbst ein MCP-Server. Nach dem Einschalten stehen die fertigen Befehle für Claude Code und Codex da. Lesen und Starten sind getrennt erlaubt, freigeben kannst nur du.
+- **Red Home:** Adresse eintragen, RED Loop zeigt einen Code. Auf dem Server freigeben, mit den gleichen Umgebungsvariablen wie der laufende Dienst:
+
+```bash
+node --experimental-strip-types server/home-server.ts approve-device CODE
+```
+
+RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste), keine Inhalte. Die Anmeldung gehört aber zu deinem Konto und könnte technisch mehr. Sie läuft nach 30 Tagen ab.
+
+## Lokale KI
+
+- **Tag und Nacht** (Agenten): Ollama liest Datei für Datei und meldet Fehler, Sicherheit und fehlende Tests. Auf Wunsch behebt sie Funde selbst. Der Mac braucht dafür dauernd Strom.
+- **Lokal bauen, Chef prüft:** Claude oder Codex (wer mehr frei hat) teilt den Auftrag auf. Die lokale KI schreibt Entwürfe in einen Ordner ausserhalb des Projekts. Der Chef kontrolliert jeden Teil. Erst dann kommt er an seine Stelle. Gelingt es nicht, macht der Chef den Teil selbst fertig.
+- Gesperrt für die lokale KI: `.git`, `.env`, Schlüssel und GitHub-Arbeitsabläufe.
+
 ## Mehr Möglichkeiten
+
+- **Videos und andere Dateien** (Projekte, «Herstellungs-Befehl»): Die KI bereitet das Projekt vor, danach läuft dein Befehl. Er legt die fertige Datei in `$RED_LOOP_OUT`. RED Loop spielt sie im Auftrag ab. Für RED-Atlas dort den Befehl eintragen, der ein Video rendert.
+- **Pakete aktualisieren** (Projekte): läuft auf eigenem Branch, testet und wartet auf dich.
+- **Absturzberichte** (Projekte): eine `.ips`-Datei von Apple wählen oder auf dem Mac suchen. Daraus wird ein Auftrag mit der genauen Stelle, ohne Geräte-Kennung.
+- **Sandbox** (Einstellungen, nur Mac): Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Netz bleibt offen.
+- **Morgenbericht:** nach dem Nachtlauf im Dashboard und über Telegram.
 
 - **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
 - **Automatischer Start** (Einstellungen, Mac): legt `~/Library/LaunchAgents/ch.red-loop.hub.plist` an. RED Loop startet dann bei der Anmeldung und nach einem Absturz. Der Doppelklick öffnet danach nur noch das Dashboard. Ausschalten entfernt die Datei.
@@ -91,15 +132,15 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 ## Sicherheit
 
 - Die KI darf im Arbeitsordner lesen und schreiben. Claude bekommt keine Befehlszeile, Codex läuft in seiner eigenen Sandbox.
-- **Tests laufen ohne Sandbox.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
+- **Tests laufen ohne Sandbox, bis du sie einschaltest.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
 - API-Schlüssel aus der Umgebung werden nicht an die KI-Programme weitergegeben. So laufen die Abos und keine Abrechnung pro Token.
 - Bei einem Limit wird gewartet. Auf Wunsch springt der andere Anbieter ein (Claude oder Codex), nie ein zweites Konto beim selben Anbieter.
 - Aufträge, Zugangsschlüssel und Bot-Schlüssel liegen unverschlüsselt in `~/.red-loop`, nur für dein Benutzerkonto lesbar.
 
 ## Stand der Prüfung
 
-Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu ein ganzer Durchlauf mit echtem Claude Code im Browser.
+Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu Durchläufe mit echtem Claude Code: Auftrag im Browser, Whiteboard mit Test-App, Entwürfe mit Kontrolle und Claude als Nutzer des MCP-Servers. Red Home ist gegen den echten Servercode geprüft, auf demselben Rechner.
 
-**Noch nicht auf einem Mac geprüft:** Startdatei, Wachhalten, RAM-Anzeige, automatischer Start, Mitteilungen, Diktat, Xcode und Simulator (nur mit nachgestellten Programmen), getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram, Pull Request über `gh` und Tailscale** sind nicht mit den echten Diensten geprüft.
+**Noch nicht auf einem Mac geprüft:** Startdatei, Sandbox, Wachhalten, RAM-Anzeige, automatischer Start, Mitteilungen, Diktat, Xcode und Simulator (nur mit nachgestellten Programmen), getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram, GitHub-Anmeldung, Pull Request über `gh`, Tailscale und RED-Atlas** sind nicht mit den echten Diensten geprüft.
 
-**Noch nicht gebaut:** Bildgenerierung, Videoproduktion, Browsersteuerung, Fernsteuerung über BABAT RED.
+**Noch nicht gebaut:** Bildgenerierung, Browsersteuerung, Apps für Codex und Ollama, Fernsteuerung über BABAT RED.

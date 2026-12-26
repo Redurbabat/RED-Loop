@@ -5,7 +5,7 @@ import {git, githubUrl} from './git.mjs';
 import {expandHome} from './store.mjs';
 
 const env = {...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0', NO_COLOR: '1'};
-const failed = r => new Error(r.reason === 'start' ? 'GitHub CLI (gh) ist nicht installiert' : `GitHub: ${r.out.trim().slice(-200) || 'keine Antwort'}`);
+const failed = r => new Error(r.reason === 'start' ? 'GitHub CLI (gh) ist nicht installiert' : `GitHub: ${(r.out.match(/gh: (.+)/)?.[1] ?? r.out.trim().split('\n').at(-1)).slice(0, 200) || 'keine Antwort'}`);
 /** Die Anmeldung gehört der GitHub CLI. RED Loop sieht und speichert keinen Schlüssel. */
 export class GitHub {
   constructor(config) { this.config = config; this.login = null; }

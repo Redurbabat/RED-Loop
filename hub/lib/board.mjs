@@ -13,7 +13,7 @@ export function cleanBoard(input, old) {
   for (const n of input.nodes) {
     if (!id(n?.id) || !Object.hasOwn(PARTS, n.type) || nodes.has(n.id)) throw new Error('Unbekannte Karte');
     const base = {id: n.id, type: n.type, x: at(n.x), y: at(n.y)};
-    nodes.set(n.id, n.type === 'ai' ? {...base, engine: Object.hasOwn(ENGINES, n.engine) ? n.engine : 'claude-max', kind: ['build', 'design', 'research'].includes(n.kind) ? n.kind : 'build', text: text(n.text, 8000), auto: n.auto !== false, without: (Array.isArray(n.without) ? n.without : []).filter(x => typeof x === 'string').slice(0, 50).map(x => x.slice(0, 20)), task: old?.nodes.find(o => o.id === n.id)?.task ?? null}
+    nodes.set(n.id, n.type === 'ai' ? {...base, engine: Object.hasOwn(ENGINES, n.engine) ? n.engine : 'claude-max', kind: ['build', 'design', 'research', 'video'].includes(n.kind) ? n.kind : 'build', text: text(n.text, 8000), auto: n.auto !== false, without: (Array.isArray(n.without) ? n.without : []).filter(x => typeof x === 'string').slice(0, 50).map(x => x.slice(0, 20)), task: old?.nodes.find(o => o.id === n.id)?.task ?? null}
       : n.type === 'note' ? {...base, text: text(n.text, 4000)} : {...base, ref: text(n.ref, 20)});
   }
   const edges = [], seen = new Set();
@@ -48,7 +48,7 @@ export function planBoard(board, {start = null, projects, skills, apps, tasks, e
     if (!wanted.has(n)) continue;
     if (!n.text.trim()) throw new Error(`Bei einer Karte mit ${ENGINES[n.engine].label} fehlt der Auftrag`);
     if (!project) throw new Error(`${name(n)}: Verbinde die KI mit einem Ordner. Nur dort darf sie arbeiten`);
-    if (ENGINES[n.engine].readOnly && n.kind !== 'research') throw new Error(`${name(n)}: ${ENGINES[n.engine].label} kann keine Dateien ändern. Wähle «Fragen und prüfen»`);
+    if (ENGINES[n.engine].readOnly && n.kind === 'video') throw new Error(`${name(n)}: Videos gehen nur mit Claude oder Codex`);
     if (!engines[n.engine].ready) throw new Error(`${name(n)}: ${ENGINES[n.engine].label} ist nicht bereit (${engines[n.engine].note})`);
     for (const a of [...ais, base.get(n)].filter(Boolean)) if (!wanted.has(a)) { const t = tasks.find(x => x.id === a.task); if (!t || !['freigabe', 'fertig'].includes(t.status)) throw new Error(`${name(n)} braucht zuerst das Ergebnis von ${name(a)}`); }
     const live = tasks.find(t => t.id === n.task); if (live && ['wartet', 'laeuft', 'pausiert', 'limit'].includes(live.status)) throw new Error(`${name(n)} läuft schon`);

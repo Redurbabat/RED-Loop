@@ -1,6 +1,9 @@
 import {createRobot} from './robot.js';
 import {createStats} from './charts.js';
 import {createWave, play} from './live.js';
+import {createBoard} from './board.js';
+import {createLand, createNet, workHours} from './admin.js';
+import {createConnect, createLocal} from './connect.js';
 
 const $ = s => document.querySelector(s);
 /** Baut Elemente nur aus Text. KI-Ausgaben und Dateien landen so nie als HTML auf der Seite. */
@@ -68,25 +71,30 @@ function render() {
   $('#engines').replaceChildren(...engines.map(e => { const limit = e.blockedUntil > Date.now(), use = e.usage?.utilization; return h('li', {}, e.label, h('span', {'data-s': limit || e.ready === false || use >= .8 ? 'bad' : e.ready ? 'ok' : null}, limit ? `bis ${clock(e.blockedUntil)}` : typeof use === 'number' ? `${Math.round(use * 100)} %` : e.note)); }));
   // Töne nur bei echten Wechseln, nie beim ersten Laden.
   const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) play(x.status); moods = seen;
-  renderAgents(); renderProjects();
+  renderAgents(); renderProjects(); renderInbox(); board?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin();
   if (openTask) { const x = tasks.find(y => y.id === openTask); if (x && detailKey !== `${x.status}${x.updated}`) showTask(openTask, true); }
   document.title = active ? `${p} % · RED Loop` : tasks.some(x => x.status === 'freigabe') ? 'Freigabe nötig · RED Loop' : 'RED Loop';
 }
 const statusText = t => t.status === 'wartet' && t.wait ? t.wait : t.status === 'limit' && t.resumeAt ? `Limit erreicht, weiter um ${clock(t.resumeAt)}` : t.status === 'laeuft' ? `Läuft: ${t.stepLabel ?? 'Abschluss'}` : LABEL[t.status];
+/** Am Handy das Wichtigste zuerst: was auf eine Entscheidung wartet. */
+function renderInbox() {
+  const list = state.tasks.filter(t => ['freigabe', 'fehler'].includes(t.status)).sort((a, b) => (b.status === 'freigabe') - (a.status === 'freigabe') || b.updated - a.updated); $('#inbox').hidden = !list.length; if (!list.length) return;
+  keepFocus($('#inbox'), [h('h2', {}, `Wartet auf dich (${list.length})`), h('ul', {}, list.slice(0, 5).map(t => h('li', {}, h('div', {}, h('strong', {}, t.title), h('p', {className: 'tag', 'data-s': t.status}, `${projectName(t.project)}, ${t.status === 'fehler' ? 'Fehler' : t.proposal !== undefined || t.tested === true || ['goal', 'research'].includes(t.kind) ? 'bereit' : 'nicht getestet'}`)), h('button', {'data-key': `in${t.id}`, className: t.status === 'freigabe' ? 'primary' : '', onclick: () => showTask(t.id)}, 'Ansehen')))), list.length > 5 && h('p', {className: 'hint'}, `und ${list.length - 5} weitere in der Liste`)].filter(Boolean));
+}
 /** Ersetzt den Inhalt und behält den Tastatur-Fokus auf demselben Knopf. */
 function keepFocus(box, children) { const key = box.contains(document.activeElement) && document.activeElement.dataset.key; box.replaceChildren(...children); if (key) box.querySelector(`[data-key="${key}"]`)?.focus(); }
 
 let system = null;
-function renderSystem(s) { system = s; if (s) $('#host').textContent = s.host; if (state) renderMetrics(); }
+function renderSystem(s) { system = s; if (s) $('#host').textContent = s.host; if (state) { renderMetrics(); if (boot && !$('#auswertung').hidden) renderAdmin(); } }
 function renderMetrics() {
   const ready = state.engines.filter(e => e.ready).length, open = state.tasks.filter(t => ['wartet', 'laeuft', 'pausiert', 'limit', 'freigabe'].includes(t.status)).length;
   $('#metrics').replaceChildren(...[['KI bereit', `${ready}/${state.engines.length}`, !ready], ['Offen', open], ['CPU', system ? `${system.cpu}%` : '–', system?.cpu > 90], ['RAM', system ? `${system.ram}%` : '–', system?.ram > 90]].map(([name, v, hot]) => h('div', {}, h('dt', {}, name), h('dd', {'data-hot': hot ? '' : null}, String(v)))));
 }
 
-const LEAD = {build: 'developer', design: 'designer', research: 'research', goal: 'planner', check: 'tester'};
+const LEAD = {local: 'boss', video: 'video', update: 'tester', build: 'developer', design: 'designer', research: 'research', goal: 'planner', check: 'tester'};
 /** Zeigt, wer bei dieser Aufgabe führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. */
 function renderNetwork(task) {
-  const kind = $('#kind').value, live = task?.kind === kind ? task : null, build = ['build', 'design'].includes(kind), all = [...Object.entries(boot.roles).filter(([id]) => id !== 'planner').map(([id, r]) => ({id, ...r})), ...boot.builtin];
+  const kind = $('#kind').value, live = task?.kind === kind ? task : null, build = ['build', 'design', 'local', 'video', 'update'].includes(kind), plans = boot.kinds[kind].steps.includes('plan'), all = [...Object.entries(boot.roles).filter(([id]) => id !== 'planner').map(([id, r]) => ({id, ...r})), ...boot.builtin];
   const steps = boot.kinds[kind].steps, inUse = id => steps.some(s => boot.steps[s].role === id || boot.steps[s].builtin === id) || (['fixer', 'github'].includes(id) && build) || id === 'system';
   const number = id => String([{id: 'planner'}, ...all].findIndex(a => a.id === id) + 1).padStart(2, '0');
   const progress = id => {
@@ -94,21 +102,22 @@ function renderNetwork(task) {
     if (at.includes(live.step)) return 'now'; const past = at.filter(i => i < live.step); return past.length ? past.every(i => live.skipped.includes(live.steps[i])) ? 'skip' : 'done' : null;
   };
   const node = (id, label, role, note) => { const n = progress(id); return h('button', {'data-key': id, 'data-r': role, 'data-n': n, title: boot.roles[id]?.does ?? boot.builtin.find(b => b.id === id)?.does ?? '', onclick: () => { location.hash = 'agenten'; }}, h('span', {}, h('b', {}, id === 'master' ? '00' : number(id)), label), (n || note) && h('small', {}, n === 'now' ? 'arbeitet' : n === 'done' ? 'erledigt' : n === 'skip' ? 'übersprungen' : note) ); };
-  const lead = all.find(a => a.id === LEAD[kind]) ?? {id: 'planner', label: 'Planer'}, rest = all.filter(a => a !== lead), engine = id => boot.engines[boot.settings.roles[id]]?.label ?? 'Aus';
+  const lead = all.find(a => a.id === LEAD[kind]) ?? {id: 'planner', label: 'Planer'}, rest = all.filter(a => a !== lead), engine = id => boot.settings.roles[id] === 'auto' ? 'Claude oder Codex' : boot.engines[boot.settings.roles[id]]?.label ?? 'Aus';
   const support = rest.filter(a => inUse(a.id)), standby = rest.filter(a => !inUse(a.id));
   $('#topology').dataset.k = kind;
   keepFocus($('#topology'), [h('div', {className: 'trunk'}, node('master', 'RED MASTER', 'master', 'verteilt die Arbeit'), node(lead.id, lead.label, 'lead', boot.roles[lead.id] ? `führt, ${engine(lead.id)}` : 'führt, ohne KI')),
-    h('div', {}, build && node('planner', 'Planer', 'support', engine('planner')), support.map(a => node(a.id, a.label, 'support', boot.roles[a.id] ? engine(a.id) : ''))),
-    h('div', {}, standby.map(a => node(a.id, a.label, 'standby', a.planned ? 'geplant' : '')))]);
+    h('div', {}, plans && node('planner', 'Planer', 'support', engine('planner')), support.map(a => node(a.id, a.label, 'support', boot.roles[a.id] ? engine(a.id) : ''))),
+    h('div', {className: 'standby'}, standby.map(a => node(a.id, a.label, 'standby', a.planned ? 'geplant' : ''))), h('div', {className: 'standby-short'}, h('button', {'data-key': 'rest', 'data-r': 'standby', onclick: () => { location.hash = 'agenten'; }}, `${standby.length} weitere in Bereitschaft`))]);
   if ($('#skills').dataset.k !== kind) { $('#skills').dataset.k = kind; $('#skills').replaceChildren(...boot.skills.filter(s => s.kind === kind).slice(0, 3).map(s => h('button', {title: s.does, onclick: () => useSkill(s)}, s.name)), h('button', {onclick: openLibrary}, 'Alle Vorlagen')); }
 }
-const HINT = {build: 'Was soll gemacht werden?', design: 'Was soll anders aussehen?', research: 'Was soll herausgefunden werden?', goal: 'Was ist das grosse Ziel?', check: 'Kein Text nötig: Die Tests des Projekts laufen ohne KI'};
+const HINT = {build: 'Was soll gemacht werden?', design: 'Was soll anders aussehen?', research: 'Was soll herausgefunden werden?', goal: 'Was ist das grosse Ziel?', local: 'Welche kleine Funktion soll Ollama schreiben?', video: 'Worum geht es im Video?', update: 'Kein Text nötig: Pakete aktualisieren und testen', check: 'Kein Text nötig: Die Tests des Projekts laufen ohne KI'};
+const NOTEXT = ['check', 'update'];
 let attached = [];
 function setMode(next) {
   mode = next; const task = mode === 'task', kind = $('#kind').value || 'build', box = $('#composer').text;
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
-  $('#attach').hidden = !task || kind === 'check'; $('#more').hidden = !task; if (!task) openOptions(false); $('#send').textContent = task ? 'Starten' : 'Senden';
-  box.placeholder = task ? HINT[kind] : 'Frage eingeben'; box.maxLength = task ? 20000 : 4000; box.required = !(task && kind === 'check');
+  $('#attach').hidden = !task || NOTEXT.includes(kind); $('#more').hidden = !task; if (!task) openOptions(false); $('#send').textContent = task ? 'Starten' : 'Senden';
+  box.placeholder = task ? HINT[kind] : 'Frage eingeben'; box.maxLength = task ? 20000 : 4000; box.required = !(task && NOTEXT.includes(kind));
   $('#composer').compare.closest('label').hidden = !['build', 'design'].includes(kind); renderAttached();
 }
 function openOptions(on) { $('#task-options').hidden = !on; $('#more').setAttribute('aria-expanded', String(on)); }
@@ -177,7 +186,7 @@ function renderAgents() {
 }
 function roleSelect(a) {
   const value = boot.settings.roles[a.id], options = Object.entries(boot.engines).filter(([, e]) => !(a.writes && e.readOnly)).map(([id, e]) => [id, e.label + (state.engines.find(x => x.id === id).ready === false ? ' (nicht bereit)' : '')]);
-  if (a.optional) options.push(['aus', 'Aus']);
+  if (a.optional) options.push(['aus', 'Aus']); if (a.auto) options.unshift(['auto', 'Wer mehr frei hat']);
   return h('select', {'aria-label': `KI für ${a.label}`, onchange: async e => { try { boot.settings = await api('PUT', 'settings', {roles: {[a.id]: e.target.value}}); toast(`${a.label} gespeichert`); } catch (error) { toast(error.message); e.target.value = value; } }}, options.map(([v, text]) => h('option', {value: v, selected: v === value}, text)));
 }
 
@@ -214,17 +223,24 @@ async function showProject(id) {
       block('Gedächtnis', 'Diese Regeln bekommt jeder Agent bei jedem Auftrag in diesem Projekt.', h('textarea', {name: 'rules', rows: 4, maxLength: 6000, 'aria-label': 'Regeln für dieses Projekt', placeholder: '- Rot bleibt unsere Hauptfarbe\n- Texte immer auf Deutsch\n- Den Ordner Legacy nie ändern', value: p.rules ?? ''})),
       block('Tests', null, field('test', 'Testbefehl', 'npm test'), field('setup', 'Vor dem Start ausführen', 'npm ci')),
       block('Bilder', 'Für iPhone-Apps reicht das Schema: RED Loop baut die App und fotografiert sie auf jedem Gerät. Ein eigener Befehl hat Vorrang.', field('iosScheme', 'Xcode-Schema', 'RedFit'), field('iosDevices', 'Geräte, mit Komma getrennt', 'iPhone 16, iPhone SE (3rd generation)'), field('shot', 'Eigener Befehl', 'node foto.mjs "$RED_LOOP_SHOT"')),
+      block('Herstellen und aktualisieren', 'Der erste Befehl stellt Videos oder andere Dateien her und legt sie in $RED_LOOP_OUT. Der zweite aktualisiert Pakete, bei Node geht es ohne.', field('make', 'Herstellungs-Befehl', 'python render.py --out "$RED_LOOP_OUT"'), field('update', 'Befehl für Updates', 'npm update')),
       h('div', {className: 'row'}, h('button', {className: 'primary'}, 'Speichern'), h('button', {type: 'button', onclick: act(async () => { const {added} = await api('POST', `projects/${id}/issues`, {}); toast(added === 1 ? '1 Issue übernommen' : added ? `${added} Issues übernommen` : 'Keine neuen Issues mit dem Label «red-loop»'); })}, 'GitHub-Issues laden'),
         h('button', {type: 'button', onclick: act(async () => { if (await confirmed(`${p.name} aus RED Loop entfernen? Der Ordner auf dem Rechner bleibt unverändert.`, 'Entfernen')) await api('DELETE', `projects/${id}`); })}, 'Entfernen'))),
+    crashBlock(id, block),
     block('Wiederkehrende Aufträge', null, h('ul', {id: 'plans', className: 'plain'}),
       h('details', {}, h('summary', {}, 'Neuer Zeitplan'), h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', 'schedules', {project: id, text: f.text.value, kind: f.kind.value, time: f.time.value, days: [...f.querySelectorAll('[name=day]:checked')].map(x => Number(x.value))}); f.reset(); toast('Zeitplan gespeichert'); })},
-        h('label', {}, 'Art', h('select', {name: 'kind', onchange: e => { e.target.form.text.required = e.target.value !== 'check'; }}, Object.entries(boot.kinds).map(([k, v]) => h('option', {value: k, selected: k === 'research'}, v.label)))),
+        h('label', {}, 'Art', h('select', {name: 'kind', onchange: e => { e.target.form.text.required = !NOTEXT.includes(e.target.value); }}, Object.entries(boot.kinds).map(([k, v]) => h('option', {value: k, selected: k === 'research'}, v.label)))),
         h('label', {}, 'Auftrag', h('textarea', {name: 'text', rows: 2, required: true, maxLength: 5000, placeholder: 'Suche Sicherheitsrisiken und nenne Datei, Zeile und Lösung.'})),
         h('fieldset', {className: 'days'}, h('legend', {}, 'Tage'), DAYS.map(([d, name]) => h('label', {className: 'check'}, h('input', {type: 'checkbox', name: 'day', value: String(d), checked: d === 1}), h('span', {}, name)))),
         h('label', {}, 'Zeit', h('input', {type: 'time', name: 'time', required: true, value: '08:00'})), h('div', {className: 'row'}, h('button', {}, 'Zeitplan speichern'))))), files);
   renderPlans(); browse(id, '', files);
   const s = await api('GET', `projects/${id}/status`).catch(e => ({error: e.message}));
   git.replaceChildren(s.error ?? `${s.branch}, ${s.changed ? `${s.changed} ${s.changed === 1 ? 'offene Änderung' : 'offene Änderungen'}` : 'keine offenen Änderungen'}${s.ahead ? `, ${s.ahead} nicht gepusht` : ''}${s.behind ? `, ${s.behind} neu auf GitHub` : ''}. `, s.github ? h('a', {href: s.github, target: '_blank', rel: 'noreferrer'}, 'Auf GitHub öffnen') : '');
+}
+/** Absturzberichte: vom Mac gesucht oder als Datei gewählt, mit einem Klick ein Auftrag. */
+function crashBlock(id, block) {
+  const list = h('ul', {className: 'plain'}), send = async body => { const x = await api('POST', `projects/${id}/crashes`, body); toast('Auftrag angelegt'); showTask(x.id); }, file = h('input', {type: 'file', accept: '.ips,.crash,.txt', hidden: true, onchange: act(async () => { const f = file.files[0]; file.value = ''; if (f) { if (f.size > 5_000_000) throw new Error('Die Datei ist zu gross'); await send({text: await f.text()}); } })});
+  return block('Abstürze', 'Aus einem Absturzbericht von Apple wird ein Auftrag mit Grund und genauer Stelle.', h('div', {className: 'row'}, h('button', {onclick: act(async () => { const {list: found} = await api('GET', `projects/${id}/crashes`); list.replaceChildren(...(found.length ? found.map(c => h('li', {}, h('div', {}, h('strong', {}, c.reason.split(',')[0] || 'Absturz'), h('p', {className: 'hint'}, `${c.app} ${c.version}, ${ago(c.at)}`)), h('button', {onclick: act(() => send({crash: c}))}, 'Beheben lassen'))) : [h('li', {className: 'hint'}, 'Keine Berichte der letzten 30 Tage auf diesem Rechner.')])); })}, 'Auf diesem Mac suchen'), h('button', {onclick: () => file.click()}, 'Bericht wählen'), file), list);
 }
 async function browse(id, path, box) {
   try {
@@ -271,6 +287,7 @@ const took = ms => ms < 1000 ? 'unter 1 s' : ms < 60_000 ? `${Math.round(ms / 10
 const RESULT = {ok: 'Erledigt', uebersprungen: 'Übersprungen', rot: 'Tests rot', fehler: 'Fehler', limit: 'Limit', gestoppt: 'Gestoppt'};
 /** Zeigt fett und Code aus KI-Texten richtig an. Alles andere bleibt Text. */
 const rich = text => h('p', {className: 'text'}, text.replace(/^#{1,6} +(.+)$/gm, '**$1**').split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map(x => /^\*\*.+\*\*$/.test(x) ? h('strong', {}, x.slice(2, -2).replaceAll('`', '')) : /^`.+`$/.test(x) ? h('code', {}, x.slice(1, -1)) : x));
+const JOB = {offen: 'Wird geschrieben', entwurf: 'Wartet auf die Kontrolle', gut: 'Geprüft', drin: 'Übernommen', chef: 'Macht Claude oder Codex fertig'}, CHANGES = ['build', 'design', 'local', 'video', 'update'];
 let tab = null;
 async function showTask(id, refresh = false) {
   const known = state.tasks.find(t => t.id === id); if (known) detailKey = `${known.status}${known.updated}`;
@@ -279,7 +296,7 @@ async function showTask(id, refresh = false) {
   const box = $('#detail'), draft = refresh ? box.querySelector('#wish')?.value : '', twin = t.group && state.tasks.find(x => x.group === t.group && x.id !== id), live = {...t, ...known}, go = (path, body = {}) => act(() => api('POST', `tasks/${id}/${path}`, body)), files = splitDiff(t.diff), history = t.history ?? [];
   if (t.status === 'freigabe' && !comments.has(id)) comments.set(id, []); const notes = t.status === 'freigabe' && !t.proposal ? comments.get(id) : null;
   const reports = [['Plan', t.out.plan], ['RED UI', t.out.uicheck], ['Gestaltung', t.out.design], ['Analyse', t.out.analyse], ['Codeprüfung', t.out.review], ['Testausgabe', t.out.test]].filter(([, text]) => text), sum = key => files.reduce((n, f) => n + f[key], 0);
-  const facts = [['Projekt', projectName(t.project)], ['Lösung von', t.variant], ['KI-Regeln', state.projects.find(p => p.id === t.project)?.rules ? 'Mit Gedächtnis' : null], ['Tests', ['research', 'goal'].includes(t.kind) ? null : t.testLine], ['Änderungen', files.length ? `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}, +${sum('plus')} −${sum('minus')}` : null], ['Arbeitszeit', history.length ? took(history.reduce((n, x) => n + x.ms, 0)) : null]].filter(([, v]) => v);
+  const facts = [['Projekt', projectName(t.project)], ['Lösung von', t.variant], ['KI-Regeln', state.projects.find(p => p.id === t.project)?.rules ? 'Mit Gedächtnis' : null], ['Tests', ['research', 'goal'].includes(t.kind) ? null : t.testLine], ['Änderungen', files.length ? `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}, +${sum('plus')} −${sum('minus')}` : null], ['Skills', t.skills?.map(s => s.name).join(', ')], ['Apps', t.apps?.map(a => state.apps.find(x => x.id === a)?.name).filter(Boolean).join(', ')], ['Arbeitszeit', history.length ? took(history.reduce((n, x) => n + x.ms, 0)) : null]].filter(([, v]) => v);
   const views = {
     Vorschlag: t.proposal && t.status === 'freigabe' && (() => [h('p', {className: 'hint'}, 'Prüfe die Teile, ändere den Text oder nimm Häkchen weg. Danach laufen sie der Reihe nach, jeder baut auf dem vorherigen auf. Jeder Teil wartet am Schluss auf deine Freigabe.'),
       h('ol', {id: 'parts', className: 'parts'}, t.proposal.map((x, i) => h('li', {}, h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: true}), h('span', {}, `Teil ${i + 1}, ${boot.kinds[x.kind].label}`)), h('textarea', {rows: Math.min(8, x.text.split('\n').length + Math.ceil(x.text.length / 100)), maxLength: 4000, 'data-kind': x.kind, 'aria-label': `Teil ${i + 1}`, value: x.text}))))]),
@@ -289,13 +306,15 @@ async function showTask(id, refresh = false) {
       t.text !== t.title && h('section', {}, h('h2', {}, 'Auftrag'), h('p', {className: 'text'}, t.text)),
       t.notes.length > 0 && h('section', {}, h('h2', {}, 'Hinweise'), h('ul', {className: 'notes'}, t.notes.map(n => h('li', {}, n)))),
       t.images?.length > 0 && h('section', {}, h('h2', {}, 'Angehängte Bilder'), h('div', {className: 'pair'}, t.images.map(n => h('img', {className: 'shot small', src: `/api/uploads/${n}`, alt: 'Angehängtes Bild'})))),
+      t.files?.length > 0 && h('section', {}, h('h2', {}, t.files.length === 1 ? 'Datei' : 'Dateien'), t.files.map((f, n) => { const src = `/api/tasks/${id}/file?n=${n}`, media = /\.(mp4|m4v|webm|mov)$/i.test(f.name) ? h('video', {src, controls: true, preload: 'metadata', playsInline: true, className: 'shot'}) : /\.(mp3|m4a|wav)$/i.test(f.name) ? h('audio', {src, controls: true, preload: 'metadata'}) : /\.(png|jpe?g|gif)$/i.test(f.name) ? h('img', {src, alt: f.name, className: 'shot'}) : null; return h('div', {className: 'made'}, media, h('p', {}, h('a', {href: `${src}&laden`}, `${f.name} laden`), h('span', {className: 'hint'}, ` ${f.size > 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1000))} kB`}`))); })),
       shotsView(t),
       (t.out.research || t.out.develop) && h('section', {}, h('h2', {}, t.out.research ? 'Antwort' : 'Was gemacht wurde'), rich(t.out.research ?? t.out.develop)),
       t.link && h('p', {}, h('a', {href: t.pr ?? t.link, target: '_blank', rel: 'noreferrer'}, t.pr ? 'Pull Request auf GitHub ansehen' : 'Branch auf GitHub ansehen')),
       t.kind === 'goal' && t.status === 'fertig' && h('p', {className: 'hint'}, 'Die Teile stehen als eigene Aufträge in der Liste.'),
-      t.status === 'fertig' && !t.link && ['build', 'design'].includes(t.kind) && h('p', {className: 'hint'}, `Der Branch ${t.branch} liegt im Projekt bereit.`),
+      t.status === 'fertig' && !t.link && CHANGES.includes(t.kind) && h('p', {className: 'hint'}, `Der Branch ${t.branch} liegt im Projekt bereit.`),
       t.status === 'freigabe' && h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', `tasks/${id}/change`, {text: f.text.value, remember: f.remember?.checked}); box.close(); })}, h('label', {}, t.proposal ? 'Anders aufteilen lassen' : 'Etwas ändern lassen', h('textarea', {id: 'wish', name: 'text', rows: 2, required: true, maxLength: 5000, value: draft ?? ''})), !t.proposal && h('label', {className: 'check'}, h('input', {type: 'checkbox', name: 'remember'}), h('span', {}, 'Für dieses Projekt immer merken')), h('div', {className: 'row'}, h('button', {}, 'Änderung verlangen')))],
     Änderungen: files.length && (() => [t.diffCut && h('p', {className: 'problem'}, 'Sehr grosse Änderung, hier nur der Anfang.'), notes && h('div', {className: 'row comment-bar'}, h('p', {className: 'hint grow'}, notes.length ? `${notes.length} ${notes.length === 1 ? 'Kommentar' : 'Kommentare'} bereit` : 'Klick auf eine Zeilennummer, um etwas dazu zu schreiben.'), notes.length > 0 && h('button', {className: 'primary', onclick: act(async () => { await api('POST', `tasks/${id}/change`, {text: notes.map(x => `${x.path}, Zeile ${x.n}: \`${x.code.slice(1).trim().slice(0, 200)}\`\n${x.text}`).join('\n\n')}); comments.delete(id); box.close(); })}, 'Kommentare senden')), diffView(files, notes, () => { const at = body.scrollTop; select('Änderungen'); body.scrollTop = at; })]),
+    Entwürfe: t.jobs?.length && (() => [h('p', {className: 'hint'}, 'Die lokale KI schreibt hier hinein. Erst nach der Kontrolle kommt eine Datei ins Projekt.'), ...t.jobs.map(j => { const d = t.drafts.find(x => x.file === j.file); return h('details', {}, h('summary', {className: 'job'}, h('span', {className: 'path'}, j.file), h('em', {'data-s': j.state}, JOB[j.state])), h('p', {className: 'text'}, j.task), j.problem && h('p', {className: 'problem'}, j.problem), d?.text && h('pre', {tabIndex: 0}, d.text)); })]),
     Berichte: reports.length && (() => reports.map(([title, text], i) => h('details', {open: i === 0}, h('summary', {}, title), title === 'Testausgabe' ? h('pre', {tabIndex: 0}, text) : rich(text)))),
     Verlauf: history.length && (() => [h('ol', {className: 'history'}, history.map(x => h('li', {'data-s': x.result}, h('time', {}, clock(x.at)), h('strong', {}, boot.steps[x.step].label), h('span', {}, x.engine ?? ''), h('span', {}, RESULT[x.result] ?? x.result), h('span', {}, x.result === 'uebersprungen' ? '' : took(x.ms)))))]),
   };
@@ -308,7 +327,7 @@ async function showTask(id, refresh = false) {
     h('div', {className: 'head'}, h('div', {}, h('span', {className: 'badge', 'data-s': t.status}, statusText(live)), h('h1', {id: 'detail-title'}, t.title)), h('button', {'data-key': 'close', onclick: () => box.close()}, 'Schliessen')),
     h('dl', {className: 'facts'}, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))), tabs, body,
     h('div', {className: 'row end foot'}, ...[
-      t.status !== 'laeuft' && h('button', {'data-key': 'delete', onclick: act(async () => { const lost = !['fertig', 'wartet'].includes(t.status) && ['build', 'design'].includes(t.kind); if (await confirmed(lost ? 'Auftrag und alle seine Änderungen löschen? Das lässt sich nicht rückgängig machen.' : 'Diesen Auftrag aus der Liste löschen?', 'Löschen')) { await api('DELETE', `tasks/${id}`); box.close(); } })}, 'Löschen'),
+      t.status !== 'laeuft' && h('button', {'data-key': 'delete', onclick: act(async () => { const lost = !['fertig', 'wartet'].includes(t.status) && CHANGES.includes(t.kind); if (await confirmed(lost ? 'Auftrag und alle seine Änderungen löschen? Das lässt sich nicht rückgängig machen.' : 'Diesen Auftrag aus der Liste löschen?', 'Löschen')) { await api('DELETE', `tasks/${id}`); box.close(); } })}, 'Löschen'),
       ['laeuft', 'wartet', 'limit', 'pausiert'].includes(t.status) && h('button', {'data-key': 'stop', onclick: go('stop')}, 'Stopp'),
       ['gestoppt', 'fehler', 'limit', 'pausiert'].includes(t.status) && h('button', {'data-key': 'go', className: 'primary', onclick: go('resume')}, t.status === 'fehler' ? 'Nochmals versuchen' : 'Fortsetzen'),
       t.status === 'fertig' && t.link && !t.pr && h('button', {'data-key': 'pr', className: 'primary', onclick: act(async () => { if (await confirmed('Auf GitHub einen Pull Request für diesen Branch eröffnen? Andere mit Zugang zum Projekt sehen ihn.', 'Eröffnen')) { await api('POST', `tasks/${id}/pr`, {}); toast('Pull Request ist eröffnet'); showTask(id, true); } })}, 'Pull Request eröffnen'),
@@ -323,7 +342,7 @@ function fillSettings() {
   const f = $('#settings').elements, s = boot.settings;
   f.nightEnabled.checked = s.night.enabled; f.start.value = s.night.start; f.end.value = s.night.end; f.importIssues.checked = s.night.importIssues; f.chatId.value = s.telegram.chatId; f.botToken.value = '';
   for (const k of ['claudeProDir', 'ollamaModel', 'maxFixes', 'remoteHost']) f[k].value = s[k]; f.theme.value = localStorage.getItem('theme') || 'dark';
-  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.desktop.checked = s.desktop; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
+  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
   $('#mac').hidden = !s.mac; if (s.mac) api('GET', 'autostart').then(({on}) => { $('#autostart').checked = on; }, () => {}); loadBackups();
   $('#telegram-state').textContent = s.telegram.ready ? 'Eingerichtet. Du bekommst Berichte und kannst im Chat freigeben.' : 'Nicht eingerichtet. Berichte erscheinen nur hier.';
   $('#telegram-test').disabled = $('#telegram-off').disabled = !s.telegram.ready;
@@ -336,7 +355,7 @@ $('#sound').onclick = () => { const on = localStorage.getItem('sound') !== 'on';
 sound(localStorage.getItem('sound') === 'on');
 $('#settings').onsubmit = act(async form => {
   const f = form.elements; localStorage.setItem('theme', f.theme.value); theme(f.theme.value);
-  boot.settings = await api('PUT', 'settings', {night: {enabled: f.nightEnabled.checked, start: f.start.value, end: f.end.value, importIssues: f.importIssues.checked}, telegram: {chatId: f.chatId.value, botToken: f.botToken.value.trim()}, claudeProDir: f.claudeProDir.value, ollamaModel: f.ollamaModel.value, maxFixes: Number(f.maxFixes.value), parallel: Number(f.parallel.value), fallback: f.fallback.checked, desktop: f.desktop.checked, weekly: {enabled: f.weekly.checked, day: Number(f.weeklyDay.value), time: f.weeklyTime.value}, remoteHost: f.remoteHost.value.trim()});
+  boot.settings = await api('PUT', 'settings', {night: {enabled: f.nightEnabled.checked, start: f.start.value, end: f.end.value, importIssues: f.importIssues.checked}, telegram: {chatId: f.chatId.value, botToken: f.botToken.value.trim()}, claudeProDir: f.claudeProDir.value, ollamaModel: f.ollamaModel.value, maxFixes: Number(f.maxFixes.value), parallel: Number(f.parallel.value), fallback: f.fallback.checked, desktop: f.desktop.checked, sandbox: f.sandbox.checked, weekly: {enabled: f.weekly.checked, day: Number(f.weeklyDay.value), time: f.weeklyTime.value}, remoteHost: f.remoteHost.value.trim()});
   fillSettings(); render(); toast('Gespeichert');
 });
 $('#autostart').onchange = async e => { const box = e.target; box.disabled = true; try { box.checked = (await api('POST', 'autostart', {on: box.checked})).on; toast(box.checked ? 'RED Loop startet jetzt mit dem Mac' : 'Automatischer Start ist aus'); } catch (error) { box.checked = !box.checked; toast(error.message); } finally { box.disabled = false; } };
@@ -366,7 +385,7 @@ $('#attach').onclick = () => $('#files').click(); $('#files').onchange = images;
 $('#mic').hidden = !Speech; $('#mic').onclick = () => { try { dictate(); } catch { toast('Das Diktat geht in diesem Browser nicht'); } };
 $('#composer').text.onpaste = e => { const list = [...e.clipboardData.files].filter(f => f.type.startsWith('image/')); if (list.length) { e.preventDefault(); addImages(list).catch(error => toast(error.message)); } };
 { const panel = $('.assistant'); panel.ondragover = e => { if ([...e.dataTransfer.items].some(i => i.kind === 'file')) { e.preventDefault(); panel.dataset.drop = ''; } }; panel.ondragleave = e => { if (!panel.contains(e.relatedTarget)) delete panel.dataset.drop; }; panel.ondrop = e => { delete panel.dataset.drop; if (e.dataTransfer.files.length) { e.preventDefault(); addImages(e.dataTransfer.files).catch(error => toast(error.message)); } }; }
-$('#copy').onclick = act(async () => { const own = $('#composer').text.value.trim(), kind = $('#kind').value; const text = own || boot.skills.find(s => s.kind === kind)?.text; if (!text) throw new Error('Für «Nur testen» gibt es keinen Prompt'); await copyText(text); });
+$('#copy').onclick = act(async () => { const own = $('#composer').text.value.trim(), kind = $('#kind').value; const text = own || boot.skills.find(s => s.kind === kind)?.text; if (!text) throw new Error('Dafür gibt es keinen Prompt'); await copyText(text); });
 $('#new-project').onsubmit = act(async form => { const p = await api('POST', 'projects', {path: form.elements.path.value.trim()}); form.reset(); $('#found-list').replaceChildren(); state.projects.some(x => x.id === p.id) || state.projects.push(p); render(); showProject(p.id); });
 $('#find').onclick = act(async () => { const {found} = await api('GET', 'repos/find'); $('#found-list').replaceChildren(...(found.length ? found.map(p => h('li', {}, h('span', {className: 'path'}, p), h('button', {type: 'button', onclick: () => { $('#new-project').elements.path.value = p; $('#new-project').requestSubmit(); }}, 'Wählen'))) : [h('li', {className: 'hint'}, 'Keine weiteren Git-Projekte in den üblichen Ordnern gefunden.')])); });
 $('#only-problems').onchange = () => renderLog(true);
@@ -389,11 +408,38 @@ async function loadStats(force = false) {
   const pick = $('#stats-project'), chosenProject = pick.value; pick.replaceChildren(h('option', {value: ''}, 'Alle Projekte'), ...state.projects.map(p => h('option', {value: p.id}, p.name))); pick.value = state.projects.some(p => p.id === chosenProject) ? chosenProject : '';
   for (const b of $('#range').children) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days));
   let data; try { data = await api('GET', 'stats'); } catch (error) { if (force) toast(error.message); return; }
-  const key = JSON.stringify(data); if (!force && key === statsKey) return; statsKey = key;
+  showLand(data.steps); const key = JSON.stringify(data); if (!force && key === statsKey) return; statsKey = key;
   drawStats ??= createStats($('#stats'), {role: id => boot.roles[id]?.label ?? boot.builtin.find(b => b.id === id)?.label ?? id}); drawStats(data, {days, project: pick.value}); renderQuota(); $('#reports').replaceChildren(...(state.reports.length ? [h('h2', {}, 'Wochenberichte'), ...[...state.reports].reverse().map((x, i) => h('details', {open: !i}, h('summary', {}, new Date(x.at).toLocaleDateString('de-CH', {day: 'numeric', month: 'long', year: 'numeric'})), h('p', {className: 'text'}, x.text.split('\n').slice(2).join('\n'))))] : []));
 }
 $('#range').onclick = e => { if (e.target.dataset.days) { days = Number(e.target.dataset.days); localStorage.setItem('days', days); loadStats(true); } };
 $('#stats-project').onchange = () => loadStats(true); setInterval(() => { if (!document.hidden && !$('#stats').matches(':hover,:focus-within')) loadStats(); }, 20_000);
+
+/** Das Dashboard: alles Wichtige auf einen Blick, dazu Netz und Landschaft in 3D. */
+let board, net, land, connect, local, landscape = null, admin = null, homeInfo = null;
+const uptime = s => s >= 86_400 ? `${Math.floor(s / 86_400)} ${Math.floor(s / 86_400) === 1 ? 'Tag' : 'Tage'}` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.max(1, Math.round(s / 60))} min`;
+/** Ein Bogen für Prozent, sonst eine Zahl. */
+function gauge(label, value, note, {share, hot, go} = {}) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 100 58'); svg.setAttribute('aria-hidden', 'true');
+  for (const [cls, len] of [['track', 100], ['fill', share ?? 0]]) if (len > 0) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M8 52a42 42 0 0 1 84 0'); p.setAttribute('pathLength', '100'); p.setAttribute('class', cls); p.style.strokeDasharray = `${len} 200`; svg.append(p); }
+  return h(go ? 'button' : 'div', {className: 'gauge', 'data-hot': hot ? '' : null, 'data-key': label, onclick: go}, share !== undefined && svg, h('strong', {}, value), h('span', {}, label), note && h('small', {}, note));
+}
+function renderAdmin() {
+  const wait = state.tasks.filter(t => t.status === 'freigabe').length, bad = state.tasks.filter(t => t.status === 'fehler').length, open = state.tasks.filter(t => ['wartet', 'limit', 'pausiert'].includes(t.status)).length, ready = state.engines.filter(e => e.ready).length, rate = [...state.engines].filter(e => e.ready && typeof e.usage?.utilization === 'number' && !(e.usage.resetsAt < Date.now())).sort((a, b) => b.usage.utilization - a.usage.utilization)[0], l = state.local, tasks = () => { location.hash = 'uebersicht'; };
+  $('#admin-state').dataset.t = bad || !ready ? 'bad' : state.paused ? 'old' : state.running.length ? 'run' : 'ok'; $('#admin-state').textContent = !ready ? 'Keine KI bereit' : bad ? `${bad} ${bad === 1 ? 'Auftrag hat' : 'Aufträge haben'} einen Fehler` : state.paused ? 'Alles pausiert' : state.running.length ? `${state.running.length} ${state.running.length === 1 ? 'Auftrag läuft' : 'Aufträge laufen'}` : 'Alles in Ordnung';
+  keepFocus($('#gauges'), [gauge('CPU', system ? `${system.cpu} %` : '–', null, {share: system?.cpu ?? 0, hot: system?.cpu > 90}), gauge('RAM', system ? `${system.ram} %` : '–', null, {share: system?.ram ?? 0, hot: system?.ram > 90}), gauge('Kontingent', rate ? `${Math.round(rate.usage.utilization * 100)} %` : '–', rate?.label ?? 'Noch nicht gemeldet', {share: rate ? rate.usage.utilization * 100 : 0, hot: rate?.usage.utilization >= .8}),
+    gauge('Läuft', String(state.running.length), open ? `${open} ${open === 1 ? 'wartet' : 'warten'}` : 'Nichts wartet', {go: tasks}), gauge('Freigabe nötig', String(wait), wait ? 'Jetzt ansehen' : 'Nichts offen', {hot: wait, go: wait ? () => showTask(state.tasks.find(t => t.status === 'freigabe').id) : tasks}), gauge('Lokale KI', l.enabled ? String(l.finds) : 'Aus', l.enabled ? l.finds === 1 ? 'Hinweis' : 'Hinweise' : 'Einschalten', {go: () => { location.hash = 'agenten'; }})]);
+  const p = $('#problems'); if (admin && !p.contains(document.activeElement)) p.replaceChildren(h('h2', {}, 'Zustand'), h('ul', {className: 'facts-list'}, [['RED Loop läuft seit', uptime(admin.uptime / 1000)], ['Letzte Sicherung', admin.backup ? new Date(`${admin.backup}T12:00`).toLocaleDateString('de-CH') : 'Noch keine'], ['Telegram', admin.telegram ? 'Eingerichtet' : 'Aus'], ['Sandbox', admin.sandbox ? 'An' : 'Aus'], ['Zugang für andere KIs', admin.mcp ? 'An' : 'Aus'], ['Arbeitsordner', String(admin.worktrees)]].map(([k, v]) => h('li', {}, h('span', {}, k), h('b', {}, v)))), h('h3', {}, 'Letzte Meldungen'), admin.problems.length ? h('ul', {className: 'problem-list'}, admin.problems.slice(0, 6).map(x => h('li', {'data-l': x.level}, h('time', {}, clock(x.at)), h('span', {}, x.text.split('\n')[0].slice(0, 160))))) : h('p', {className: 'hint'}, 'Keine Fehler oder Warnungen.'));
+  const s = homeInfo?.status, bar = (label, v, note) => h('li', {'data-hot': v >= 90 ? '' : null}, h('div', {}, h('span', {}, label), h('b', {}, v === null ? '–' : `${v} %`)), v !== null && h('meter', {min: 0, max: 100, value: v, 'aria-label': label}), note && h('small', {}, note));
+  if (homeInfo && !$('#home-card').contains(document.activeElement)) $('#home-card').replaceChildren(h('div', {className: 'chart-head'}, h('h2', {}, 'Red Home'), homeInfo.connected && h('span', {className: 'lamp', 'data-t': homeInfo.ok ? 'ok' : 'bad'}, homeInfo.ok ? `läuft seit ${s.uptime ? uptime(s.uptime) : '–'}` : homeInfo.note)), ...(s ? [h('ul', {className: 'home-bars'}, bar('CPU', s.cpu, s.temperature !== null ? `${Math.round(s.temperature)} °C` : null), bar('RAM', s.ram), bar('Speicher', s.disk, s.free !== null ? `${Math.round(s.free / 1e9)} GB frei` : null))] : [h('p', {className: 'hint'}, homeInfo.connected ? 'Noch keine Werte.' : 'Verbinde deinen Server, dann siehst du hier CPU, RAM und Speicher.'), !homeInfo.connected && h('div', {}, h('a', {className: 'button', href: '#verbindungen'}, 'Red Home verbinden'))].filter(Boolean)));
+  net?.wake();
+}
+async function loadAdmin() { if (!boot || $('#auswertung').hidden || document.hidden) return; renderAdmin(); await Promise.all([api('GET', 'admin').then(x => { admin = x; }, () => {}), api('GET', 'home').then(x => { homeInfo = x; }, () => {})]); renderAdmin(); }
+setInterval(loadAdmin, 15_000);
+function showLand(steps) {
+  landscape = workHours(steps, Date.now()); land?.wake(); const t = h('table', {}, h('thead', {}, h('tr', {}, ['Tag', 'Minuten', 'Stärkste Stunde'].map(x => h('th', {scope: 'col'}, x)))), h('tbody', {}, [...landscape].reverse().map(d => { const sum = d.hours.reduce((a, b) => a + b, 0), top = d.hours.indexOf(Math.max(...d.hours)); return h('tr', {}, h('th', {scope: 'row'}, new Date(d.at).toLocaleDateString('de-CH', {weekday: 'short', day: 'numeric', month: 'numeric'})), h('td', {}, String(Math.round(sum))), h('td', {}, sum ? `${top} Uhr` : '–')); }))); $('#land-data').replaceChildren(t);
+}
+$('#land-table').onclick = e => { const on = $('#land-data').hidden; $('#land-data').hidden = !on; $('.land-box').hidden = on; e.currentTarget.setAttribute('aria-pressed', String(on)); land?.wake(); };
+$('#nav-more').onclick = () => { $('#more-menu nav').replaceChildren(...[...document.querySelectorAll('.top nav .wide-only')].map(a => { const c = a.cloneNode(true); c.classList.remove('wide-only'); c.onclick = () => $('#more-menu').close(); return c; })); $('#more-menu').showModal(); };
 
 /** Schnellsuche: alle Aktionen, Aufträge, Projekte und Vorlagen an einem Ort. */
 const mac = /Mac|iPhone|iPad/.test(navigator.platform); $('#find-all kbd').textContent = mac ? '⌘K' : 'Ctrl K';
@@ -404,7 +450,7 @@ function commands() {
     ['Aktion', state.paused ? 'Fortsetzen' : 'Alles pausieren', act(() => api('POST', 'pause', {paused: !state.paused}))],
     ['Aktion', 'Vorlagen öffnen', openLibrary], ['Aktion', 'Einrichtung prüfen', () => { location.hash = 'einstellungen'; act(runCheck)(); }], ['Aktion', 'Alle Projekte testen', () => $('#test-all').click()], ['Aktion', 'Jetzt sichern', () => $('#backup').click()], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
     ['Aktion', document.documentElement.dataset.theme === 'light' ? 'Dunkle Darstellung' : 'Helle Darstellung', () => $('#light').click()],
-    ...[['uebersicht', 'Übersicht'], ['agenten', 'Agenten'], ['projekte', 'Projekte'], ['auswertung', 'Auswertung'], ['einstellungen', 'Einstellungen']].map(([id, name]) => ['Bereich', name, open(id)]),
+    ...[['uebersicht', 'Übersicht'], ['whiteboard', 'Whiteboard'], ['projekte', 'Projekte'], ['auswertung', 'Dashboard und Auswertung'], ['agenten', 'Agenten und lokale KI'], ['verbindungen', 'Verbindungen, GitHub, Apps und Skills'], ['einstellungen', 'Einstellungen']].map(([id, name]) => ['Bereich', name, open(id)]),
     ...[...state.tasks].sort((a, b) => b.updated - a.updated).map(t => ['Auftrag', t.title, () => showTask(t.id), statusText(t)]),
     ...state.projects.map(p => ['Projekt', p.name, () => { location.hash = 'projekte'; showProject(p.id); }]), ...boot.skills.map(x => ['Vorlage', x.name, () => { location.hash = 'uebersicht'; useSkill(x); }, x.does])];
 }
@@ -421,9 +467,11 @@ addEventListener('keydown', e => { if ((mac ? e.metaKey : e.ctrlKey) && e.key.to
 for (const box of document.querySelectorAll('dialog')) box.addEventListener('click', e => { if (e.target !== box) return; const b = box.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) box.close(); });
 
 function route() {
-  const views = ['uebersicht', 'agenten', 'projekte', 'auswertung', 'einstellungen'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
+  const views = ['uebersicht', 'whiteboard', 'verbindungen', 'agenten', 'projekte', 'auswertung', 'einstellungen'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
   for (const id of ['login', ...views]) $(`#${id}`).hidden = id !== view;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#${view}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  ['agenten', 'verbindungen', 'einstellungen'].includes(view) ? $('#nav-more').setAttribute('aria-current', 'page') : $('#nav-more').removeAttribute('aria-current'); $('#more-menu').close();
+  if (boot) { board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') loadAdmin(); }
   $('nav').hidden = $('#find-all').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
   if (view === 'auswertung') loadStats(true); if (view === 'projekte') loadHealth(); if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
 }
@@ -434,6 +482,11 @@ async function start() {
   try { boot = await api('GET', 'boot'); } catch (error) { boot = null; if (error.status !== 401) toast(error.message); link('Nicht verbunden', error.status !== 401); route(); return; }
   ({state, logs} = boot); robot ??= createRobot($('#robot')); wave ??= createWave($('#wave'), $('#rate'));
   $('#kind').replaceChildren(...Object.entries(boot.kinds).map(([id, k]) => h('option', {value: id}, k.label)));
+  if (!board) {
+    const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, now: () => ({state, boot})};
+    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx);
+    net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape});
+  }
   renderSystem(boot.system); render(); setMode(mode); route();
   const events = new EventSource('/api/events'); let lost = false;
   events.onopen = async () => { link('Verbunden'); if (lost) { lost = false; try { const fresh = await api('GET', 'boot'); boot.settings = fresh.settings; logs = fresh.logs; renderLog(true); } catch { /* nächster Versuch folgt */ } } };

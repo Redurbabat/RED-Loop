@@ -1,4 +1,4 @@
-import {mkdir, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
 const BLOCK = /<{5,} ?SUCHEN\r?\n([\s\S]*?)\r?\n?={5,}\r?\n([\s\S]*?)\r?\n?>{5,} ?ERSETZEN/g;
@@ -45,9 +45,9 @@ export class Drafts {
   /** Übernimmt einen geprüften Entwurf an seine Stelle im Arbeitsordner. */
   async take(file) {
     const text = await this.draft(file); if (text === null) throw new Error(`Der Entwurf ${file} fehlt`);
-    const target = path.join(this.root, file); await this.original(file); await mkdir(path.dirname(target), {recursive: true});
-    if (path.relative(await realpath(this.root), await realpath(path.dirname(target))).startsWith('..')) throw new Error(`${file} führt aus dem Projekt hinaus`);
-    await writeFile(target, text);
+    // Kein Teil des Pfads darf ein Verweis sein, auch keiner ins Leere: sonst entstünde die Datei ausserhalb.
+    let at = this.root; for (const part of file.split('/')) { at = path.join(at, part); const info = await lstat(at).catch(() => null); if (!info) break; if (info.isSymbolicLink()) throw new Error(`${file} führt über einen Verweis. Das ist gesperrt`); }
+    const target = path.join(this.root, file); await mkdir(path.dirname(target), {recursive: true}); await writeFile(target, text);
   }
   async all() { return (await readdir(this.folder, {recursive: true, withFileTypes: true}).catch(() => [])).filter(e => e.isFile()).map(e => path.relative(this.folder, path.join(e.parentPath, e.name))); }
   async clear() { await rm(this.folder, {recursive: true, force: true}); }

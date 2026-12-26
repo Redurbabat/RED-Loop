@@ -52,7 +52,7 @@ const widen = list => [...new Set(list.flatMap(w => [w, ...(NEAR.find(g => g.som
 
 /** Wählt die passenden Skills ohne KI: seltene gemeinsame Wörter zählen mehr als häufige. */
 export function pickSkills(skills, {text = '', kind = 'build', project = null, without = [], max = 3}) {
-  const usable = skills.filter(s => !s.project || s.project === project?.id), asked = words(text), home = project ? fold(project.name).replace(/[^a-z0-9]/g, '') : '';
+  const usable = skills.filter(s => !s.project || s.project === project?.id), asked = words(text.replace(/\S*(?:\/|\w\.\w|\w\()\S*/g, ' ')), home = project ? fold(project.name).replace(/[^a-z0-9]/g, '') : '';
   const terms = usable.map(s => ({name: words(s.name.replace(/[-_]/g, ' ')), does: words(s.does)}));
   const rare = w => { const n = terms.filter(t => t.name.concat(t.does).some(x => alike(x, w))).length; return n ? Math.log(1 + Math.max(20, usable.length) / n) : 0; };
   const names = new Set(usable.map(s => fold(s.name).split(/[-_ ]/)[0]));
@@ -61,7 +61,7 @@ export function pickSkills(skills, {text = '', kind = 'build', project = null, w
     // Verwandte Wörter zählen als ein Gedanke, sonst gewinnt, wer viele davon aufzählt.
     for (const w of asked) {
       let best = 0, inName = false;
-      for (const x of widen([w])) { const n = name.some(y => alike(y, x)), d = n || does.some(y => alike(y, x)); if (d) { best = Math.max(best, rare(x) * (x === w ? 1 : .8) * (n ? 2.2 : 1)); inName ||= n; } }
+      for (const x of widen([w])) { const n = name.some(y => alike(y, x)), d = n || does.some(y => alike(y, x)); if (d) { best = Math.max(best, rare(x) * (x === w ? 1 : .8) * (n ? 2.2 : 1)); inName ||= n && (name.some(y => alike(y, w)) || (kind === 'design' ? NEAR[1].includes(x) : !NEAR[1].includes(x))); } }
       if (best) { score += best; hits += inName ? 2 : 1; }
     }
     const first = fold(s.name).split(/[-_ ]/)[0], own = home && (home === first || home.startsWith(first)) && first.length > 3;

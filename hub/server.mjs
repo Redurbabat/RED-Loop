@@ -2,7 +2,7 @@
 import http from 'node:http';
 import {createHmac, randomBytes, timingSafeEqual} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {readFile, readdir, stat} from 'node:fs/promises';
+import {readFile, readdir, rm, stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -157,9 +157,9 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (parts.length > 3 && /^[0-9a-f]{8,10}$/.test(parts[3])) { const id = parts[3]; parts[3] = ':id'; return [routes[`${method} ${parts.join('/')}`], id]; }
     return [routes[`${method} ${pathname}`], null];
   };
-  async function readBody(request) {
+  async function readBody(request, most = 1_000_000) {
     let text = ''; request.setEncoding('utf8');
-    for await (const chunk of request) { text += chunk; if (text.length > 6_000_000) throw fail(413, 'Anfrage zu gross'); }
+    for await (const chunk of request) { text += chunk; if (text.length > most) throw fail(413, 'Anfrage zu gross'); }
     let body; try { body = text ? JSON.parse(text) : {}; } catch { throw fail(400, 'Ungültige Anfrage'); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail(400, 'Ungültige Anfrage');
     return body;
@@ -214,7 +214,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       }
       const [route, id] = match(method, url.pathname);
       if (!route) throw fail(404, 'Nicht gefunden');
-      send(200, await route({id, url, body: ['POST', 'PUT'].includes(method) ? await readBody(request) : {}}));
+      send(200, await route({id, url, body: ['POST', 'PUT'].includes(method) ? await readBody(request, /board$|templates$|crashes$/.test(url.pathname) ? 6_000_000 : undefined) : {}}));
     } catch (error) { if (!response.headersSent) send(error.status ?? 400, {error: error.message}); else response.destroy(); }
   });
   server.on('close', () => { clearInterval(meter); clearTimeout(pending); for (const s of streams) s.end(); });
@@ -224,6 +224,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
 async function main() {
   const port = Number(process.env.RED_LOOP_PORT || 7878), home = process.env.RED_LOOP_HOME || path.join(homedir(), '.red-loop');
   const store = await openStore(home), hub = new Hub(store);
+  await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
   const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => hub.approve(id, commit), onCommand: async text => {
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
     if (text === '/weiter') { await hub.pauseAll(false); return 'Es geht weiter.'; }
