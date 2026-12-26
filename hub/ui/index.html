@@ -44,7 +44,9 @@
       <form id="composer">
         <div class="modes" role="group" aria-label="Was soll passieren?"><button type="button" data-mode="ask" aria-pressed="true">Frage</button><button type="button" data-mode="task" aria-pressed="false">Auftrag</button><select name="project" aria-label="Projekt"></select></div>
         <textarea name="text" rows="2" required aria-label="Frage oder Auftrag"></textarea>
-        <div class="row end"><span id="task-options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label></span><button class="primary" id="send">Senden</button></div>
+        <ul id="attached" class="attached" hidden></ul>
+        <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="check" title="Claude und Codex lösen denselben Auftrag. Das braucht etwa doppelt so viel Kontingent."><input type="checkbox" name="compare"><span>Zwei Lösungen vergleichen</span></label></div>
+        <div class="row end tools"><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
       </form>
     </div>
     <div class="panel directory">
@@ -90,17 +92,19 @@
 <main id="auswertung" class="page" hidden>
   <h1>Auswertung</h1>
   <div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div>
+  <section id="quota"></section>
   <div id="stats"></div>
+  <section id="reports"></section>
 </main>
 
 <main id="agenten" class="page" hidden>
   <h1>Agenten</h1>
-  <p class="lead">Jede Rolle nutzt die KI, die du hier wählst. Es arbeitet immer eine Rolle nach der anderen.</p>
+  <p class="lead">Jede Rolle nutzt die KI, die du hier wählst. In einem Auftrag arbeitet eine Rolle nach der anderen.</p>
   <div id="agents" class="groups"></div>
 </main>
 
 <main id="projekte" class="page" hidden>
-  <h1>Projekte</h1>
+  <div class="head"><h1>Projekte</h1><button id="test-all">Alle testen</button></div>
   <div class="split">
     <div>
       <ul id="projects" class="tasks"></ul>
@@ -118,6 +122,7 @@
 
 <main id="einstellungen" class="page narrow" hidden>
   <h1>Einstellungen</h1>
+  <section class="check-setup"><div class="head"><div><h2>Einrichtungs-Check</h2><p class="hint" id="check-note">Prüft alle Programme, Anmeldungen und Projekte.</p></div><button id="check">Alles prüfen</button></div><ul id="check-list"></ul></section>
   <form id="settings" class="stack">
     <fieldset><legend>Nachtlauf</legend>
       <label class="check"><input type="checkbox" name="nightEnabled"><span>Aufträge mit «Erst nachts» nur in dieser Zeit ausführen</span></label>
@@ -134,6 +139,18 @@
       <label>Ordner für die Claude-Pro-Anmeldung<input name="claudeProDir" spellcheck="false"></label>
       <label>Ollama-Modell<input name="ollamaModel" placeholder="Leer: erstes geladenes Modell" spellcheck="false"></label>
       <label>Korrekturen pro Auftrag, höchstens<input name="maxFixes" type="number" min="0" max="10" required></label>
+      <label>Aufträge gleichzeitig, je einer pro Projekt<select name="parallel"><option value="1">1, schont Rechner und Kontingent</option><option value="2">2</option><option value="3">3</option></select></label>
+      <label class="check"><input type="checkbox" name="fallback"><span>Bei einem Limit von Claude auf Codex ausweichen und umgekehrt</span></label>
+    </fieldset>
+    <fieldset><legend>Wochenbericht</legend>
+      <label class="check"><input type="checkbox" name="weekly"><span>Jede Woche eine Zusammenfassung erstellen</span></label>
+      <div class="row"><label>Tag<select name="weeklyDay"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="0">Sonntag</option></select></label><label>Zeit<input type="time" name="weeklyTime" required></label></div>
+      <p class="hint">Erscheint unter Auswertung und kommt über Telegram, wenn es eingerichtet ist.</p>
+    </fieldset>
+    <fieldset id="mac"><legend>Mac</legend>
+      <label class="check"><input type="checkbox" name="desktop"><span>Mitteilungen auf dem Mac zeigen</span></label>
+      <label class="check"><input type="checkbox" id="autostart"><span>Mit dem Mac starten, auch nach einem Absturz</span></label>
+      <p class="hint">Wirkt sofort. Liegt RED Loop unter Dokumente oder Schreibtisch, kann macOS den Start blockieren. Besser ist ein Ordner wie Developer.</p>
     </fieldset>
     <fieldset><legend>iPhone</legend>
       <label>Private Adresse dieses Rechners<input name="remoteHost" placeholder="macbook.beispiel.ts.net" spellcheck="false" autocapitalize="none"></label>
@@ -144,6 +161,7 @@
     </fieldset>
     <button class="primary">Speichern</button>
   </form>
+  <section class="check-setup"><div class="head"><div><h2>Sicherung</h2><p class="hint">Jeden Tag eine Kopie von Aufträgen, Auswertung und Einstellungen, 14 Tage lang. Sie liegt auf diesem Rechner.</p></div><button id="backup">Jetzt sichern</button></div><ul id="backups" class="plain"></ul></section>
 </main>
 
 <dialog id="detail" aria-labelledby="detail-title"></dialog>

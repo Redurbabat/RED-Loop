@@ -10,12 +10,17 @@ async function resolveInside(root, relative) {
   if (inside.startsWith('..') || path.isAbsolute(inside) || [...parts, ...inside.split(path.sep)].some(p => HIDDEN.test(p))) throw new Error('Dieser Pfad ist gesperrt');
   return target;
 }
-const IMAGE = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp'};
+export const IMAGE = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp'};
 /** Nur Rasterbilder. SVG kann Skripte enthalten und bleibt Text. */
 export async function readImage(root, relative) {
   const target = await resolveInside(root, relative), type = IMAGE[path.extname(target).slice(1).toLowerCase()], info = await stat(target);
   if (!type || !info.isFile() || info.size > 15 * 2 ** 20) throw new Error('Kein anzeigbares Bild');
   return {type, data: await readFile(target)};
+}
+/** Prüft den Inhalt, nicht den Namen: nur echte PNG, JPEG, GIF und WebP. */
+export function imageKind(data) {
+  const at = (from, to) => data.subarray(from, to).toString('latin1');
+  return at(1, 4) === 'PNG' && data[0] === 0x89 ? 'png' : data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff ? 'jpg' : /^GIF8[79]a$/.test(at(0, 6)) ? 'gif' : at(0, 4) === 'RIFF' && at(8, 12) === 'WEBP' ? 'webp' : null;
 }
 export async function browse(root, relative = '') {
   const target = await resolveInside(root, relative), info = await stat(target);

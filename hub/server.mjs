@@ -14,6 +14,7 @@ import {browse, findRepos, readImage} from './lib/files.mjs';
 import {diffOf, repoStatus} from './lib/git.mjs';
 import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
+import {autostartOn, checkSetup, notifyDesktop, setAutostart} from './lib/mac.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
 const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
@@ -36,7 +37,7 @@ export function createServer({hub, telegram, port}) {
     if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
   }, 2500); meter.unref();
 
-  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
+  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, fallback: config.fallback, desktop: config.desktop, weekly: config.weekly, mac: process.platform === 'darwin', remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
     const time = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (b.night) { if (!time(b.night.start) || !time(b.night.end) || b.night.start === b.night.end) throw fail(400, 'Bitte gültige, verschiedene Uhrzeiten eingeben'); }
@@ -46,10 +47,14 @@ export function createServer({hub, telegram, port}) {
     }
     if (b.remoteHost && !/^[a-z0-9.-]+$/i.test(b.remoteHost)) throw fail(400, 'Bitte nur den Namen eingeben, ohne https://');
     if (b.maxFixes !== undefined && !(Number.isInteger(b.maxFixes) && b.maxFixes >= 0 && b.maxFixes <= 10)) throw fail(400, 'Korrekturen: 0 bis 10');
+    if (b.parallel !== undefined && ![1, 2, 3].includes(b.parallel)) throw fail(400, 'Gleichzeitig: 1 bis 3');
+    if (b.weekly && !(time(b.weekly.time) && Number.isInteger(b.weekly.day) && b.weekly.day >= 0 && b.weekly.day <= 6)) throw fail(400, 'Bitte Tag und Uhrzeit für den Wochenbericht prüfen');
     if (b.night) Object.assign(config.night, {enabled: Boolean(b.night.enabled), start: b.night.start, end: b.night.end, importIssues: Boolean(b.night.importIssues)});
     if (b.roles) Object.assign(config.roles, b.roles);
     for (const key of ['claudeProDir', 'ollamaModel', 'remoteHost']) if (typeof b[key] === 'string') config[key] = b[key].trim().slice(0, 300);
-    if (b.maxFixes !== undefined) config.maxFixes = b.maxFixes;
+    if (b.maxFixes !== undefined) config.maxFixes = b.maxFixes; if (b.parallel !== undefined) config.parallel = b.parallel;
+    for (const key of ['fallback', 'desktop']) if (typeof b[key] === 'boolean') config[key] = b[key];
+    if (b.weekly) config.weekly = {enabled: Boolean(b.weekly.enabled), day: b.weekly.day, time: b.weekly.time};
     if (b.telegram) {
       if (typeof b.telegram.chatId === 'string') config.telegram.chatId = b.telegram.chatId.trim();
       if (b.telegram.botToken) { if (!/^\d+:[\w-]+$/.test(b.telegram.botToken)) throw fail(400, 'Das ist kein gültiger Bot-Schlüssel'); config.telegram.botToken = b.telegram.botToken; }
@@ -65,6 +70,15 @@ export function createServer({hub, telegram, port}) {
     'PUT /api/settings': ({body}) => saveSettings(body),
     'POST /api/chat': ({body}) => { hub.chat(body.text, body.project).catch(error => hub.log('error', error.message)); },
     'DELETE /api/chat': () => hub.clearChat(),
+    'GET /api/check': async () => ({list: await checkSetup({hub, telegram, projects: hub.state.projects}), at: Date.now()}),
+    'GET /api/health': async () => ({projects: await Promise.all(hub.state.projects.map(async p => ({id: p.id, ...await repoStatus(p.path)})))}),
+    'GET /api/autostart': async () => ({on: await autostartOn()}),
+    'POST /api/autostart': async ({body}) => { await setAutostart(Boolean(body.on), {home: hub.store.home, port: port || server.address().port}); return {on: await autostartOn()}; },
+    'GET /api/backups': async () => ({list: await hub.store.listBackups()}),
+    'POST /api/backups': async () => { const d = new Date(), name = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; await hub.store.backup(name); return {list: await hub.store.listBackups()}; },
+    'POST /api/backups/restore': async ({body}) => { await hub.restore(String(body.name)); telegram.restart(); return {settings: settings()}; },
+    'POST /api/schedules': ({body}) => hub.addSchedule(body),
+    'DELETE /api/schedules/:id': ({id}) => hub.removeSchedule(id),
     'POST /api/pause': ({body}) => hub.pauseAll(Boolean(body.paused)),
     'POST /api/engines/refresh': () => hub.refreshEngines(),
     'POST /api/telegram/test': async () => { if (!await telegram.send('RED Loop ist verbunden.')) throw fail(400, 'Nachricht konnte nicht gesendet werden. Schlüssel und Chat-Nummer prüfen'); },
@@ -75,15 +89,17 @@ export function createServer({hub, telegram, port}) {
     'GET /api/projects/:id/status': ({id}) => repoStatus(hub.project(id).path),
     'GET /api/projects/:id/files': ({id, url}) => browse(hub.project(id).path, url.searchParams.get('path') ?? ''),
     'POST /api/projects/:id/issues': async ({id}) => ({added: await hub.importIssues(id)}),
-    'POST /api/tasks': async ({body}) => ({id: (await hub.addTask(body)).id}),
+    'POST /api/tasks': async ({body}) => ({id: (await hub.addTask({text: body.text, project: body.project, kind: body.kind, night: body.night, high: body.high, images: body.images, compare: body.compare === true})).id}),
     'GET /api/tasks/:id': async ({id}) => {
-      const task = hub.task(id), {worktree, ...rest} = task;
+      const task = hub.task(id), {worktree, before, photos, ...rest} = task, names = list => (list ?? []).map(x => x.name);
       const diff = worktree && task.base ? await diffOf(worktree, task.base).catch(() => '') : '';
-      return {...rest, photo: Boolean(task.photo), testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
+      return {...rest, photo: Boolean(task.photo), shots: {vorher: names(before), nachher: photos ? names(photos) : task.photo ? [''] : []}, testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
     },
     'POST /api/tasks/:id/stop': ({id}) => hub.stop(id),
     'POST /api/tasks/:id/resume': ({id}) => hub.resume(id),
-    'POST /api/tasks/:id/change': ({id, body}) => hub.change(id, body.text),
+    'POST /api/tasks/:id/change': ({id, body}) => hub.change(id, body.text, body.remember === true),
+    'POST /api/tasks/:id/accept': ({id, body}) => hub.acceptGoal(id, body.items),
+    'POST /api/tasks/:id/pr': async ({id}) => ({url: await hub.pullRequest(id)}),
     'POST /api/tasks/:id/approve': ({id, body}) => hub.approve(id, body.commit),
     'DELETE /api/tasks/:id': ({id}) => hub.discard(id),
   };
@@ -125,7 +141,13 @@ export function createServer({hub, telegram, port}) {
         streams.add(response); request.on('close', () => streams.delete(response)); return;
       }
       const shot = method === 'GET' && url.pathname.match(/^\/api\/tasks\/([0-9a-f]{10})\/shot$/);
-      if (shot) { const {photo} = hub.task(shot[1]); if (!photo) throw fail(404, 'Kein Bild'); response.writeHead(200, {...HEADERS, 'content-type': 'image/png'}); return response.end(await readFile(photo)); }
+      if (shot) { const t = hub.task(shot[1]), list = url.searchParams.get('when') === 'vorher' ? t.before : t.photos, photo = list?.[Number(url.searchParams.get('n') ?? 0)]?.file ?? (url.searchParams.get('when') === 'vorher' ? null : t.photo); if (!photo) throw fail(404, 'Kein Bild'); response.writeHead(200, {...HEADERS, 'content-type': 'image/png'}); return response.end(await readFile(photo)); }
+      if (method === 'POST' && url.pathname === '/api/uploads') {
+        const chunks = []; let size = 0; for await (const c of request) { size += c.length; if (size > 10 * 2 ** 20) throw fail(413, 'Bilder dürfen höchstens 10 MB gross sein'); chunks.push(c); }
+        return send(200, await hub.addUpload(Buffer.concat(chunks)));
+      }
+      const upload = method === 'GET' && url.pathname.match(/^\/api\/uploads\/([\w.]+)$/);
+      if (upload) { const {file, type} = await hub.upload(upload[1]); response.writeHead(200, {...HEADERS, 'content-type': type}); return response.end(await readFile(file)); }
       const image = method === 'GET' && url.pathname.match(/^\/api\/projects\/([0-9a-f]{8})\/image$/);
       if (image) { const {type, data} = await readImage(hub.project(image[1]).path, url.searchParams.get('path') ?? ''); response.writeHead(200, {...HEADERS, 'content-type': type}); return response.end(data); }
       const [route, id] = match(method, url.pathname);
@@ -146,15 +168,19 @@ async function main() {
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
     return 'Befehle: /status, /pause, /weiter';
   }});
-  hub.notify = (text, options) => telegram.send(text, options);
+  hub.notify = (text, options) => { if (store.config.desktop) notifyDesktop(text); return telegram.send(text, options); };
   const server = createServer({hub, telegram, port});
-  server.on('error', error => { console.error(error.code === 'EADDRINUSE' ? `Port ${port} ist belegt. Läuft RED Loop schon?` : error.message); process.exit(1); });
+  server.on('error', async error => {
+    // Läuft RED Loop schon im Hintergrund, öffnet der Doppelklick einfach das Dashboard.
+    if (error.code === 'EADDRINUSE' && process.env.RED_LOOP_OPEN && await fetch(`http://127.0.0.1:${port}/api/boot`).then(async r => r.status === 401 && (await r.json()).error === 'Bitte anmelden', () => false)) { console.log('RED Loop läuft schon, das Dashboard wird geöffnet.'); if (process.platform === 'darwin') await run('open', [`http://127.0.0.1:${port}/#token=${store.config.token}`]); process.exit(0); }
+     console.error(error.code === 'EADDRINUSE' ? `Port ${port} ist belegt. Läuft RED Loop schon?` : error.message); process.exit(1); });
   // Nur dieser Rechner. Das iPhone kommt über einen privaten Tunnel, siehe docs/mac-hub.md.
   server.listen(port, '127.0.0.1', () => {
     const link = `http://127.0.0.1:${port}/#token=${store.config.token}`;
-    console.log(`\nRED Loop läuft. Diesen Link nur selbst benutzen:\n\n  ${link}\n\nBeenden mit Ctrl+C.\n`);
+    if (!process.env.RED_LOOP_QUIET) console.log(`\nRED Loop läuft. Diesen Link nur selbst benutzen:\n\n  ${link}\n\nBeenden mit Ctrl+C.\n`);
     if (process.env.RED_LOOP_OPEN && process.platform === 'darwin') run('open', [link]);
     telegram.restart(); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
+    let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
   const quit = async () => { keepAwake(false); telegram.stop(); await store.saveState().catch(() => {});
     // Ohne Pause dazwischen, sonst würde der abgebrochene Schritt noch als Fehler gespeichert.

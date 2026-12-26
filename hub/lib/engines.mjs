@@ -42,7 +42,7 @@ export function claudeArgs({write, web}) {
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
     ...(web ? ['--allowedTools', 'WebSearch'] : []), '--strict-mcp-config', '--no-session-persistence', '--tools', tools];
 }
-export const codexArgs = ({write}) => ['exec', '--json', '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), '-'];
+export const codexArgs = ({write, images = []}) => ['exec', '--json', '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), '-'];
 
 const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
 
@@ -79,12 +79,12 @@ export function createParser(kind, onActivity = () => {}) {
   return {line, result};
 }
 
-export async function runEngine(id, {config, prompt, cwd, write = false, web = false, signal, onActivity}) {
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], signal, onActivity}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
   if (engine.kind === 'ollama') return runOllama({config, prompt, signal});
   const parser = createParser(engine.kind, onActivity);
-  const args = engine.kind === 'claude' ? claudeArgs({write, web}) : codexArgs({write});
+  const args = engine.kind === 'claude' ? claudeArgs({write, web}) : codexArgs({write, images});
   const done = await run(engine.kind, args, {cwd, env: engineEnv(id, config), input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};

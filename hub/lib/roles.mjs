@@ -8,6 +8,7 @@ export const ROLES = {
   reviewer:  {label: 'Codeprüfung',      group: 'Entwicklung', engine: 'codex',      does: 'Prüft die Änderungen auf Fehler', optional: true},
   analyst:   {label: 'Analyst',          group: 'Entwicklung', engine: 'claude-pro', does: 'Vergleicht Ergebnis und Auftrag', optional: true},
   designer:  {label: 'UI/UX-Designer',   group: 'Kreativität', engine: 'claude-max', does: 'Plant die Oberfläche bei Design-Aufträgen'},
+  uicheck:   {label: 'RED UI',           group: 'Kreativität', engine: 'claude-max', does: 'Prüft Design-Aufträge streng vor deiner Freigabe', optional: true},
   research:  {label: 'Recherche',        group: 'Kreativität', engine: 'claude-pro', does: 'Beantwortet Fragen, ändert nichts'},
 };
 export const BUILTIN = [
@@ -21,8 +22,10 @@ export const BUILTIN = [
 ];
 export const KINDS = {
   build:    {label: 'Bauen',     steps: ['setup', 'plan', 'develop', 'analyse', 'review', 'test', 'shot', 'report']},
-  design:   {label: 'Design',    steps: ['setup', 'plan', 'design', 'develop', 'analyse', 'review', 'test', 'shot', 'report']},
+  design:   {label: 'Design',    steps: ['setup', 'plan', 'design', 'develop', 'analyse', 'review', 'test', 'shot', 'uicheck', 'report']},
   research: {label: 'Recherche', steps: ['setup', 'research', 'report']},
+  goal:     {label: 'Grosses Ziel', steps: ['setup', 'split', 'report']},
+  check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
 /** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
 export const SKILLS = [
@@ -33,6 +36,7 @@ export const SKILLS = [
   {kind: 'design', name: 'Handy-Ansicht', does: 'Für kleine Bildschirme verbessern', text: 'Verbessere diese Ansicht für das Handy: nichts abgeschnitten, Knöpfe mindestens 44 px hoch, Eingaben nicht von der Tastatur verdeckt.\n\nAnsicht: '},
   {kind: 'design', name: 'Einheitliches Design', does: 'Abstände, Farben und Knöpfe angleichen', text: 'Gleiche Abstände, Farben, Ecken und Knöpfe dieser Ansicht an den Rest der App an.\n\nAnsicht: '},
   {kind: 'design', name: 'Leere Zustände', does: 'Leer, lädt und Fehler gestalten', text: 'Gestalte die Zustände leer, lädt und Fehler. Jeder Text sagt kurz, was man als Nächstes tun kann.\n\nAnsicht: '},
+  {kind: 'goal', name: 'Neuer Bereich', does: 'Der Planer macht daraus kleine Aufträge', text: 'Baue diesen neuen Bereich in die App. Teile die Arbeit so auf, dass jeder Teil für sich getestet werden kann.\n\nBereich: '},
   {kind: 'research', name: 'Projekt erklären', does: 'Aufbau und wichtigste Dateien', text: 'Erkläre den Aufbau dieses Projekts: wichtigste Teile, wie sie zusammenhängen, wo man anfängt.'},
   {kind: 'research', name: 'Sicherheit prüfen', does: 'Risiken finden, nach Schwere geordnet', text: 'Suche Sicherheitsrisiken in diesem Projekt. Ordne sie nach Schwere und nenne Datei, Zeile und Lösung.'},
   {kind: 'research', name: 'Nächste Schritte', does: 'Die drei lohnendsten Verbesserungen', text: 'Nenne die drei Verbesserungen mit dem grössten Nutzen für dieses Projekt, je mit Begründung und Aufwand.'},
@@ -41,6 +45,7 @@ export const STEPS = {
   setup: {label: 'Vorbereiten'}, plan: {label: 'Planen', role: 'planner'}, design: {label: 'Gestalten', role: 'designer'},
   develop: {label: 'Programmieren', role: 'developer'}, analyse: {label: 'Analysieren', role: 'analyst'},
   review: {label: 'Code prüfen', role: 'reviewer'}, fix: {label: 'Fehler beheben', role: 'fixer'},
+  split: {label: 'Aufteilen', role: 'planner'}, uicheck: {label: 'Design prüfen', role: 'uicheck'},
   test: {label: 'Testen', builtin: 'tester'}, shot: {label: 'Bildschirmfoto', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

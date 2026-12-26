@@ -37,15 +37,33 @@ codex login
 - **Als App im Dock:** In Safari «Ablage», dann «Zum Dock hinzufügen». In Chrome im Menü als App installieren. Der Server muss trotzdem laufen.
 - **Schalter unten links:** hell oder dunkel, Ton an oder aus.
 
+## Mehr Möglichkeiten
+
+- **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
+- **Automatischer Start** (Einstellungen, Mac): legt `~/Library/LaunchAgents/ch.red-loop.hub.plist` an. RED Loop startet dann bei der Anmeldung und nach einem Absturz. Der Doppelklick öffnet danach nur noch das Dashboard. Ausschalten entfernt die Datei.
+- **Sicherung:** täglich nach `~/.red-loop/backups`, 14 Tage lang. Zurückholen geht in den Einstellungen und sichert vorher den jetzigen Stand. Die Kopie enthält auch die Schlüssel und liegt auf demselben Rechner. Gegen einen Defekt hilft nur Time Machine oder ein anderes Laufwerk.
+- **Grosses Ziel:** Der Planer macht einen Vorschlag mit 2 bis 8 Teilen. Erst nach deiner Bestätigung laufen sie, jeder auf dem Stand des vorherigen. Der Branch eines späteren Teils enthält darum auch die früheren.
+- **Zwei Lösungen vergleichen:** Claude und Codex lösen denselben Auftrag getrennt. Braucht beide und etwa das doppelte Kontingent.
+- **Bilder anhängen:** einfügen, hineinziehen oder auswählen, höchstens 5 zu je 10 MB. Sie gehen an die KI, kommen aber nie in einen Commit.
+- **Diktieren und Vorlesen** macht der Browser. Je nach Browser geht die Aufnahme dafür an Apple oder Google.
+- **Gedächtnis** (Projekte): Regeln, die jeder Agent bei jedem Auftrag bekommt. Änderungswünsche lassen sich mit einem Häkchen dort merken.
+- **Kommentare im Code:** Klick auf eine Zeilennummer unter «Änderungen», dann alle zusammen senden.
+- **RED UI:** prüft jeden Design-Auftrag vor der Freigabe, mit Bild, wenn eines da ist.
+- **Nur testen und Projekt-Ampel:** führt den Testbefehl auf dem letzten Commit aus, ohne KI. Gelb heisst, dass es seither einen neuen Commit gibt.
+- **Wiederkehrende Aufträge** (Projekte): an gewählten Tagen um eine Uhrzeit. War RED Loop dann aus, startet der Auftrag später am selben Tag. Ist der letzte noch offen, wird ausgelassen.
+- **Bilder von iPhone-Apps:** Xcode-Schema und Geräte eintragen. RED Loop baut die App einmal und fotografiert sie vorher und nachher auf jedem Simulator. Es klickt sich nicht durch die App, dafür eignen sich UI-Tests im Testbefehl.
+- **Pull Request:** Knopf am freigegebenen Auftrag. Braucht `gh`.
+- **Wochenbericht:** unter Auswertung und über Telegram.
+
 ## So läuft ein Auftrag
 
-Vorbereiten, Planen, (bei Design: Gestalten), Programmieren, Analysieren, Code prüfen, Testen, Bildschirmfoto, Bericht, **deine Freigabe**.
+Vorbereiten, Planen, (bei Design: Gestalten), Programmieren, Analysieren, Code prüfen, Testen, Bildschirmfoto, (bei Design: RED UI), Bericht, **deine Freigabe**.
 
 - Jeder Auftrag bekommt einen eigenen Arbeitsordner und einen Branch `red-loop/<nummer>`, ausgehend vom letzten Commit deines Projekts. Deine offenen, nicht gespeicherten Änderungen sind dort nicht enthalten.
 - Rote Tests gehen zurück an die Fehlerbehebung, höchstens dreimal. Danach steht der Auftrag auf «Fehler». Findet die KI nichts zu ändern, stoppt er sofort.
-- Die Freigabe pusht genau den angezeigten Stand auf den eigenen Branch, nie auf `main`. Ein Pull Request wird nicht automatisch eröffnet.
+- Die Freigabe pusht genau den angezeigten Stand auf den eigenen Branch, nie auf `main`. Ein Pull Request entsteht nur, wenn du den Knopf drückst.
 - Fehlt Codex oder Claude Pro, wird deren Prüfung übersprungen und das steht im Bericht.
-- Es läuft immer nur ein Auftrag, eine Rolle nach der anderen.
+- Standard sind zwei Aufträge gleichzeitig, aber nur einer pro Projekt. Einstellbar von 1 bis 3.
 - **Pause** wirkt nach dem laufenden Schritt, **Stopp** sofort.
 
 ## Nachts arbeiten
@@ -75,13 +93,13 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 - Die KI darf im Arbeitsordner lesen und schreiben. Claude bekommt keine Befehlszeile, Codex läuft in seiner eigenen Sandbox.
 - **Tests laufen ohne Sandbox.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
 - API-Schlüssel aus der Umgebung werden nicht an die KI-Programme weitergegeben. So laufen die Abos und keine Abrechnung pro Token.
-- Bei einem Limit wird gewartet, nicht auf ein anderes Konto gewechselt.
+- Bei einem Limit wird gewartet. Auf Wunsch springt der andere Anbieter ein (Claude oder Codex), nie ein zweites Konto beim selben Anbieter.
 - Aufträge, Zugangsschlüssel und Bot-Schlüssel liegen unverschlüsselt in `~/.red-loop`, nur für dein Benutzerkonto lesbar.
 
 ## Stand der Prüfung
 
-Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub.test.mjs`), dazu ein ganzer Durchlauf mit echtem Claude Code im Browser.
+Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu ein ganzer Durchlauf mit echtem Claude Code im Browser.
 
-**Noch nicht auf einem Mac geprüft:** Startdatei, Wachhalten, RAM-Anzeige, Xcode und Simulator, getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram und Tailscale** sind nicht mit den echten Diensten geprüft.
+**Noch nicht auf einem Mac geprüft:** Startdatei, Wachhalten, RAM-Anzeige, automatischer Start, Mitteilungen, Diktat, Xcode und Simulator (nur mit nachgestellten Programmen), getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram, Pull Request über `gh` und Tailscale** sind nicht mit den echten Diensten geprüft.
 
-**Noch nicht gebaut:** Bildgenerierung, Videoproduktion, Browsersteuerung, feste Zeitpläne ausser dem Nachtfenster, Fernsteuerung über BABAT RED.
+**Noch nicht gebaut:** Bildgenerierung, Videoproduktion, Browsersteuerung, Fernsteuerung über BABAT RED.
