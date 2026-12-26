@@ -31,8 +31,11 @@ export function skillMarks(marks) {
   return Object.fromEntries(Object.entries(all).map(([name, list]) => { const s = score(list); return [name, {n: list.length, good: list.filter(m => m.result === 'ja').length, factor: list.length < MIN ? 1 : s >= .6 ? 1 + (s - .6) / 2 : .4 + s}]; }));
 }
 /** Dauer und Verbrauch ähnlicher Aufträge. Median, damit ein Ausreisser nichts verzerrt. */
-export function guess(ends, {kind, project, engine}) {
-  const fit = live(ends).filter(m => m.kind === kind && m.ms && m.ok), near = fit.filter(m => m.project === project), list = (near.length >= MIN ? near : fit).slice(-30); if (list.length < MIN) return {n: list.length};
+export function guess(ends, {kind, project, engine, steps = [], done = []}) {
+  const fit = live(ends).filter(m => m.kind === kind && m.ms && m.ok), near = fit.filter(m => m.project === project), list = (near.length >= MIN ? near : fit).slice(-30); if (list.length < MIN) {
+    // Noch zu wenige gleiche Aufträge: dann zusammengezählt aus den einzelnen Schritten.
+    const known = steps.map(s => middle(done.filter(d => d.step === s && d.result === 'ok').slice(-30).map(d => d.ms))), sure = known.filter(x => x !== null).length; return sure >= 3 && sure >= steps.length * .6 ? {n: list.length, ms: known.reduce((n, x) => n + (x ?? 0), 0), rough: true} : {n: list.length};
+  }
   const shares = list.filter(m => m.engine === engine && typeof m.share === 'number').map(m => m.share);
   return {n: list.length, ms: middle(list.map(m => m.ms)), share: shares.length >= MIN ? middle(shares) : null, here: near.length >= MIN};
 }

@@ -38,6 +38,9 @@ export const KINDS = {
   release:  {label: 'TestFlight', steps: ['setup', 'publish', 'report'], hidden: true},
   update:   {label: 'Pakete aktualisieren', steps: ['setup', 'update', 'test', 'report']},
   learn:    {label: 'Projekt kennenlernen', steps: ['setup', 'learn', 'report']},
+  style:    {label: 'Meinen Stil lernen', steps: ['setup', 'style', 'report']},
+  bisect:   {label: 'Schuldigen Commit suchen', steps: ['setup', 'bisect', 'report']},
+  cover:    {label: 'Fehlende Tests schreiben', steps: ['setup', 'gaps', 'develop', 'onlytests', 'test', 'prove', 'report']},
   undo:     {label: 'Rückgängig machen', steps: ['setup', 'undo', 'test', 'report'], hidden: true},
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
@@ -75,5 +78,6 @@ export const STEPS = {
   learn: {label: 'Kennenlernen', role: 'planner'}, undo: {label: 'Zurücknehmen', builtin: 'github'},
   walk: {label: 'Durchklicken', builtin: 'walker'}, look: {label: 'Bilder ansehen', role: 'uicheck'}, draw: {label: 'Zeichnen', role: 'artist'},
   snap: {label: 'Fotografieren', builtin: 'walker'}, storetext: {label: 'Texte schreiben', role: 'research'}, storepics: {label: 'Bilder rahmen', builtin: 'walker'}, publish: {label: 'Zu Apple senden', builtin: 'tester'},
+  style: {label: 'Stil lernen', role: 'planner'}, bisect: {label: 'Commits durchsuchen', builtin: 'tester'}, gaps: {label: 'Lücken suchen', role: 'planner'}, onlytests: {label: 'Nur Tests geändert?', builtin: 'tester'}, prove: {label: 'Tests auf die Probe stellen', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

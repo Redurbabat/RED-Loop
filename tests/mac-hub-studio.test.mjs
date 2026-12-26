@@ -74,6 +74,6 @@ test('Bestes Modell: Code läuft wirklich, eingesperrt, und das beste gewinnt', 
 });
 test('Sandbox-Selbsttest schaltet nur ein, wenn alles dicht ist', async t => {
   const {hub} = await setup(t, good); let leak = true; const exec = async (_, args) => ({reason: null, code: /PROBE_SECRET/.test(args[4]) ? leak ? 0 : 1 : /PROBE_OUT|nc -z/.test(args[4]) ? 1 : 0});
-  await assert.rejects(hub.testSandbox(exec, false), /nur auf dem Mac/); const a = await hub.testSandbox(exec, true); assert.equal(a.ok, false); assert.equal(a.on, false); leak = false; const b = await hub.testSandbox(exec, true); assert.equal(b.ok, true); assert.equal(hub.config.sandbox, true); assert.equal(b.list.length, 5);
+  await assert.rejects(hub.testSandbox(exec, false), /nur auf Mac und Windows/); const a = await hub.testSandbox(exec, true); assert.equal(a.ok, false); assert.equal(a.on, false); leak = false; const b = await hub.testSandbox(exec, true); assert.equal(b.ok, true); assert.equal(hub.config.sandbox, true); assert.equal(b.list.length, 5);
 });
 });

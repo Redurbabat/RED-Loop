@@ -25,6 +25,7 @@ import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
 import {actor} from './lib/smart.mjs';
 import {RIGHTS} from './lib/guard.mjs';
+import {listedRoles} from './lib/craft.mjs';
 import {cleanHosts} from './lib/gate.mjs';
 import {Passkeys} from './lib/passkey.mjs';
 import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} from './lib/mac.mjs';
@@ -91,7 +92,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   }
 
   const routes = {
-    'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: ROLES, builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
+    'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
     'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, grades: hub.grades()}),
     'GET /api/estimate': ({url}) => { const kind = url.searchParams.get('kind'), project = url.searchParams.get('project'); if (!Object.hasOwn(KINDS, kind ?? '')) throw fail(400, 'Unbekannte Art'); return hub.estimate({kind, project}); },
     'GET /api/protocol': () => hub.audit.read(),
@@ -170,6 +171,9 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/phone/:id': ({id}) => phone.remove(id),
     'POST /api/phone/key': async ({body}) => { config.shortcutKey = body.on === false ? '' : randomBytes(24).toString('hex'); await hub.store.saveConfig(); hub.protocol(config.shortcutKey ? 'Schlüssel für Kurzbefehle neu gemacht' : 'Zugang für Kurzbefehle ausgeschaltet'); },
     'POST /api/notstopp': () => hub.stopAll(),
+    'POST /api/roles': async ({body}) => ({...await hub.saveRole(body), roles: listedRoles(), steps: STEPS, settings: settings()}),
+    'DELETE /api/roles/:id': async ({id}) => { await hub.dropRole(id); return {roles: listedRoles(), settings: settings()}; },
+    'GET /api/projects/:id/search': ({id, url}) => hub.searchCode(id, url.searchParams.get('q')),
     'POST /api/pause': ({body}) => hub.pauseAll(Boolean(body.paused)),
     'POST /api/engines/refresh': () => hub.refreshEngines(),
     'POST /api/telegram/test': async () => { if (!await telegram.send('RED Loop ist verbunden.')) throw fail(400, 'Nachricht konnte nicht gesendet werden. Schlüssel und Chat-Nummer prüfen'); },
@@ -190,7 +194,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/stop': ({id}) => hub.stop(id),
     'POST /api/tasks/:id/resume': ({id}) => hub.resume(id),
     'POST /api/tasks/:id/change': ({id, body}) => hub.change(id, body.text, body.remember === true),
-    'POST /api/tasks/:id/accept': ({id, body}) => hub.acceptGoal(id, body.items),
+    'POST /api/tasks/:id/accept': ({id, body}) => hub.acceptGoal(id, body.items, {pace: body.pace}),
     'POST /api/tasks/:id/testflight': ({id, body, host, origin}) => { confirmed(`testflight:${id}`, body.proof, {host, origin}); return hub.release(id); },
     'POST /api/tasks/:id/pr': async ({id, body, host, origin}) => { confirmed(`pr:${id}`, body.proof, {host, origin}); return {url: await hub.pullRequest(id)}; },
     'POST /api/tasks/:id/approve': ({id, body, host, origin}) => { confirmed(`frei:${id}:${body.commit}`, body.proof, {host, origin}); return hub.approve(id, body.commit, {force: body.force === true}); },
@@ -205,7 +209,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   };
   const match = (method, pathname) => {
     const parts = pathname.split('/');
-    if (parts.length > 3 && /^[0-9a-f]{8,10}$/.test(parts[3])) { const id = parts[3]; parts[3] = ':id'; return [routes[`${method} ${parts.join('/')}`], id]; }
+    if (parts.length > 3 && /^(own_)?[0-9a-f]{8,10}$/.test(parts[3])) { const id = parts[3]; parts[3] = ':id'; return [routes[`${method} ${parts.join('/')}`], id]; }
     return [routes[`${method} ${pathname}`], null];
   };
   async function readBody(request, most = 1_000_000) {

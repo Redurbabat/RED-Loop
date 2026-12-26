@@ -192,6 +192,19 @@ Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und
 - **Not-Stopp** hält alles sofort an, auch mitten in einem Schritt: auf der Übersicht, in der Suche, per Telegram mit `/stopp` und am
   iPhone als Kurzbefehl (POST `/kurz/stopp`). Aufträge lassen sich danach fortsetzen.
 
+## Klügere KI
+
+- **Im Code suchen** (Projekte): Frag in normalen Worten. Nach Wörtern geht es immer, auch deutsch gefragt und englisch geschrieben.
+  Nach Bedeutung sucht es, sobald Ollama ein Such-Modell hat (`ollama pull nomic-embed-text`). Alles bleibt auf deinem Rechner.
+  Planer und Recherche bekommen passende Stellen von selbst.
+- **Dein Stil:** Eine KI liest deine eigenen Commits und merkt sich, wie du schreibst. Danach schreiben die KIs so.
+- **Schuldigen Commit suchen:** Sind Tests rot, testet RED Loop ältere Stände, bis klar ist, welcher Commit es war.
+- **Fehlende Tests schreiben:** Die KI darf nur Testdateien ändern. Danach baut RED Loop kleine Fehler in den Code ein und meldet, wie
+  viele die neuen Tests bemerken (für JavaScript und TypeScript).
+- **Grosse Umbauten:** Einen Vorschlag kannst du auf mehrere Nächte verteilen, ein bis drei Teile pro Nacht.
+- **Eigene Rollen** (Agenten): Du schreibst, worauf geachtet werden soll. Die Rolle liest jede Änderung, Mängel werden behoben.
+- **Schätzung:** Solange es zu wenige gleiche Aufträge gibt, zählt RED Loop die bisherigen Zeiten der einzelnen Schritte zusammen.
+
 ## Bildvergleich
 
 Gibt es Bilder von vorher und nachher, misst RED Loop, wie viel Prozent anders sind, und umrahmt die geänderten Stellen rot.

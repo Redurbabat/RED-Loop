@@ -14,7 +14,7 @@ import {open, seal} from './vault.mjs';
 
 /** Wer gerade handelt. Der Server setzt es pro Anfrage, das Protokoll liest es. */
 export const actor = new AsyncLocalStorage();
-const RATED = ['build', 'design', 'local', 'video', 'research', 'debate'], MAIN = {research: 'research', debate: 'research', learn: 'planner', goal: 'planner', local: 'boss'};
+const RATED = ['build', 'design', 'local', 'video', 'research', 'debate'], MAIN = {research: 'research', debate: 'research', learn: 'planner', style: 'planner', goal: 'planner', local: 'boss'};
 const quiet = {...process.env, GIT_TERMINAL_PROMPT: '0'};
 const cut = (text, size) => text.length > size ? `${text.slice(0, size)}\n[gekürzt]` : text;
 
@@ -52,7 +52,7 @@ export const smart = {
     const top = best(this.store.stats.marks, task.kind, ids, task.project); task.picked = top ?? this.freest(); if (top && task.id) this.log('info', `${ENGINES[top].label} gewählt: bestes Zeugnis bei dieser Art`, task); return task.picked;
   },
   estimate({project, kind}) {
-    const engine = this.engineFor({kind}, MAIN[kind] ?? 'developer'), u = this.engines[engine]?.usage, known = u && typeof u.utilization === 'number' && !(u.resetsAt < this.now().getTime()), g = guess(this.store.stats.ends, {kind, project, engine}), free = known ? Math.max(0, 1 - u.utilization) : null;
+    const engine = this.engineFor({kind}, MAIN[kind] ?? 'developer'), u = this.engines[engine]?.usage, known = u && typeof u.utilization === 'number' && !(u.resetsAt < this.now().getTime()), g = guess(this.store.stats.ends, {kind, project, engine, steps: this.stepsOf(kind), done: this.store.stats.steps}), free = known ? Math.max(0, 1 - u.utilization) : null;
     return {...g, engine: ENGINES[engine]?.label ?? null, free, window: known ? u.type : null, tight: free !== null && (g.share ? g.share > free : free < .1)};
   },
 
@@ -65,7 +65,7 @@ export const smart = {
   /** Der Nutzer will doch alles in einem Stück. */
   async whole(id) {
     const task = this.task(id); if (task.status !== 'freigabe' || !task.proposal || !task.wasKind) throw new Error('Das geht bei diesem Auftrag nicht');
-    Object.assign(task, {kind: task.wasKind, wasKind: null, noSplit: true, proposal: null, status: 'wartet', steps: [...task.steps, ...this.stepsOf(task.wasKind).slice(1)], step: task.steps.length, notes: [], updated: Date.now()}); await this.changed(); this.tick();
+    Object.assign(task, {kind: task.wasKind, wasKind: null, noSplit: true, proposal: null, status: 'wartet', steps: [...task.steps, ...this.ownSteps(task.wasKind, this.stepsOf(task.wasKind)).slice(1)], step: task.steps.length, notes: [], updated: Date.now()}); await this.changed(); this.tick();
   },
 
   skillHome() { return path.join(this.store.home, 'skills'); },
