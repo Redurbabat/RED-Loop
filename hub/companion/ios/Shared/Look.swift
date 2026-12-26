@@ -1,7 +1,12 @@
 import SwiftUI
 
 extension Color {
-    static let red1 = Color(red: 0.76, green: 0.13, blue: 0.27)
+    #if os(watchOS)
+    static let red1 = Color(red: 1.0, green: 0.42, blue: 0.52)
+    #else
+    /// Im Dunkeln heller, sonst wäre rote Schrift schlecht lesbar.
+    static let red1 = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1.0, green: 0.42, blue: 0.52, alpha: 1) : UIColor(red: 0.72, green: 0.12, blue: 0.25, alpha: 1) })
+    #endif
     static let good = Color(red: 0.20, green: 0.66, blue: 0.47)
 }
 extension HubStatus {
