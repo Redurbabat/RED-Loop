@@ -299,7 +299,7 @@ Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `
 
 - **Gleich wie auf dem Mac:** Aufträge, Whiteboard, Dashboard, lokale KI, Bilder, Web-Apps durchklicken (mit Chrome oder Edge), Mitteilungen, automatischer Start, Wachhalten und verschlüsselte Zugänge (mit dem Windows-Konto).
 - **Bestätigen:** mit Windows Hello statt Touch ID.
-- **Sandbox unter Windows:** Testbefehle laufen auf der Stufe «Niedrig», wie Webseiten im Browser. Sie schreiben nur in ihren Arbeitsordner. Beim ersten Mal bekommen `~/.red-loop`, `.ssh`, `.claude`, `.codex`, `.aws` und die GitHub-Anmeldung eine Marke, die nur Programmen dieser Stufe das Lesen verbietet. Für dich ändert sich nichts. Das Internet sperrt sie nicht.
+- **Sandbox unter Windows:** Testbefehle laufen auf der Stufe «Niedrig», wie Webseiten im Browser. Sie schreiben nur in ihren Arbeitsordner. Dafür legt RED Loop einmal eine Kopie der Unix-Programme von Git an (`~/.red-loop-git`, rund 100 bis 200 MB), sonst stört ein offenes Git Bash. Beim ersten Mal bekommen `~/.red-loop`, `.ssh`, `.claude`, `.codex`, `.aws` und die GitHub-Anmeldung eine Marke, die nur Programmen dieser Stufe das Lesen verbietet. Für dich ändert sich nichts. Das Internet sperrt sie nicht.
 - **Gibt es unter Windows nicht:** Internet-Sperre für Tests, Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
 
 ## Sicherheit

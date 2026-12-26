@@ -62,10 +62,11 @@ test('Windows: Doppelklick-Datei und automatischer Start', {...only, skip: isWin
 });
 
 test('Sandbox: läuft auch neben einem offenen Git Bash, samt Git-Haken, und kann ihre Programme nicht ändern', only, async t => {
-  const {winBox} = await import('../hub/lib/winbox.mjs'), {shellFile} = await import('../hub/lib/windows.mjs'), dir = box(t), home = path.join(dir, 'home'), hubHome = path.join(home, '.red-loop'), cwd = path.join(hubHome, 'worktrees', 'x'); mkdirSync(cwd, {recursive: true});
+  const {winBox} = await import('../hub/lib/winbox.mjs'), {shellFile} = await import('../hub/lib/windows.mjs'), dir = box(t), home = path.join(dir, 'home'), hubHome = path.join(home, '.red-loop'), cwd = path.join(hubHome, 'worktrees', 'p', 'x'), next = path.join(hubHome, 'worktrees', 'p', 'y'); mkdirSync(cwd, {recursive: true}); mkdirSync(next); writeFileSync(path.join(next, 'z'), 'fremd');
   const other = spawn(shellFile(), ['-c', 'echo da; read x'], {stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true}); await new Promise(r => other.stdout.once('data', r)); t.after(() => killTree(other, 'SIGKILL', true));
   const go = async command => { const b = await winBox({command, cwd, hubHome, home, env: process.env}); return run(b.file, b.args, {cwd, env: b.env, timeout: 90_000}); };
   const a = await go(`git init -q r && cd r && printf '#!/bin/sh\necho haken\n' > .git/hooks/pre-commit && git -c user.name=a -c user.email=a@b commit --allow-empty -qm x && bash -c 'echo innen'; exit 7`); assert.equal(a.code, 7, a.out); assert.match(a.out, /haken/); assert.match(a.out, /innen/);
+  const n = await go('cat ../y/z; echo x > ../y/neu; echo x > ../neu; exit 0'); assert.doesNotMatch(n.out, /fremd/); assert.equal(existsSync(path.join(next, 'neu')) || existsSync(path.join(next, '..', 'neu')), false);
   const all = await Promise.all(Array.from({length: 4}, () => go('echo hallo | grep hallo'))); assert.deepEqual(all.map(r => r.code), [0, 0, 0, 0], all.map(r => r.out).join());
   const b = await go('echo x > /usr/bin/grep.exe || echo x > /usr/bin/neu.txt'); assert.notEqual(b.code, 0, b.out); assert.equal((await go('echo hallo | grep hallo')).code, 0);
 });
