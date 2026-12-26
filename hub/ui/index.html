@@ -27,47 +27,55 @@
 </main>
 
 <main id="uebersicht" class="overview" hidden>
-  <section class="left" aria-label="Aufträge">
-    <form id="new-task" class="composer">
-      <label for="task-text">Was soll ich erledigen?</label>
-      <textarea id="task-text" name="text" rows="4" required maxlength="20000" placeholder="Zum Beispiel: Der Speichern-Knopf auf dem iPhone soll grösser werden."></textarea>
-      <div class="row">
-        <label class="grow">Projekt<select name="project" required></select></label>
-        <label>Art<select name="kind"></select></label>
-      </div>
-      <div class="row end">
-        <label class="check"><input type="checkbox" name="night"><span>Erst nachts</span></label>
-        <label class="check"><input type="checkbox" name="high"><span>Dringend</span></label>
-        <button class="primary">Starten</button>
-      </div>
-    </form>
-    <p id="no-project" class="hint" hidden>Zuerst ein Projekt eintragen. <a href="#projekte">Projekt hinzufügen</a></p>
-    <h2>Aufträge</h2>
-    <ul id="tasks" class="tasks"></ul>
+  <div id="robot" class="robot"><canvas aria-label="Roboter, zeigt den aktuellen Zustand" role="img"></canvas></div>
+
+  <section class="col left" aria-label="Eingabe und Protokoll">
+    <div class="panel assistant">
+      <div class="bar"><h2>KI-Assistent</h2><span id="chat-engine" class="live"></span></div>
+      <div id="chat" class="chat" tabindex="0" role="log" aria-label="Chat"></div>
+      <form id="composer">
+        <div class="modes" role="group" aria-label="Was soll passieren?"><button type="button" data-mode="ask" aria-pressed="true">Frage</button><button type="button" data-mode="task" aria-pressed="false">Auftrag</button><select name="project" aria-label="Projekt"></select></div>
+        <textarea name="text" rows="2" required aria-label="Frage oder Auftrag"></textarea>
+        <div class="row end"><span id="task-options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label></span><button class="primary" id="send">Senden</button></div>
+      </form>
+    </div>
+    <div class="panel directory">
+      <div class="bar tabs" role="group" aria-label="Liste wählen"><button data-tab="tasks" aria-pressed="true">Aufträge</button><button data-tab="tree" aria-pressed="false">Dateien</button></div>
+      <ul id="tasks" class="tasks"></ul>
+      <div id="tree" class="tree" hidden></div>
+    </div>
+    <div class="panel terminal">
+      <div class="bar"><h2>Live-Protokoll</h2><label class="check"><input type="checkbox" id="only-problems"><span>Nur Fehler</span></label></div>
+      <div id="log" class="log" tabindex="0" role="log" aria-live="off" aria-label="Live-Protokoll"></div>
+    </div>
   </section>
 
   <section class="stage" aria-label="Aktueller Stand">
-    <div id="robot" class="robot"><canvas aria-label="Roboter, zeigt den aktuellen Zustand" role="img"></canvas></div>
-    <svg class="pulse" viewBox="0 0 400 48" preserveAspectRatio="none" aria-hidden="true"><path d="M-200 24h60l8-6 8 6h12l7-20 9 40 8-28 6 8h82h60l8-6 8 6h12l7-20 9 40 8-28 6 8h82h60l8-6 8 6h12l7-20 9 40 8-28 6 8h82"/></svg>
+    <p class="neon" id="neon"></p>
     <h1 id="now-title"></h1>
     <p id="now-text"></p>
     <div class="progress" id="progress" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     <div class="row center" id="controls"></div>
   </section>
 
-  <section class="right" aria-label="KI und Mac">
-    <h2>Ablauf</h2>
-    <ol id="flow" class="flow"></ol>
-    <h2>KI-Zugänge</h2>
-    <ul id="engines" class="plain"></ul>
-    <h2>Dieser Rechner</h2>
-    <div id="system" class="meters"></div>
+  <section class="col right" aria-label="Leistung und Agenten">
+    <div class="panel">
+      <div class="bar"><h2>Leistung</h2><span class="live" id="host"></span></div>
+      <dl id="metrics" class="metrics"></dl>
+      <ul id="engines" class="engines"></ul>
+    </div>
+    <div class="panel">
+      <div class="bar"><h2>Aktivität</h2><span class="live" id="rate"></span></div>
+      <canvas id="wave" class="wave" role="img" aria-label="Verlauf der Aktivität, letzte Minute"></canvas>
+    </div>
+    <div class="panel network">
+      <div class="bar"><h2>Agenten-Netzwerk</h2><label class="inline">Aufgabe<select id="kind"></select></label></div>
+      <div id="topology" class="topology"></div>
+      <div class="skills"><div id="skills"></div><button class="primary" id="copy">Prompt kopieren</button></div>
+    </div>
   </section>
 
-  <section class="terminal" aria-label="Live-Protokoll">
-    <div class="term-head"><h2>Live-Protokoll</h2><label class="check"><input type="checkbox" id="only-problems"><span>Nur Fehler</span></label></div>
-    <div id="log" class="log" tabindex="0" role="log" aria-live="off"></div>
-  </section>
+  <div class="switches"><button id="light" role="switch"><span>Hell</span><i></i><span>Dunkel</span></button><button id="sound" role="switch"><span>Stumm</span><i></i><span>Ton</span></button></div>
 </main>
 
 <main id="agenten" class="page" hidden>
@@ -117,13 +125,15 @@
       <p class="hint">Nur nötig für den Zugriff vom iPhone über einen privaten Tunnel. Anleitung in docs/mac-hub.md.</p>
     </fieldset>
     <fieldset><legend>Darstellung</legend>
-      <label>Farben<select name="theme"><option value="">Wie das System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
+      <label>Farben<select name="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
     </fieldset>
     <button class="primary">Speichern</button>
   </form>
 </main>
 
 <dialog id="detail" aria-labelledby="detail-title"></dialog>
+<dialog id="library" aria-labelledby="library-title"></dialog>
+<dialog id="viewer" aria-label="Datei"></dialog>
 <dialog id="confirm" class="small"><p></p><div class="row end"><button value="no">Abbrechen</button><button value="yes" class="primary"></button></div></dialog>
 <div id="toast" role="alert"></div>
 </body>

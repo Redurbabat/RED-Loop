@@ -42,7 +42,7 @@ export function claudeArgs({write, web}) {
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
     ...(web ? ['--allowedTools', 'WebSearch'] : []), '--strict-mcp-config', '--no-session-persistence', '--tools', tools];
 }
-export const codexArgs = ({write}) => ['exec', '--json', '--sandbox', write ? 'workspace-write' : 'read-only', '-'];
+export const codexArgs = ({write}) => ['exec', '--json', '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), '-'];
 
 const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
 

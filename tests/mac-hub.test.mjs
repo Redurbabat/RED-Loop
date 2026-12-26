@@ -8,7 +8,7 @@ import path from 'node:path';
 import {openStore} from '../hub/lib/store.mjs';
 import {Hub, inNight, verdictOk} from '../hub/lib/hub.mjs';
 import {claudeArgs, codexArgs, createParser, engineEnv} from '../hub/lib/engines.mjs';
-import {browse} from '../hub/lib/files.mjs';
+import {browse, readImage} from '../hub/lib/files.mjs';
 import {createTelegram} from '../hub/lib/telegram.mjs';
 import {createServer} from '../hub/server.mjs';
 
@@ -123,10 +123,20 @@ test('Ereigniszeilen von Claude und Codex werden gelesen, Unbekanntes ignoriert'
   assert.equal(x.result.text, 'Hallo'); assert.ok(x.result.done);
 });
 
+test('Chat antwortet nur lesend, nennt die KI und weicht aus, wenn Ollama fehlt', async t => {
+  const seen = []; const {hub, p, root} = await setup(t, async (id, o) => { seen.push({id, ...o}); return {ok: true, text: 'Zwei Aufträge.'}; });
+  for (const e of Object.values(hub.engines)) e.ready = true; hub.engines.ollama.ready = false;
+  await hub.chat('Was läuft?', p.id); assert.equal(seen[0].id, 'claude-max'); assert.ok(!seen[0].write); assert.equal(seen[0].cwd, root);
+  assert.deepEqual(hub.snapshot().chat.map(m => m.who), ['user', 'ai']); assert.equal(hub.snapshot().chat[1].engine, 'Claude Max 5x');
+  for (const e of Object.values(hub.engines)) e.ready = false; await hub.chat('Und jetzt?'); assert.equal(hub.snapshot().chat.at(-1).who, 'error'); assert.equal(hub.snapshot().thinking, false);
+  await assert.rejects(hub.chat(' '), /Frage/); await hub.clearChat(); assert.equal(hub.snapshot().chat.length, 0);
+});
+
 test('Dateimanager bleibt im Projekt und zeigt keine Geheimnisse', async t => {
   const {root} = await setup(t, good()); writeFileSync(path.join(root, '.env'), 'geheim'); symlinkSync('/etc', path.join(root, 'raus')); symlinkSync(path.join(root, '.env'), path.join(root, 'harmlos'));
   assert.deepEqual((await browse(root)).entries.map(e => e.name), ['a.txt']); assert.equal((await browse(root, 'a.txt')).text, 'alt\n');
-  for (const bad of ['../', '.env', '.git/config', 'raus/passwd', 'harmlos']) await assert.rejects(browse(root, bad), /gesperrt/, bad);
+  for (const bad of ['../', '.env', '.git/config', 'raus/passwd', 'harmlos']) { await assert.rejects(browse(root, bad), /gesperrt/, bad); await assert.rejects(readImage(root, bad), /gesperrt/, bad); }
+  await assert.rejects(readImage(root, 'a.txt'), /Bild/);
 });
 
 test('Server verlangt Anmeldung, richtigen Host und eigene Herkunft', async t => {

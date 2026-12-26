@@ -15,6 +15,7 @@ export function inNight({start, end}, date = new Date()) {
 }
 /** Die letzte Zeile entscheidet. Ohne klares OK gilt die Prüfung als Befund. */
 export const verdictOk = text => /^\W*BEFUND:\s*OK\W*$/i.test(text.trim().split('\n').at(-1));
+const shorten = text => text.length <= 90 ? text : `${text.slice(0, 89).replace(/\s+\S*$/, '')}…`;
 const cut = (text, size) => text.length > size ? `${text.slice(0, size)}\n[gekürzt]` : text;
 const TESTS_TIMEOUT = 20 * 60_000;
 export const OPEN = ['wartet', 'laeuft', 'pausiert', 'limit'];
@@ -74,7 +75,7 @@ export class Hub extends EventEmitter {
     if (!Object.hasOwn(KINDS, kind)) throw new Error('Unbekannte Art');
     if (typeof text !== 'string' || !text.trim() || text.length > 20_000) throw new Error('Bitte einen Auftrag mit höchstens 20 000 Zeichen eingeben');
     const id = randomBytes(5).toString('hex'), clean = text.trim();
-    const task = {id, title: clean.split('\n')[0].slice(0, 90), text: clean, project, kind, night: Boolean(night), high: Boolean(high), source, status: 'wartet', step: 0, steps: [...KINDS[kind].steps],
+    const task = {id, title: shorten(clean.split('\n')[0]), text: clean, project, kind, night: Boolean(night), high: Boolean(high), source, status: 'wartet', step: 0, steps: [...KINDS[kind].steps],
       out: {}, skipped: [], notes: [], feedback: [], fixes: 0, problem: null, error: null, resumeAt: null, created: Date.now(), updated: Date.now(), worktree: null, branch: null, base: null, commit: null, tested: null};
     this.state.tasks.push(task); this.log('info', 'Auftrag angenommen', task);
     await this.changed(); this.tick(); return task;
@@ -164,7 +165,7 @@ export class Hub extends EventEmitter {
     }
     if (engine.blockedUntil > this.now().getTime()) return {end: {status: 'limit', resumeAt: engine.blockedUntil, error: `Limit von ${ENGINES[id].label}`}};
     this.current.role = role; this.emit('change');
-    const answer = await this.runEngine(id, {config: this.config, prompt: `${prompt}\n\n${RULES}`, cwd: task.worktree, write: Boolean(writes), web: role === 'research', signal, onActivity: text => text && this.log('ai', `${label}: ${text}`, task)});
+    const answer = await this.runEngine(id, {config: this.config, prompt: `${prompt}\n\n${RULES}`, cwd: task.worktree, write: Boolean(writes), web: role === 'research', signal, onActivity: text => text && this.log('ai', `${label}: ${text.replaceAll(`${task.worktree}/`, '')}`, task)});
     if (this.current) this.current.role = null;
     if (answer.usage) engine.usage = {...answer.usage, at: Date.now()};
     if (answer.limit) { engine.blockedUntil = answer.limit.resetsAt; return {end: {status: 'limit', resumeAt: answer.limit.resetsAt, error: `Limit von ${ENGINES[id].label}`}}; }
@@ -251,6 +252,30 @@ export class Hub extends EventEmitter {
     return run('/bin/sh', ['-c', command], {cwd: task.worktree, signal, timeout: TESTS_TIMEOUT, env: {...process.env, CI: '1', ...extra}, onLine: line => this.log('out', line.slice(0, 400), task)});
   }
 
+  /** Chat: beantwortet Fragen, ändert nie etwas und läuft unabhängig von den Aufträgen. */
+  async chat(text, projectId) {
+    if (typeof text !== 'string' || !text.trim() || text.length > 4000) throw new Error('Bitte eine Frage mit höchstens 4000 Zeichen eingeben');
+    if (this.thinking) throw new Error('Die letzte Frage wird noch beantwortet');
+    const cwd = projectId ? this.project(projectId).path : path.join(this.store.home, 'chat'), log = this.state.chat ??= [];
+    const say = entry => { log.push({at: Date.now(), ...entry}); log.splice(0, log.length - 40); return this.changed(); };
+    const history = log.slice(-8).map(m => `${m.who === 'user' ? 'Nutzer' : 'Assistent'}: ${cut(m.text, 1500)}`).join('\n');
+    this.thinking = true; await say({who: 'user', text: text.trim()});
+    try {
+      if (!projectId) await mkdir(cwd, {recursive: true, mode: 0o700});
+      const wanted = this.config.roles.assistant;
+      // Ist die gewählte KI nicht bereit, antwortet die nächste. Der Name steht immer an der Antwort.
+      const id = [wanted, 'ollama', 'claude-max', 'claude-pro', 'codex'].find(e => this.engines[e].ready && !(this.engines[e].blockedUntil > this.now().getTime()));
+      if (!id) throw new Error('Keine KI ist bereit. Unter Agenten siehst du, was fehlt');
+      const tasks = this.state.tasks.slice(-12).map(t => `- ${t.title}: ${LABEL[t.status]}${t.error ? ` (${t.error})` : ''}`).join('\n') || '- keine';
+      const answer = await this.runEngine(id, {config: this.config, cwd, signal: AbortSignal.timeout(5 * 60_000), prompt: `Du bist der Assistent von RED Loop, einer Steuerzentrale für Programmier-Aufträge. Du kannst nur antworten, nichts ändern oder starten. Für Änderungen verweise auf den Schalter "Auftrag".\n\nAUFTRÄGE:\n${tasks}\n\nBISHER:\n${history || '-'}\n\nFRAGE:\n${text.trim()}\n\n${RULES}`});
+      if (answer.usage) this.engines[id].usage = {...answer.usage, at: Date.now()};
+      if (answer.limit) this.engines[id].blockedUntil = answer.limit.resetsAt;
+      if (!answer.ok) throw new Error(answer.stopped ? 'Keine Antwort innert 5 Minuten' : answer.limit ? `Limit von ${ENGINES[id].label} erreicht` : answer.error);
+      this.thinking = false; await say({who: 'ai', text: cut(answer.text.trim(), 12_000), engine: ENGINES[id].label});
+    } catch (error) { this.thinking = false; await say({who: 'error', text: error.message}); }
+  }
+  async clearChat() { if (this.thinking) throw new Error('Die letzte Frage wird noch beantwortet'); this.state.chat = []; await this.changed(); }
+
   async pauseAll(paused) { this.state.paused = paused; if (this.current) this.current.task.hold = paused; this.log('info', paused ? 'Pause nach dem laufenden Schritt' : 'Es geht weiter'); 
     if (!paused) for (const t of this.state.tasks) if (t.status === 'pausiert') t.status = 'wartet';
     await this.changed(); this.tick(); }
@@ -305,7 +330,7 @@ export class Hub extends EventEmitter {
   }
 
   snapshot() {
-    return {paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role ?? null}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
+    return {chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role ?? null}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects, engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e})),
       tasks: this.state.tasks.map(({out, text, problem, worktree, photo, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }

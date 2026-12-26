@@ -1,4 +1,4 @@
-import {open, readdir, realpath, stat} from 'node:fs/promises';
+import {open, readFile, readdir, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 
@@ -9,6 +9,13 @@ async function resolveInside(root, relative) {
   const target = await realpath(path.join(root, ...parts)), inside = path.relative(root, target);
   if (inside.startsWith('..') || path.isAbsolute(inside) || [...parts, ...inside.split(path.sep)].some(p => HIDDEN.test(p))) throw new Error('Dieser Pfad ist gesperrt');
   return target;
+}
+const IMAGE = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp'};
+/** Nur Rasterbilder. SVG kann Skripte enthalten und bleibt Text. */
+export async function readImage(root, relative) {
+  const target = await resolveInside(root, relative), type = IMAGE[path.extname(target).slice(1).toLowerCase()], info = await stat(target);
+  if (!type || !info.isFile() || info.size > 15 * 2 ** 20) throw new Error('Kein anzeigbares Bild');
+  return {type, data: await readFile(target)};
 }
 export async function browse(root, relative = '') {
   const target = await resolveInside(root, relative), info = await stat(target);

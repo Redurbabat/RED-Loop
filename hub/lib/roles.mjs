@@ -1,6 +1,7 @@
 // Die Rollen aus dem Plan. `role` = braucht eine KI, `builtin` = macht der Server selbst,
 // `planned` = noch nicht gebaut und wird in der Oberfläche auch so angezeigt.
 export const ROLES = {
+  assistant: {label: 'Assistent',        group: 'Leitung',     engine: 'ollama',     does: 'Beantwortet Fragen im Chat, ändert nichts'},
   planner:   {label: 'Planer',           group: 'Leitung',     engine: 'claude-max', does: 'Teilt den Auftrag in Schritte auf'},
   developer: {label: 'Programmierer',    group: 'Entwicklung', engine: 'claude-max', does: 'Schreibt den Code', writes: true},
   fixer:     {label: 'Fehlerbehebung',   group: 'Entwicklung', engine: 'claude-max', does: 'Behebt Befunde und rote Tests', writes: true},
@@ -15,14 +16,27 @@ export const BUILTIN = [
   {id: 'files',    label: 'Dateimanager',      group: 'Verwaltung',  does: 'Zeigt Projektdateien, nur lesend'},
   {id: 'system',   label: 'Systemüberwachung', group: 'Verwaltung',  does: 'Misst CPU und RAM, hält den Mac wach'},
   {id: 'telegram', label: 'Telegram-Manager',  group: 'Verwaltung',  does: 'Meldet Ergebnisse, nimmt Freigaben an'},
-  {id: 'image',    label: 'Bildgenerierung',   group: 'Kreativität', does: 'Noch nicht gebaut', planned: true},
-  {id: 'video',    label: 'Videoproduktion',   group: 'Kreativität', does: 'Noch nicht gebaut', planned: true},
+  {id: 'image',    label: 'Bilder',            group: 'Kreativität', does: 'Noch nicht gebaut', planned: true},
+  {id: 'video',    label: 'Videos',            group: 'Kreativität', does: 'Noch nicht gebaut', planned: true},
 ];
 export const KINDS = {
   build:    {label: 'Bauen',     steps: ['setup', 'plan', 'develop', 'analyse', 'review', 'test', 'shot', 'report']},
   design:   {label: 'Design',    steps: ['setup', 'plan', 'design', 'develop', 'analyse', 'review', 'test', 'shot', 'report']},
   research: {label: 'Recherche', steps: ['setup', 'research', 'report']},
 };
+/** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
+export const SKILLS = [
+  {kind: 'build', name: 'Fehler beheben', does: 'Ursache suchen statt Symptom überdecken', text: 'Suche die Ursache für diesen Fehler und behebe sie. Ergänze einen Test, der den Fehler ohne die Änderung zeigt.\n\nFehler: '},
+  {kind: 'build', name: 'Tests ergänzen', does: 'Wichtige Lücken in den Tests schliessen', text: 'Finde die wichtigsten Abläufe ohne Test und ergänze Tests dafür. Ändere kein Verhalten.\n\nBereich: '},
+  {kind: 'build', name: 'Aufräumen', does: 'Toten und doppelten Code entfernen', text: 'Entferne ungenutzten und doppelten Code. Das Verhalten muss genau gleich bleiben.\n\nBereich: '},
+  {kind: 'build', name: 'Neue Funktion', does: 'Klein bauen, mit Test', text: 'Baue diese Funktion möglichst einfach und passend zum vorhandenen Code. Ergänze einen Test.\n\nFunktion: '},
+  {kind: 'design', name: 'Handy-Ansicht', does: 'Für kleine Bildschirme verbessern', text: 'Verbessere diese Ansicht für das Handy: nichts abgeschnitten, Knöpfe mindestens 44 px hoch, Eingaben nicht von der Tastatur verdeckt.\n\nAnsicht: '},
+  {kind: 'design', name: 'Einheitliches Design', does: 'Abstände, Farben und Knöpfe angleichen', text: 'Gleiche Abstände, Farben, Ecken und Knöpfe dieser Ansicht an den Rest der App an.\n\nAnsicht: '},
+  {kind: 'design', name: 'Leere Zustände', does: 'Leer, lädt und Fehler gestalten', text: 'Gestalte die Zustände leer, lädt und Fehler. Jeder Text sagt kurz, was man als Nächstes tun kann.\n\nAnsicht: '},
+  {kind: 'research', name: 'Projekt erklären', does: 'Aufbau und wichtigste Dateien', text: 'Erkläre den Aufbau dieses Projekts: wichtigste Teile, wie sie zusammenhängen, wo man anfängt.'},
+  {kind: 'research', name: 'Sicherheit prüfen', does: 'Risiken finden, nach Schwere geordnet', text: 'Suche Sicherheitsrisiken in diesem Projekt. Ordne sie nach Schwere und nenne Datei, Zeile und Lösung.'},
+  {kind: 'research', name: 'Nächste Schritte', does: 'Die drei lohnendsten Verbesserungen', text: 'Nenne die drei Verbesserungen mit dem grössten Nutzen für dieses Projekt, je mit Begründung und Aufwand.'},
+];
 export const STEPS = {
   setup: {label: 'Vorbereiten'}, plan: {label: 'Planen', role: 'planner'}, design: {label: 'Gestalten', role: 'designer'},
   develop: {label: 'Programmieren', role: 'developer'}, analyse: {label: 'Analysieren', role: 'analyst'},

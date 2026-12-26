@@ -24,6 +24,15 @@ codex login
 
 4. Im Dashboard unter **Projekte** Redion, RED Bit oder RED Fit eintragen und den Testbefehl angeben. Beispiel für Xcode: `xcodebuild test -scheme RedFit -destination 'platform=iOS Simulator,name=iPhone 16'`.
 
+## Das Dashboard
+
+- **KI-Assistent:** «Frage» beantwortet Fragen zu Projekt und Aufträgen und ändert nichts. Standard ist Ollama. Läuft es nicht, antwortet die nächste bereite KI, ihr Name steht an der Antwort. «Auftrag» schickt den Text an das ganze Team.
+- **Aufträge und Dateien:** Liste der Aufträge oder Ordnerbaum aller Projekte. Texte und Bilder öffnen sich mit einem Klick.
+- **Agenten-Netzwerk:** Die Aufgabe (Bauen, Design, Recherche) bestimmt, wer führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. Darunter stehen fertige Vorlagen.
+- **Aktivität:** Ausschläge sind echte Protokollzeilen. Ohne Arbeit ist die Linie flach.
+- **Roboter:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht.
+- **Schalter unten links:** hell oder dunkel, Ton an oder aus.
+
 ## So läuft ein Auftrag
 
 Vorbereiten, Planen, (bei Design: Gestalten), Programmieren, Analysieren, Code prüfen, Testen, Bildschirmfoto, Bericht, **deine Freigabe**.
