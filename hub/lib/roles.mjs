@@ -42,6 +42,7 @@ export const KINDS = {
   bisect:   {label: 'Schuldigen Commit suchen', steps: ['setup', 'bisect', 'report']},
   cover:    {label: 'Fehlende Tests schreiben', steps: ['setup', 'gaps', 'develop', 'onlytests', 'test', 'prove', 'report']},
   undo:     {label: 'Rückgängig machen', steps: ['setup', 'undo', 'test', 'report'], hidden: true},
+  script:   {label: 'Eigenes Skript', steps: ['setup', 'script', 'report'], hidden: true},
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
 /** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
@@ -79,5 +80,6 @@ export const STEPS = {
   walk: {label: 'Durchklicken', builtin: 'walker'}, look: {label: 'Bilder ansehen', role: 'uicheck'}, draw: {label: 'Zeichnen', role: 'artist'},
   snap: {label: 'Fotografieren', builtin: 'walker'}, storetext: {label: 'Texte schreiben', role: 'research'}, storepics: {label: 'Bilder rahmen', builtin: 'walker'}, publish: {label: 'Zu Apple senden', builtin: 'tester'},
   style: {label: 'Stil lernen', role: 'planner'}, bisect: {label: 'Commits durchsuchen', builtin: 'tester'}, gaps: {label: 'Lücken suchen', role: 'planner'}, onlytests: {label: 'Nur Tests geändert?', builtin: 'tester'}, prove: {label: 'Tests auf die Probe stellen', builtin: 'tester'},
+  script: {label: 'Skript läuft', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

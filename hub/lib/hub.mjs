@@ -27,6 +27,7 @@ import {setup} from './setup.mjs';
 import {guard, readRights} from './guard.mjs';
 import {winBox} from './winbox.mjs';
 import {craft} from './craft.mjs';
+import {loops} from './loops.mjs';
 import {comparePng} from './pixels.mjs';
 
 const minutes = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
@@ -55,7 +56,7 @@ const IOS_SHOT = fileURLToPath(new URL('../ios-shot.sh', import.meta.url));
 const SKILLED = ['planner', 'designer', 'developer', 'fixer', 'uicheck', 'research', 'boss', 'artist'], APPS = {planner: true, designer: true, boss: true, developer: false, research: false, artist: true}, INFORMED = ['planner', 'designer', 'developer', 'research', 'boss'];
 const MEDIA = /\.(mp4|m4v|webm|mov|mp3|m4a|wav|png|jpg|jpeg|gif|srt|vtt|pdf)$/i;
 /** Diese Arten ändern kein Projekt und warten darum nicht auf eine Freigabe. */
-export const READS = ['research', 'debate', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect'];
+export const READS = ['research', 'debate', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script'];
 const REDO = {goal: 'split', local: 'brief'};
 export const OPEN = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'];
 
@@ -77,7 +78,7 @@ const PROMPTS = {
   decide: t => `Du bist der Schiedsrichter. Zwei KIs haben beraten. Entscheide dich klar. Prüfe strittige Punkte selbst am Projekt nach. Zähle nicht Stimmen, sondern Gründe. Ändere nichts.\n\nAufbau: zuerst ein Satz mit der Entscheidung. Dann die Gründe. Dann, was dagegen spricht. Dann der nächste Schritt.\n\nFRAGE:\n${t.text}\n\nVORSCHLAG:\n${t.out.opinion}\n\nGEGENREDE:\n${t.out.counter ?? 'Es gab keine Gegenstimme. Suche selbst nach Gegengründen.'}`,
   learn: t => `Lies dieses Projekt gründlich und schreibe eine Übersicht für andere KIs, die danach daran arbeiten. Sie soll ihnen das Suchen ersparen.\n\nInhalt: Zweck in zwei Sätzen. Wichtigste Ordner und Dateien mit Aufgabe. Wie die Teile zusammenhängen. Befehle für Start, Bauen und Tests, wie sie im Projekt stehen. Regeln und Stil, die der Code erkennbar einhält. Fallen und empfindliche Stellen. Nur, was du gesehen hast, mit Pfad. Keine Schlüssel und keine persönlichen Daten. Höchstens 120 Zeilen. Ändere nichts.${t.text && t.text !== 'Projekt kennenlernen' ? `\n\nBESONDERS WICHTIG:\n${t.text}` : ''}`,
   gaps: t => `Du bist der Planer. Suche im Projekt wichtiges Verhalten ohne Test: Geld, Daten, Anmeldung, Grenzfälle, frühere Fehler. Wähle die 3 bis 6 wichtigsten Lücken${t.text !== 'Fehlende Tests schreiben' ? ' in dem Bereich, den der Besitzer nennt' : ''} und beschreibe für jede: Datei und Funktion, was der Test prüfen soll, erwartetes Ergebnis, in welche Testdatei er gehört. Nimm das Testwerkzeug, das schon da ist. Ändere nichts.\n\nAUFTRAG:\n${t.text}`,
-  research: t => `Du bist die Recherche. Beantworte die Frage anhand des Projekts und, wo nötig, der Websuche. Nenne Quellen. Ändere nichts.\n\nFRAGE:\n${t.text}`,
+  research: t => `Du bist die Recherche. Beantworte die Frage anhand des Projekts und, wo nötig, der Websuche. Nenne Quellen. Ändere nichts.\n\nFRAGE:\n${t.text}${t.feedback.length ? `\n\nNOCH OFFEN:\n${t.feedback.at(-1)}` : ''}`,
 };
 
 export class Hub extends EventEmitter {
@@ -141,7 +142,7 @@ export class Hub extends EventEmitter {
     if (typeof text !== 'string' || !text.trim() || text.length > 20_000) throw new Error('Bitte einen Auftrag mit höchstens 20 000 Zeichen eingeben');
     if (!Array.isArray(images) || images.length > 5) throw new Error('Höchstens 5 Bilder pro Auftrag');
     for (const name of images) await this.upload(name);
-    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'walk', 'release', 'style', 'bisect'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
+    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'walk', 'release', 'style', 'bisect', 'script'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
     const make = extra => {
       const id = randomBytes(5).toString('hex'), clean = text.trim();
       const task = {id, title: shorten(clean.split('\n')[0]), text: clean, project, kind, night: Boolean(night), high: Boolean(high), source, images: [...images], after, schedule, skills, apps: [...apps], inputs: [...inputs], ...(engines ? {engines} : {}), status: 'wartet', step: 0, steps: [...this.ownSteps(kind, KINDS[kind].steps)],
@@ -279,7 +280,7 @@ export class Hub extends EventEmitter {
     const {signal} = entry.abort;
     let end = null;
     try {
-      while (!end && task.step < task.steps.length) {
+      do while (!end && task.step < task.steps.length) {
         const step = task.steps[task.step];
         this.log('step', STEPS[step].label, task);
         const began = Date.now(), role = STEPS[step].role; entry.engine = null;
@@ -290,6 +291,7 @@ export class Hub extends EventEmitter {
         if (signal.aborted) end = {status: 'gestoppt'};
         if (!end) { task.step++; task.updated = Date.now(); if (task.hold && task.step < task.steps.length) end = {status: 'pausiert'}; this.changed(); }
       }
+      while (!end && !signal.aborted && await this.again(task)); if (signal.aborted) end = {status: 'gestoppt'};
       end ??= READS.includes(task.kind) ? {status: 'fertig'} : {status: 'freigabe'};
     } catch (error) { end = signal.aborted ? {status: 'gestoppt'} : {status: 'fehler', error: error.message}; }
     task.hold = false;
@@ -618,6 +620,7 @@ export class Hub extends EventEmitter {
   /** Schiebt eine Korrektur ein. `again` läuft danach nochmals, höchstens maxFixes Mal. */
   needFix(task, problem, again) {
     if (task.fixes >= this.config.maxFixes) {
+      if (task.tested === false && task.loop?.until === 'tests' && task.loop.n < task.loop.max) { task.step = task.steps.length - 1; return null; }
       if (task.tested === false) return {status: 'fehler', error: `Tests nach ${task.fixes} Korrekturen immer noch rot`};
       task.notes.push('Ein Befund der Prüfung ist noch offen'); return null;
     }
@@ -751,6 +754,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

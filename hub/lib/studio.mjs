@@ -3,10 +3,13 @@ import {mkdir, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {findChrome, openChrome} from './chrome.mjs';
-import {report, same, serveFolder, staticFolder, walk} from './walk.mjs';
+import {compareBrowsers, findFirefox, findSafari, openFirefox, openSafari} from './browsers.mjs';
+import {film} from './film.mjs';
+import {report, same, serveFolder, slower, staticFolder, walk} from './walk.mjs';
 import * as repo from './git.mjs';
 
 const TESTFLIGHT = fileURLToPath(new URL('../testflight.sh', import.meta.url));
+const WALKER = fileURLToPath(new URL('../ios-walk', import.meta.url));
 const freePort = () => new Promise((yes, no) => { const s = createServer(); s.once('error', no); s.listen(0, '127.0.0.1', () => { const {port} = s.address(); s.close(() => yes(port)); }); });
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/, SIZE = {min: 16, max: 4096};
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -44,6 +47,7 @@ export const PROMPT = {
 
 export const studio = {
   openChrome: options => openChrome(options), hasChrome: () => Boolean(findChrome()),
+  otherBrowsers() { return [findFirefox() && openFirefox, findSafari() && openSafari].filter(Boolean); },
   /** Startet die Web-App des Projekts. Nur Adressen auf diesem Rechner. */
   async openSite(task, project, signal) {
     if (!project.serve) { const folder = await staticFolder(task.worktree); if (folder) return serveFolder(folder); throw new Error(project.iosScheme ? 'Durchklicken geht nur bei Web-Apps. Trage für diese App unter Projekte einen Startbefehl ein, falls es eine Web-Version gibt' : 'Trage unter Projekte ein, wie die App startet, zum Beispiel npm run dev'); }
@@ -58,10 +62,25 @@ export const studio = {
   async resultFolder(task) { const folder = path.join(this.store.home, 'ergebnisse', task.id); await rm(folder, {recursive: true, force: true}); await mkdir(folder, {recursive: true, mode: 0o700}); task.files = []; return async (name, data) => { await writeFile(path.join(folder, name), data, {mode: 0o600}); task.files.push({name, size: (await stat(path.join(folder, name))).size}); }; },
   async keepShots(task, list) { const folder = path.join(this.store.home, 'shots', task.id); await mkdir(folder, {recursive: true, mode: 0o700}); return Promise.all(list.map(async (p, i) => { const file = path.join(folder, `nachher-${i}.png`); await writeFile(file, p.data); return {name: p.name, file}; })); },
 
+  /** iPhone-App im Simulator durchklicken. Ein eigener kleiner Test bedient sie von aussen, dein Projekt bleibt unverändert. */
+  async walkPhone(task, project, signal) {
+    if (process.platform !== 'darwin' && !this.anyMac) throw new Error('iPhone-Apps lassen sich nur auf einem Mac mit Xcode durchklicken');
+    await this.resultFolder(task); const folder = path.join(this.store.home, 'ergebnisse', task.id), device = (project.iosDevices || 'iPhone 16').split(',')[0].trim();
+    const r = await this.shell(`sh "${WALKER}/walk.sh"`, task, signal, {RED_LOOP_SCHEME: project.iosScheme, RED_LOOP_DEVICE: device, RED_LOOP_OUT: folder, RED_LOOP_WALKER: WALKER, RED_LOOP_DERIVED: path.join(this.store.home, 'xcode', project.id)}, 40 * 60_000); if (signal.aborted) return {status: 'gestoppt'}; if (r.code !== 0) throw new Error(`Durchklicken fehlgeschlagen: ${r.out.trim().slice(-300)}`);
+    const d = JSON.parse(await readFile(path.join(folder, 'ios.json'), 'utf8')), merged = new Map(); for (const f of d.found) merged.has(f.what) ? merged.get(f.what).where.push(f.place) : merged.set(f.what, {what: f.what, level: f.level, where: [f.place]}); const rank = {schlimm: 0, stört: 1, klein: 2}, found = [...merged.values()].sort((a, b) => rank[a.level] - rank[b.level]), one = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+    const shots = []; for (const line of d.photos) { const [file, name] = line.split('\t'); const data = await readFile(path.join(folder, path.basename(file))).catch(() => null); await rm(path.join(folder, path.basename(file)), {force: true}); if (data) shots.push({name, data}); } task.photos = await this.keepShots(task, shots); task.photo = task.photos[0]?.file ?? null; await rm(path.join(folder, 'ios.json'), {force: true});
+    const film = path.join(folder, 'durchklicken.mp4'), size = await stat(film).then(s => s.size, () => 0); if (size) task.files.push({name: 'durchklicken.mp4', size});
+    task.out.walk = task.out.research = [`Auf ${device}: ${one(d.clicks, 'Knopf', 'Knöpfe')} gedrückt, ${one(d.typed, 'Feld', 'Felder')} ausgefüllt, ${found.length ? one(found.length, 'Fund', 'Funde') : 'nichts gefunden'}.`, ...(found.length ? ['', ...found.slice(0, 40).map(f => `- **${f.level}**: ${f.what}. Ort: ${f.where.slice(0, 3).join('; ')}`)] : []), '', `Nicht geprüft: Wischen, Bereiche ohne Knopf${d.risky.length ? `, Knöpfe mit Folgen (${[...new Set(d.risky)].slice(0, 8).map(x => `«${x}»`).join(', ')})` : ''}${d.late ? ', der Rest nach acht Minuten' : ''}.`].join('\n');
+    this.log(found.length ? 'warn' : 'done', task.out.walk.split('\n')[0], task); await repo.cleanup(task.worktree).catch(() => {}); return null;
+  },
   async do_walk(task, project, signal) {
+    if (project.iosScheme && !project.serve && !await staticFolder(task.worktree)) return this.walkPhone(task, project, signal);
     let site, browser; try {
-      browser = await this.openChrome({signal}); site = await this.openSite(task, project, signal); const result = await walk(browser, site.url, {signal, log: text => this.log('out', text, task)}); if (signal.aborted) return {status: 'gestoppt'};
-      task.photos = await this.keepShots(task, result.photos.slice(0, 12)); task.photo = task.photos[0]?.file ?? null; task.out.walk = report(result); task.out.research = task.out.walk; this.log(result.found.length ? 'warn' : 'done', task.out.walk.split('\n')[0], task); return null;
+      browser = await this.openChrome({signal}); site = await this.openSite(task, project, signal); const result = await walk(browser, site.url, {signal, record: true, log: text => this.log('out', text, task)}); if (signal.aborted) return {status: 'gestoppt'};
+      const other = await compareBrowsers(this.otherBrowsers(), result.urls.map((url, i) => ({url, name: result.places[i]})), result.found.map(f => f.what), {signal, log: text => this.log('out', text, task)}); if (signal.aborted) return {status: 'gestoppt'}; result.found.push(...other.found); result.seen = other.seen; task.notes.push(...other.notes); result.photos.push(...other.photos);
+      if (result.speed) { const old = project.speed ?? [], slow = slower(result.speed, old); result.before = old; if (slow) result.found.unshift({what: `Die App lädt langsamer als sonst: ${(slow.now / 1000).toFixed(1)} statt ${(slow.usual / 1000).toFixed(1)} Sekunden`, level: 'stört', where: ['Start']}); project.speed = [...old, {at: Date.now(), commit: task.base, ...result.speed}].slice(-30); }
+      const save = await this.resultFolder(task); if (result.frames.length > 1) await film(browser, result.frames, {signal}).then(v => v && save(`durchklicken.${v.ext}`, v.data), error => { if (!signal.aborted) task.notes.push(`Kein Video: ${error.message}`); }); if (signal.aborted) return {status: 'gestoppt'};
+      task.photos = await this.keepShots(task, result.photos.slice(0, 18)); task.photo = task.photos[0]?.file ?? null; task.out.walk = report(result); task.out.research = task.out.walk; this.log(result.found.length ? 'warn' : 'done', task.out.walk.split('\n')[0], task); return null;
     } catch (error) { if (signal.aborted) return {status: 'gestoppt'}; throw error; } finally { await browser?.close(); await site?.stop(); await repo.cleanup(task.worktree).catch(() => {}); }
   },
   async do_look(task, project, signal) { const answer = await this.ask(task, 'uicheck', PROMPT.look(task), signal, task.photos ?? []); if (answer.end) return answer.end; if (answer.skipped) { task.skipped.push('look'); return null; } task.out.research = answer.text; return null; },

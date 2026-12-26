@@ -27,4 +27,4 @@ jobs:
           node-version: 22
       - name: Hub tests
         shell: cmd
-        run: node --test --test-reporter=spec "tests/mac-hub*.test.mjs"
+        run: node --test --test-timeout=90000 --test-reporter=spec "tests/mac-hub*.test.mjs"

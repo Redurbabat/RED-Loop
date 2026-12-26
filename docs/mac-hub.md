@@ -205,6 +205,26 @@ Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und
 - **Eigene Rollen** (Agenten): Du schreibst, worauf geachtet werden soll. Die Rolle liest jede Änderung, Mängel werden behoben.
 - **Schätzung:** Solange es zu wenige gleiche Aufträge gibt, zählt RED Loop die bisherigen Zeiten der einzelnen Schritte zusammen.
 
+## Apps durchklicken
+
+**Web-Apps:** RED Loop öffnet jede Seite, füllt Felder aus, drückt Knöpfe und schickt harmlose Formulare ab. An fremde Server sendet es dabei nichts.
+Es meldet tote und verdeckte Knöpfe, Fehler im Code, zu blassen Text, fehlende Beschriftungen, unsichtbaren Tastatur-Fokus und Felder,
+die fremdes HTML durchlassen. Die Ladezeit misst es drei Mal und warnt, wenn sie deutlich länger wird als sonst. Dazu gibt es ein kurzes Video.
+Ist Firefox installiert, werden die Seiten auch dort geöffnet, am Mac auch in Safari. Safari braucht einmal: Einstellungen, Entwickler,
+«Entfernte Automation erlauben».
+
+**iPhone-Apps** (Mac mit Xcode): Trage unter Projekte das Xcode-Schema ein. Ein kleiner Test von RED Loop bedient die App im Simulator.
+An deinem Projekt ändert sich nichts.
+
+## Whiteboard: Schleifen, Skripte, GitHub, Probelauf
+
+- **Wiederholen:** Jede KI-Karte kann bis zu fünf Runden laufen, bis die Tests bestehen, ein Wort im Bericht steht oder eine KI Ja sagt.
+- **Skript:** Führt deinen eigenen Befehl aus, ohne KI. `$RED_LOOP_IN` ist eine Datei mit dem Ergebnis der Karte davor. Was du in
+  `$RED_LOOP_OUT` legst, erscheint als Datei beim Auftrag. Es läuft wie die Tests in der Sandbox.
+- **Auslöser GitHub:** Neues Issue, neuer Pull Request oder rote Tests. Issues und Pull Requests zählen nur von Leuten mit Schreibrecht.
+- **Probelauf:** Zeigt Reihenfolge, Dauer und alles, was noch fehlt. Er startet nichts.
+- **Als Datei:** Speichert die Tafel ohne Bilder, Aufträge und Pfade. Beim Öffnen entsteht immer eine neue Tafel, und nichts läuft los.
+
 ## Bildvergleich
 
 Gibt es Bilder von vorher und nachher, misst RED Loop, wie viel Prozent anders sind, und umrahmt die geänderten Stellen rot.

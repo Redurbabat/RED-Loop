@@ -4,9 +4,11 @@ import {ENGINES} from './engines.mjs';
 export const PARTS = {ai: 'KI', folder: 'Ordner', skill: 'Skill', app: 'App', note: 'Notiz', when: 'Bedingung', clock: 'Auslöser', image: 'Bild', file: 'Datei', area: 'Bereich'};
 /** Was eine Bedingung prüfen kann. `yes` und `no` stehen auf den Linien. */
 export const TESTS = {klappt: 'Auftrag geschafft', tests: 'Tests bestanden', text: 'Bericht enthält', frage: 'Eine KI entscheidet'};
-export const EVENTS = {zeit: 'Zu einer Uhrzeit', commit: 'Nach einem neuen Commit', freigabe: 'Nach einer Freigabe'};
+export const EVENTS = {zeit: 'Zu einer Uhrzeit', commit: 'Nach einem neuen Commit', freigabe: 'Nach einer Freigabe', issue: 'Neues Issue auf GitHub', pr: 'Neuer Pull Request', rot: 'Tests auf GitHub rot'};
 export const COLORS = ['rot', 'gelb', 'gruen', 'blau', 'violett'];
-const LIVE = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], TEAM = ['build', 'design', 'research', 'video', 'debate', 'image', 'walk'], ONLY = ['research', 'debate', 'image', 'walk'];
+/** Wann eine Schleife aufhört. */
+export const UNTIL = ['tests', 'text', 'frage'];
+const LIVE = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], TEAM = ['build', 'design', 'research', 'video', 'debate', 'image', 'walk', 'script'], ONLY = ['research', 'debate', 'image', 'walk', 'script'];
 const id = v => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v), text = (v, max) => typeof v === 'string' ? v.slice(0, max) : '', pickOf = (v, list, other) => list.includes(v) ? v : other;
 const clock = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v ?? '') ? v : '08:00';
 /** An jeder Linie hängt mindestens eine KI. Bereiche verbinden sich nicht. */
@@ -20,9 +22,9 @@ export function cleanBoard(input, old) {
     if (!id(n?.id) || !Object.hasOwn(PARTS, n.type) || nodes.has(n.id)) throw new Error('Unbekannte Karte');
     const was = old?.nodes.find(o => o.id === n.id && o.type === n.type), base = {id: n.id, type: n.type, x: at(n.x), y: at(n.y), ...(COLORS.includes(n.color) ? {color: n.color} : {})};
     nodes.set(n.id, {...base, ...{
-      ai: () => ({engine: Object.hasOwn(ENGINES, n.engine) ? n.engine : 'claude-max', kind: pickOf(n.kind, TEAM, 'build'), text: text(n.text, 8000), auto: n.auto !== false, without: (Array.isArray(n.without) ? n.without : []).filter(x => typeof x === 'string').slice(0, 50).map(x => x.slice(0, 20)), task: was?.task ?? null}),
+      ai: () => ({engine: Object.hasOwn(ENGINES, n.engine) ? n.engine : 'claude-max', kind: pickOf(n.kind, TEAM, 'build'), text: text(n.text, 8000), auto: n.auto !== false, without: (Array.isArray(n.without) ? n.without : []).filter(x => typeof x === 'string').slice(0, 50).map(x => x.slice(0, 20)), max: Number.isInteger(n.max) ? Math.max(1, Math.min(5, n.max)) : 1, until: pickOf(n.until, UNTIL, 'tests'), goal: text(n.goal, 1000), task: was?.task ?? null}),
       note: () => ({text: text(n.text, 4000)}), when: () => ({test: pickOf(n.test, Object.keys(TESTS), 'klappt'), text: text(n.text, 1000)}),
-      clock: () => ({on: n.on === true, event: pickOf(n.event, Object.keys(EVENTS), 'zeit'), days: [...new Set(Array.isArray(n.days) ? n.days.filter(d => Number.isInteger(d) && d >= 0 && d <= 6) : [1, 2, 3, 4, 5])].sort(), time: clock(n.time), last: was?.last ?? null}),
+      clock: () => ({on: n.on === true, event: pickOf(n.event, Object.keys(EVENTS), 'zeit'), days: [...new Set(Array.isArray(n.days) ? n.days.filter(d => Number.isInteger(d) && d >= 0 && d <= 6) : [1, 2, 3, 4, 5])].sort(), time: clock(n.time), last: was?.last ?? null, ...(was?.note ? {note: was.note} : {})}),
       image: () => ({ref: /^[0-9a-f]{16}\.(png|jpg|gif|webp)$/.test(n.ref) ? n.ref : '', name: text(n.name, 80)}), file: () => ({name: text(n.name, 80), text: text(n.text, 40_000)}),
       area: () => ({text: text(n.text, 80), w: size(n.w, 160), h: size(n.h, 120)}), folder: () => ({ref: text(n.ref, 20)}), skill: () => ({ref: text(n.ref, 20)}), app: () => ({ref: text(n.ref, 20)}),
     }[n.type]()});
@@ -58,31 +60,34 @@ export function folders(board, projects) {
 /** Die KIs, die ein Auslöser startet. */
 export const targets = (board, clock) => board.edges.filter(e => e.from === clock.id).map(e => board.nodes.find(n => n.id === e.to)).filter(n => n?.type === 'ai');
 /** Macht aus Karten und Linien eine Liste von Aufträgen. `start` sind die Karten, ab denen es losgeht, sonst alles. */
-export function planBoard(board, {start = null, projects, skills, apps, tasks, engines, pick}) {
-  const all = order(board), wanted = new Set(all), plans = [], from = start === null ? null : [start].flat(), name = n => `«${(n.text.trim().split('\n')[0] || ENGINES[n.engine].label).slice(0, 40)}»`;
+export function planBoard(board, {start = null, projects, skills, apps, tasks, engines, pick, problems = null}) {
+  // Beim Probelauf werden alle Mängel gesammelt, sonst hält der erste auf.
+  const bad = text => { if (!problems) throw new Error(text); if (!problems.includes(text)) problems.push(text); };
+  const all = order(board), wanted = new Set(all), plans = [], from = start === null ? null : [start].flat(), name = n => `«${(n.text.trim().split('\n')[0] || kindLabel(n.kind)).slice(0, 40)}»`;
   if (from) { wanted.clear(); for (const n of all) if (from.includes(n.id) || parents(board, n).some(b => wanted.has(b.ai))) wanted.add(n); }
   const folder = folders(board, projects), base = new Map();
   for (const n of all) {
     const near = into(board, n).map(x => x.node), before = parents(board, n), ais = [...new Set(before.map(b => b.ai))], project = folder.get(n), same = ais.filter(a => folder.get(a) === project);
     base.set(n, same.find(a => !ONLY.includes(a.kind)) ?? same.map(a => base.get(a)).find(Boolean) ?? null);
     if (!wanted.has(n)) continue;
-    if (!n.text.trim()) throw new Error(`Bei einer Karte mit ${ENGINES[n.engine].label} fehlt der Auftrag`);
-    if (!project) throw new Error(`${name(n)}: Verbinde die KI mit einem Ordner. Nur dort darf sie arbeiten`);
-    if (ENGINES[n.engine].readOnly && n.kind === 'video') throw new Error(`${name(n)}: Videos gehen nur mit Claude oder Codex`);
-    if (!engines[n.engine].ready) throw new Error(`${name(n)}: ${ENGINES[n.engine].label} ist nicht bereit (${engines[n.engine].note})`);
-    for (const b of before) if (b.when && ['text', 'frage'].includes(b.when.test) && !b.when.text.trim()) throw new Error(`${name(n)}: Bei der Bedingung davor fehlt der Text`);
-    for (const w of near.filter(b => b.type === 'when')) if (!into(board, w).length) throw new Error(`${name(n)}: Die Bedingung davor braucht eine KI, deren Ergebnis sie prüft`);
-    for (const a of [...ais, base.get(n)].filter(Boolean)) if (!wanted.has(a)) { const t = tasks.find(x => x.id === a.task), gated = before.some(b => b.ai === a && b.when); if (!t || !['freigabe', 'fertig', ...(gated ? ['fehler'] : [])].includes(t.status)) throw new Error(`${name(n)} braucht zuerst das Ergebnis von ${name(a)}`); }
-    const live = tasks.find(t => t.id === n.task); if (live && LIVE.includes(live.status)) throw new Error(`${name(n)} läuft schon`);
+    if (!n.text.trim()) bad(n.kind === 'script' ? 'Bei einem Skript fehlt der Befehl' : `Bei einer Karte mit ${ENGINES[n.engine].label} fehlt der Auftrag`);
+    if (!project) { bad(`${name(n)}: Verbinde die KI mit einem Ordner. Nur dort darf sie arbeiten`); continue; }
+    if (ENGINES[n.engine].readOnly && n.kind === 'video') bad(`${name(n)}: Videos gehen nur mit Claude oder Codex`);
+    if (n.kind !== 'script' && !engines[n.engine].ready) bad(`${name(n)}: ${ENGINES[n.engine].label} ist nicht bereit (${engines[n.engine].note})`);
+    for (const b of before) if (b.when && ['text', 'frage'].includes(b.when.test) && !b.when.text.trim()) bad(`${name(n)}: Bei der Bedingung davor fehlt der Text`);
+    for (const w of near.filter(b => b.type === 'when')) if (!into(board, w).length) bad(`${name(n)}: Die Bedingung davor braucht eine KI, deren Ergebnis sie prüft`);
+    for (const a of [...ais, base.get(n)].filter(Boolean)) if (!wanted.has(a)) { const t = tasks.find(x => x.id === a.task), gated = before.some(b => b.ai === a && b.when); if (!t || !['freigabe', 'fertig', ...(gated ? ['fehler'] : [])].includes(t.status)) bad(`${name(n)} braucht zuerst das Ergebnis von ${name(a)}`); }
+    const live = tasks.find(t => t.id === n.task); if (live && !problems && LIVE.includes(live.status)) bad(`${name(n)} läuft schon`);
     const fixed = near.filter(b => b.type === 'skill').map(b => skills.find(s => s.id === b.ref)).filter(Boolean), notes = near.filter(b => b.type === 'note' && b.text.trim()).map(b => b.text.trim()), files = near.filter(b => b.type === 'file' && b.text.trim()).map(b => `DATEI ${b.name}:\n${b.text}`);
-    const images = near.filter(b => b.type === 'image' && b.ref).map(b => b.ref); if (images.length > 5) throw new Error(`${name(n)}: Höchstens 5 Bilder pro KI`);
+    const images = near.filter(b => b.type === 'image' && b.ref).map(b => b.ref); if (images.length > 5) bad(`${name(n)}: Höchstens 5 Bilder pro KI`);
     const words = [n.text.trim(), notes.length && `INFOS DAZU:\n${notes.join('\n\n')}`].filter(Boolean).join('\n\n'), full = [words, ...files].join('\n\n'), used = near.filter(b => b.type === 'app').map(b => apps.find(a => a.id === b.ref)).filter(Boolean);
-    if (full.length > 20_000) throw new Error(`${name(n)}: Auftrag, Notizen und Dateien sind zusammen zu lang (${full.length} von 20 000 Zeichen)`);
-    if (used.length && ENGINES[n.engine].readOnly && !ONLY.includes(n.kind)) throw new Error(`${name(n)}: ${ENGINES[n.engine].label} kann Apps nur beim Fragen und Prüfen benutzen, nicht beim Bauen`);
-    const auto = n.auto ? pick({text: words, kind: n.kind, project, without: [...n.without, ...fixed.map(s => s.id)], max: Math.max(0, 3 - fixed.length)}) : [];
-    plans.push({node: n, text: full, kind: n.kind, project: project.id, engine: n.engine, base: base.get(n), inputs: ais, gates: before.filter(b => b.when).map(b => ({ai: b.ai, when: {id: b.when.id, test: b.when.test, text: b.when.text.trim()}, side: b.side})), images, skills: [...fixed.map(({id, name}) => ({id, name})), ...auto], apps: used.map(a => a.id)});
+    if (full.length > 20_000) bad(`${name(n)}: Auftrag, Notizen und Dateien sind zusammen zu lang (${full.length} von 20 000 Zeichen)`);
+    if (used.length && ENGINES[n.engine].readOnly && !ONLY.includes(n.kind)) bad(`${name(n)}: ${ENGINES[n.engine].label} kann Apps nur beim Fragen und Prüfen benutzen, nicht beim Bauen`);
+    if (n.max > 1 && n.until !== 'tests' && !n.goal.trim()) bad(`${name(n)}: Bei der Wiederholung fehlt das Ziel`); if (n.max > 1 && n.until === 'tests' && ONLY.includes(n.kind)) bad(`${name(n)}: Diese Karte ändert nichts und testet nicht. Wähle bei der Wiederholung ein anderes Ziel`);
+    const auto = n.auto && n.kind !== 'script' ? pick({text: words, kind: n.kind, project, without: [...n.without, ...fixed.map(s => s.id)], max: Math.max(0, 3 - fixed.length)}) : [];
+    plans.push({node: n, text: n.kind === 'script' ? n.text.trim() : full, loop: n.max > 1 ? {max: n.max, until: n.until, text: n.goal.trim(), n: 1} : null, kind: n.kind, project: project.id, engine: n.engine, base: base.get(n), inputs: ais, gates: before.filter(b => b.when).map(b => ({ai: b.ai, when: {id: b.when.id, test: b.when.test, text: b.when.text.trim()}, side: b.side})), images, skills: [...fixed.map(({id, name}) => ({id, name})), ...auto], apps: used.map(a => a.id)});
   }
-  if (!plans.length) throw new Error('Füge zuerst eine KI ein');
+  if (!plans.length && !problems?.length) throw new Error('Füge zuerst eine KI ein');
   return plans;
 }
 export const kindLabel = kind => kind === 'research' ? 'Fragen und prüfen' : KINDS[kind].label;
@@ -90,7 +95,7 @@ export const kindLabel = kind => kind === 'research' ? 'Fragen und prüfen' : KI
 /** Liest einen Ablauf aus der Antwort einer KI und stellt die Karten von links nach rechts auf. */
 export function readDraft(answer, newId) {
   let x; try { x = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1)); } catch { return null; } if (!Array.isArray(x?.cards) || !Array.isArray(x.lines)) return null;
-  const ids = new Map(), nodes = []; for (const c of x.cards.slice(0, 20)) if (['ai', 'when', 'clock', 'note'].includes(c?.type) && c.id !== undefined && !ids.has(String(c.id))) { const id = newId(); ids.set(String(c.id), id); nodes.push({...c, id, on: false, x: 0, y: 0}); }
+  const ids = new Map(), nodes = []; for (const c of x.cards.slice(0, 20)) if (['ai', 'when', 'clock', 'note'].includes(c?.type) && c.id !== undefined && !ids.has(String(c.id))) { const id = newId(); ids.set(String(c.id), id); nodes.push({...c, id, on: false, x: 0, y: 0, ...(c.kind === 'script' ? {kind: 'research'} : {})}); }
   const edges = x.lines.slice(0, 60).filter(Array.isArray).map(([a, b, side]) => ({from: ids.get(String(a)), to: ids.get(String(b)), side})).filter(e => e.from && e.to); let board; try { board = cleanBoard({nodes, edges}, null); } catch { return null; } if (!board.nodes.some(n => n.type === 'ai' && n.text.trim())) return null;
   const depth = new Map(); for (const n of order(board)) depth.set(n.id, Math.max(0, ...parents(board, n).map(p => depth.get(p.ai.id) + (p.when ? 2 : 1))));
   for (const n of board.nodes) if (n.type !== 'ai') { const [e] = board.edges.filter(e => n.type === 'when' ? e.to === n.id : e.from === n.id); depth.set(n.id, !e ? 0 : n.type === 'when' ? depth.get(e.from) + 1 : depth.get(e.to) - 1); }
