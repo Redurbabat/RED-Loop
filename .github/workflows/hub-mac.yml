@@ -38,6 +38,10 @@ jobs:
           for i in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:7878/ && break; sleep 1; done
           curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7878/
           sleep 6; pgrep -fl 'osascript -l JavaScript' | cut -c1-80; mkdir -p "$RUNNER_TEMP/bild"; screencapture -x "$RUNNER_TEMP/bild/mac.png"
+      - name: Show pictures in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/bild" && for f in *.png; do [ -f "$f" ] || continue; sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out /tmp/klein >/dev/null; echo "BILD $f"; base64 < /tmp/klein | fold -w 3000; echo; echo "ENDE"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,6 +60,10 @@ jobs:
           echo "Device: $DEVICE"
           RED_LOOP_SCHEME=REDLoop RED_LOOP_DEVICE="$DEVICE" RED_LOOP_OUT="$RUNNER_TEMP/out" RED_LOOP_WALKER="$GITHUB_WORKSPACE/hub/ios-walk" RED_LOOP_DERIVED="$RUNNER_TEMP/derived" sh "$GITHUB_WORKSPACE/hub/ios-walk/walk.sh" 2>&1 | tail -80
           ls -la "$RUNNER_TEMP/out"; cat "$RUNNER_TEMP/out/ios.json"
+      - name: Show pictures in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/out" && for f in *.png; do [ -f "$f" ] || continue; sips -Z 700 -s format jpeg -s formatOptions 70 "$f" --out /tmp/klein >/dev/null; echo "BILD $f"; base64 < /tmp/klein | fold -w 3000; echo; echo "ENDE"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

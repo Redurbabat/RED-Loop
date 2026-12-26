@@ -7,7 +7,7 @@ final class Walker: XCTestCase {
     let risky = try! NSRegularExpression(pattern: "lösch|entfern|delete|remove|kauf|\\bbuy\\b|bezahl|\\bpay\\b|bestell|\\border\\b|send|abmeld|log ?out|sign ?out|publish|veröffentlich|zurücksetz|reset|kündig|abo\\b", options: .caseInsensitive)
     var result = Result(found: [], clicks: 0, typed: 0, photos: [], risky: [], late: false)
     var out = URL(fileURLWithPath: "/tmp")
-    var app = XCUIApplication()
+    var app: XCUIApplication!
 
     func add(_ what: String, _ level: String, _ place: String) { let f = Found(what: what, level: level, place: place); if !result.found.contains(f) { result.found.append(f) } }
     func isRisky(_ s: String) -> Bool { risky.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
