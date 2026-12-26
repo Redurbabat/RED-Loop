@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>RED Loop</title>
 <link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0a0b13">
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
@@ -12,8 +15,13 @@
 <header class="top">
   <div class="brand"><img src="/icon.svg" alt="" width="30" height="30"><strong>RED Loop</strong></div>
   <nav aria-label="Bereiche">
-    <a href="#uebersicht">Übersicht</a><a href="#agenten">Agenten</a><a href="#projekte">Projekte</a><a href="#einstellungen">Einstellungen</a>
+    <a href="#uebersicht"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h6v7H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 12h6v5H3z"/></svg>Übersicht</a>
+    <a href="#agenten"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 7.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM4 17.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM16 17.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM10 7.500V11M4 13.500V11h12v2.500"/></svg>Agenten</a>
+    <a href="#projekte"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 4.500H8l1.500 2h8v9.500h-15z"/></svg>Projekte</a>
+    <a href="#auswertung"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14M5 14V9M10 14V4M15 14V7"/></svg>Auswertung</a>
+    <a href="#einstellungen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg>Einstellungen</a>
   </nav>
+  <button id="find-all" class="search" aria-label="Suchen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 15A6 6 0 1 0 9 3a6 6 0 0 0 0 12zM13.500 13.500 17.500 17.500"/></svg><span>Suchen</span><kbd></kbd></button>
   <p id="link" class="link" role="status">Verbindet</p>
 </header>
 
@@ -54,6 +62,7 @@
     <p class="neon" id="neon"></p>
     <h1 id="now-title"></h1>
     <p id="now-text"></p>
+    <ol id="setup" class="setup" hidden></ol>
     <div class="progress" id="progress" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     <div class="row center" id="controls"></div>
   </section>
@@ -76,6 +85,12 @@
   </section>
 
   <div class="switches"><button id="light" role="switch"><span>Hell</span><i></i><span>Dunkel</span></button><button id="sound" role="switch"><span>Stumm</span><i></i><span>Ton</span></button></div>
+</main>
+
+<main id="auswertung" class="page" hidden>
+  <h1>Auswertung</h1>
+  <div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div>
+  <div id="stats"></div>
 </main>
 
 <main id="agenten" class="page" hidden>
@@ -133,6 +148,7 @@
 
 <dialog id="detail" aria-labelledby="detail-title"></dialog>
 <dialog id="library" aria-labelledby="library-title"></dialog>
+<dialog id="palette" aria-label="Suchen"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Aktion, Auftrag oder Projekt suchen" placeholder="Aktion, Auftrag oder Projekt suchen" autocomplete="off" spellcheck="false"><ul id="palette-list" role="listbox" aria-label="Treffer"></ul></dialog>
 <dialog id="viewer" aria-label="Datei"></dialog>
 <dialog id="confirm" class="small"><p></p><div class="row end"><button value="no">Abbrechen</button><button value="yes" class="primary"></button></div></dialog>
 <div id="toast" role="alert"></div>

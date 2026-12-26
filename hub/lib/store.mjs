@@ -26,17 +26,17 @@ async function readJson(file, fallback) {
 export async function openStore(home) {
   await mkdir(home, {recursive: true, mode: 0o700});
   await chmod(home, 0o700);
-  const files = {config: path.join(home, 'config.json'), state: path.join(home, 'state.json')};
+  const files = {config: path.join(home, 'config.json'), state: path.join(home, 'state.json'), stats: path.join(home, 'stats.json')};
   const base = defaults(), saved = await readJson(files.config, {});
   const config = {...base, ...saved, telegram: {...base.telegram, ...saved.telegram}, night: {...base.night, ...saved.night}, roles: {...base.roles, ...saved.roles}};
-  const state = await readJson(files.state, {projects: [], tasks: [], paused: false});
+  const state = await readJson(files.state, {projects: [], tasks: [], paused: false}), stats = {steps: [], ends: [], system: [], ...await readJson(files.stats, {})};
   let chain = Promise.resolve();
   const write = (file, value) => {
     const text = JSON.stringify(value, null, 1);
     const run = async () => { await writeFile(`${file}.tmp`, text, {mode: 0o600}); await rename(`${file}.tmp`, file); };
     return chain = chain.then(run, run);
   };
-  const store = {home, config, state, saveConfig: () => write(files.config, config), saveState: () => write(files.state, state)};
+  const store = {home, config, state, stats, saveStats: () => write(files.stats, stats), saveConfig: () => write(files.config, config), saveState: () => write(files.state, state)};
   await store.saveConfig();
   return store;
 }

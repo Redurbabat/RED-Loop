@@ -1,4 +1,5 @@
 import {createRobot} from './robot.js';
+import {createStats} from './charts.js';
 import {createWave, play} from './live.js';
 
 const $ = s => document.querySelector(s);
@@ -55,6 +56,11 @@ function render() {
     active && h('button', {'data-key': 'stop', onclick: act(() => api('POST', `tasks/${t.id}/stop`, {}))}, 'Stopp'),
     t && !active && h('button', {'data-key': 'open', className: state.paused ? '' : 'primary', onclick: () => showTask(t.id)}, t.status === 'freigabe' ? 'Ansehen und freigeben' : 'Ansehen')].filter(Boolean));
 
+  const fresh = !tasks.length, anyReady = engines.some(e => e.ready);
+  $('#setup').hidden = !fresh || state.paused; $('#now-title').hidden = $('#now-text').hidden = fresh && !state.paused;
+  if (fresh) keepFocus($('#setup'), [[anyReady, 'KI anmelden', anyReady ? `${engines.filter(e => e.ready).map(e => e.label).join(', ')} bereit` : 'Claude Code oder Codex installieren und anmelden', 'Nochmals prüfen', act(() => api('POST', 'engines/refresh', {}))],
+    [state.projects.length > 0, 'Projekt hinzufügen', state.projects.length ? state.projects.map(x => x.name).join(', ') : 'Ein Ordner mit Git auf diesem Rechner', 'Hinzufügen', () => { location.hash = 'projekte'; }],
+    [false, 'Ersten Auftrag geben', 'Oder mit einer Vorlage beginnen', 'Vorlagen', openLibrary]].map(([done, title, text, label, go], i, all) => { const now = !done && all.slice(0, i).every(x => x[0]); return h('li', {'data-s': done ? 'done' : now ? 'now' : null}, h('i', {}, done ? '✓' : String(i + 1)), h('div', {}, h('strong', {}, title), h('p', {}, text)), now && h('button', {'data-key': `setup${i}`, className: 'primary', onclick: go}, label)); }));
   const sign = active ? 'RED LOOP arbeitet' : state.paused || mood === 'pausiert' ? 'RED LOOP Pause' : mood === 'freigabe' ? 'Freigabe nötig' : mood === 'limit' ? 'Limit erreicht' : 'RED LOOP online';
   $('#neon').textContent = sign; $('#neon').dataset.c = ['RED LOOP Pause', 'Limit erreicht'].includes(sign) ? 'warn' : '';
   if (active && $('#kind').dataset.task !== t.id) { $('#kind').value = t.kind; $('#kind').dataset.task = t.id; }
@@ -87,7 +93,7 @@ function renderNetwork(task) {
     if (!live) return null; const at = live.steps.map((s, i) => boot.steps[s].role === id || boot.steps[s].builtin === id ? i : -1).filter(i => i >= 0);
     if (at.includes(live.step)) return 'now'; const past = at.filter(i => i < live.step); return past.length ? past.every(i => live.skipped.includes(live.steps[i])) ? 'skip' : 'done' : null;
   };
-  const node = (id, label, role, note) => { const n = progress(id); return h('button', {'data-key': id, 'data-r': role, 'data-n': n, title: boot.roles[id]?.does ?? boot.builtin.find(b => b.id === id)?.does ?? '', onclick: () => { location.hash = 'agenten'; }}, `${id === 'master' ? '00' : number(id)}_${label}`, (n || note) && h('small', {}, n === 'now' ? 'arbeitet' : n === 'done' ? 'erledigt' : n === 'skip' ? 'übersprungen' : note) ); };
+  const node = (id, label, role, note) => { const n = progress(id); return h('button', {'data-key': id, 'data-r': role, 'data-n': n, title: boot.roles[id]?.does ?? boot.builtin.find(b => b.id === id)?.does ?? '', onclick: () => { location.hash = 'agenten'; }}, h('span', {}, h('b', {}, id === 'master' ? '00' : number(id)), label), (n || note) && h('small', {}, n === 'now' ? 'arbeitet' : n === 'done' ? 'erledigt' : n === 'skip' ? 'übersprungen' : note) ); };
   const lead = all.find(a => a.id === LEAD[kind]), rest = all.filter(a => a !== lead), engine = id => boot.engines[boot.settings.roles[id]]?.label ?? 'Aus';
   const support = rest.filter(a => inUse(a.id)), standby = rest.filter(a => !inUse(a.id));
   $('#topology').dataset.k = kind;
@@ -175,35 +181,65 @@ async function browse(id, path, box) {
   } catch (error) { toast(error.message); }
 }
 
-function diffView(text) { return h('pre', {tabIndex: 0}, text.split('\n').map(l => h('span', {className: /^(diff|index|---|\+\+\+|@@)/.test(l) ? 'meta' : l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}, `${l}\n`))); }
+/** Teilt den Diff nach Dateien, mit Zahl der neuen und entfernten Zeilen. */
+function splitDiff(text) {
+  return text.split(/^(?=diff --git )/m).filter(Boolean).map(part => {
+    const lines = part.replace(/\n$/, '').split('\n'), first = lines.findIndex(l => l.startsWith('@@')), body = first < 0 ? [] : lines.slice(first), head = first < 0 ? lines : lines.slice(0, first), named = p => head.find(l => l.startsWith(p))?.slice(6);
+    return {path: named('+++ b/') ?? named('--- a/') ?? lines[0].replace(/^diff --git a\/(.+) b\/.+$/, '$1'), kind: head.some(l => l.startsWith('new file')) ? 'neu' : head.some(l => l.startsWith('deleted file')) ? 'gelöscht' : head.some(l => l.startsWith('rename')) ? 'umbenannt' : '', plus: body.filter(l => l[0] === '+').length, minus: body.filter(l => l[0] === '-').length, body};
+  });
+}
+function diffView(files) {
+  return h('div', {className: 'diffs'}, files.map((f, i) => {
+    let left = 0, right = 0;
+    const rows = f.body.map(l => {
+      const at = l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/); if (at) { [left, right] = [+at[1], +at[2]]; return h('div', {className: 'hunk'}, h('span', {}), h('code', {}, l)); }
+      if (l[0] === '\\') return h('div', {className: 'hunk'}, h('span', {}), h('code', {}, 'Kein Zeilenumbruch am Dateiende'));
+      const kind = l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : '', n = kind === 'del' ? left++ : (kind || left++, right++); return h('div', {className: kind}, h('span', {}, String(n)), h('code', {}, l || ' '));
+    });
+    return h('details', {open: i < 6}, h('summary', {}, h('span', {className: 'path'}, f.path), f.kind && h('em', {}, f.kind), h('span', {className: 'count'}, h('b', {className: 'add'}, `+${f.plus}`), h('b', {className: 'del'}, `−${f.minus}`))), h('div', {className: 'code', tabIndex: 0}, rows.length ? h('div', {}, rows) : h('p', {className: 'hint'}, 'Keine Textänderung, zum Beispiel ein Bild.')));
+  }));
+}
+const took = ms => ms < 1000 ? 'unter 1 s' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round(ms % 60_000 / 1000)} s`;
+const RESULT = {ok: 'Erledigt', uebersprungen: 'Übersprungen', rot: 'Tests rot', fehler: 'Fehler', limit: 'Limit', gestoppt: 'Gestoppt'};
 /** Zeigt fett und Code aus KI-Texten richtig an. Alles andere bleibt Text. */
 const rich = text => h('p', {className: 'text'}, text.replace(/^#{1,6} +(.+)$/gm, '**$1**').split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map(x => /^\*\*.+\*\*$/.test(x) ? h('strong', {}, x.slice(2, -2).replaceAll('`', '')) : /^`.+`$/.test(x) ? h('code', {}, x.slice(1, -1)) : x));
+let tab = null;
 async function showTask(id, refresh = false) {
   const known = state.tasks.find(t => t.id === id); if (known) detailKey = `${known.status}${known.updated}`;
   openTask = id; let t; try { t = await api('GET', `tasks/${id}`); } catch (error) { openTask = null; return toast(error.message); }
   if (openTask !== id) return;
-  const box = $('#detail'), draft = refresh ? box.querySelector('textarea')?.value : '', live = {...t, ...known}, go = (path, body = {}) => act(() => api('POST', `tasks/${id}/${path}`, body));
-  const part = (title, text, open) => text && h('details', {open}, h('summary', {}, title), title === 'Testausgabe' ? h('pre', {tabIndex: 0}, text) : rich(text));
-  box.replaceChildren(...[
-    h('div', {className: 'head'}, h('div', {}, h('h1', {id: 'detail-title'}, t.title), h('p', {className: 'tag', 'data-s': t.status}, statusText(live)), h('p', {className: 'tag'}, projectName(t.project))), h('button', {onclick: () => box.close()}, 'Schliessen')),
-    t.error && t.status !== 'limit' && h('p', {className: 'problem'}, t.error),
-    t.text !== t.title && h('p', {className: 'text'}, t.text),
-    t.out.research && rich(t.out.research),
-    t.status === 'freigabe' && h('p', {}, h('strong', {}, t.testLine)),
-    t.notes.length > 0 && h('ul', {className: 'hint'}, t.notes.map(n => h('li', {}, n))),
-    t.photo && h('img', {className: 'shot', src: `/api/tasks/${id}/shot?v=${t.updated}`, alt: 'Bildschirmfoto des Ergebnisses'}),
-    t.link && h('p', {}, h('a', {href: t.link, target: '_blank', rel: 'noreferrer'}, 'Branch auf GitHub ansehen')),
-    t.status === 'fertig' && !t.link && t.kind !== 'research' && h('p', {className: 'hint'}, `Der Branch ${t.branch} liegt im Projekt bereit.`),
-    part('Was gemacht wurde', t.out.develop, t.status === 'freigabe'),
-    t.diff && h('details', {open: t.status === 'freigabe'}, h('summary', {}, 'Änderungen'), t.diffCut && h('p', {className: 'problem'}, 'Sehr grosse Änderung, hier nur der Anfang.'), diffView(t.diff)),
-    part('Plan', t.out.plan), part('Gestaltung', t.out.design), part('Analyse', t.out.analyse), part('Codeprüfung', t.out.review), part('Testausgabe', t.out.test),
-    t.status === 'freigabe' && h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', `tasks/${id}/change`, {text: f.text.value}); box.close(); })}, h('label', {}, 'Etwas ändern lassen', h('textarea', {name: 'text', rows: 2, required: true, maxLength: 5000, value: draft ?? ''})), h('div', {className: 'row'}, h('button', {}, 'Änderung verlangen'))),
-    h('div', {className: 'row end foot'},
-      t.status !== 'laeuft' && h('button', {onclick: act(async () => { const lost = !['fertig', 'wartet'].includes(t.status) && t.kind !== 'research'; if (await confirmed(lost ? 'Auftrag und alle seine Änderungen löschen? Das lässt sich nicht rückgängig machen.' : 'Diesen Auftrag aus der Liste löschen?', 'Löschen')) { await api('DELETE', `tasks/${id}`); box.close(); } })}, 'Löschen'),
-      ['laeuft', 'wartet', 'limit', 'pausiert'].includes(t.status) && h('button', {onclick: go('stop')}, 'Stopp'),
-      ['gestoppt', 'fehler', 'limit', 'pausiert'].includes(t.status) && h('button', {className: 'primary', onclick: go('resume')}, t.status === 'fehler' ? 'Nochmals versuchen' : 'Fortsetzen'),
-      t.status === 'freigabe' && h('button', {className: 'primary', onclick: act(async () => { if (t.tested !== true && !await confirmed('Diese Änderungen sind nicht getestet. Trotzdem freigeben?', 'Freigeben')) return; await api('POST', `tasks/${id}/approve`, {commit: t.commit}); toast('Freigegeben'); })}, 'Freigeben'))].filter(Boolean));
-  if (!box.open) { box.showModal(); box.scrollTop = 0; }
+  const box = $('#detail'), draft = refresh ? box.querySelector('textarea')?.value : '', live = {...t, ...known}, go = (path, body = {}) => act(() => api('POST', `tasks/${id}/${path}`, body)), files = splitDiff(t.diff), history = t.history ?? [];
+  const reports = [['Plan', t.out.plan], ['Gestaltung', t.out.design], ['Analyse', t.out.analyse], ['Codeprüfung', t.out.review], ['Testausgabe', t.out.test]].filter(([, text]) => text), sum = key => files.reduce((n, f) => n + f[key], 0);
+  const facts = [['Projekt', projectName(t.project)], ['Tests', t.kind === 'research' ? null : t.testLine], ['Änderungen', files.length ? `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}, +${sum('plus')} −${sum('minus')}` : null], ['Arbeitszeit', history.length ? took(history.reduce((n, x) => n + x.ms, 0)) : null]].filter(([, v]) => v);
+  const views = {
+    Ergebnis: () => [
+      t.error && t.status !== 'limit' && h('p', {className: 'problem'}, t.error),
+      t.text !== t.title && h('section', {}, h('h2', {}, 'Auftrag'), h('p', {className: 'text'}, t.text)),
+      t.notes.length > 0 && h('section', {}, h('h2', {}, 'Hinweise'), h('ul', {className: 'notes'}, t.notes.map(n => h('li', {}, n)))),
+      t.photo && h('img', {className: 'shot', src: `/api/tasks/${id}/shot?v=${t.updated}`, alt: 'Bildschirmfoto des Ergebnisses'}),
+      (t.out.research || t.out.develop) && h('section', {}, h('h2', {}, t.out.research ? 'Antwort' : 'Was gemacht wurde'), rich(t.out.research ?? t.out.develop)),
+      t.link && h('p', {}, h('a', {href: t.link, target: '_blank', rel: 'noreferrer'}, 'Branch auf GitHub ansehen')),
+      t.status === 'fertig' && !t.link && t.kind !== 'research' && h('p', {className: 'hint'}, `Der Branch ${t.branch} liegt im Projekt bereit.`),
+      t.status === 'freigabe' && h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', `tasks/${id}/change`, {text: f.text.value}); box.close(); })}, h('label', {}, 'Etwas ändern lassen', h('textarea', {name: 'text', rows: 2, required: true, maxLength: 5000, value: draft ?? ''})), h('div', {className: 'row'}, h('button', {}, 'Änderung verlangen')))],
+    Änderungen: files.length && (() => [t.diffCut && h('p', {className: 'problem'}, 'Sehr grosse Änderung, hier nur der Anfang.'), diffView(files)]),
+    Berichte: reports.length && (() => reports.map(([title, text], i) => h('details', {open: i === 0}, h('summary', {}, title), title === 'Testausgabe' ? h('pre', {tabIndex: 0}, text) : rich(text)))),
+    Verlauf: history.length && (() => [h('ol', {className: 'history'}, history.map(x => h('li', {'data-s': x.result}, h('time', {}, clock(x.at)), h('strong', {}, boot.steps[x.step].label), h('span', {}, x.engine ?? ''), h('span', {}, RESULT[x.result] ?? x.result), h('span', {}, x.result === 'uebersprungen' ? '' : took(x.ms)))))]),
+  };
+  const names = Object.keys(views).filter(n => views[n]); if (!refresh || !names.includes(tab)) tab = names[0];
+  const body = h('div', {className: 'body', role: 'tabpanel', tabIndex: 0, 'aria-label': tab}), tabs = h('div', {className: 'tabbar', role: 'tablist'}, names.map(n => h('button', {role: 'tab', 'data-key': n, onclick: () => select(n)}, n === 'Änderungen' ? `${n} (${files.length})` : n)));
+  const select = n => { tab = n; for (const x of tabs.children) { const on = x.dataset.key === n; x.setAttribute('aria-selected', String(on)); x.tabIndex = on ? 0 : -1; } body.setAttribute('aria-label', n); body.replaceChildren(...views[n]().filter(Boolean)); body.scrollTop = 0; };
+  tabs.onkeydown = e => { const step = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (!step) return; const next = names[(names.indexOf(tab) + step + names.length) % names.length]; select(next); tabs.querySelector(`[data-key="${next}"]`).focus(); };
+  const focused = refresh && box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  box.replaceChildren(
+    h('div', {className: 'head'}, h('div', {}, h('span', {className: 'badge', 'data-s': t.status}, statusText(live)), h('h1', {id: 'detail-title'}, t.title)), h('button', {'data-key': 'close', onclick: () => box.close()}, 'Schliessen')),
+    h('dl', {className: 'facts'}, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))), tabs, body,
+    h('div', {className: 'row end foot'}, ...[
+      t.status !== 'laeuft' && h('button', {'data-key': 'delete', onclick: act(async () => { const lost = !['fertig', 'wartet'].includes(t.status) && t.kind !== 'research'; if (await confirmed(lost ? 'Auftrag und alle seine Änderungen löschen? Das lässt sich nicht rückgängig machen.' : 'Diesen Auftrag aus der Liste löschen?', 'Löschen')) { await api('DELETE', `tasks/${id}`); box.close(); } })}, 'Löschen'),
+      ['laeuft', 'wartet', 'limit', 'pausiert'].includes(t.status) && h('button', {'data-key': 'stop', onclick: go('stop')}, 'Stopp'),
+      ['gestoppt', 'fehler', 'limit', 'pausiert'].includes(t.status) && h('button', {'data-key': 'go', className: 'primary', onclick: go('resume')}, t.status === 'fehler' ? 'Nochmals versuchen' : 'Fortsetzen'),
+      t.status === 'freigabe' && h('button', {'data-key': 'ok', className: 'primary', onclick: act(async () => { if (t.tested !== true && !await confirmed('Diese Änderungen sind nicht getestet. Trotzdem freigeben?', 'Freigeben')) return; await api('POST', `tasks/${id}/approve`, {commit: t.commit}); toast('Freigegeben'); })}, 'Freigeben')].filter(Boolean)));
+  select(tab);
+  if (!box.open) box.showModal(); else if (focused) box.querySelector(`[data-key="${focused}"]`)?.focus();
 }
 $('#detail').addEventListener('close', () => { openTask = null; });
 
@@ -244,12 +280,50 @@ $('#new-project').onsubmit = act(async form => { const p = await api('POST', 'pr
 $('#find').onclick = act(async () => { const {found} = await api('GET', 'repos/find'); $('#found-list').replaceChildren(...(found.length ? found.map(p => h('li', {}, h('span', {className: 'path'}, p), h('button', {type: 'button', onclick: () => { $('#new-project').elements.path.value = p; $('#new-project').requestSubmit(); }}, 'Wählen'))) : [h('li', {className: 'hint'}, 'Keine weiteren Git-Projekte in den üblichen Ordnern gefunden.')])); });
 $('#only-problems').onchange = () => renderLog(true);
 
+/** Auswertung: lädt neu, solange sie offen ist, und zeichnet nur bei neuen Daten. */
+let drawStats, statsKey = '', days = Number(localStorage.getItem('days')) || 30;
+async function loadStats(force = false) {
+  if (!boot || $('#auswertung').hidden) return;
+  const pick = $('#stats-project'), chosenProject = pick.value; pick.replaceChildren(h('option', {value: ''}, 'Alle Projekte'), ...state.projects.map(p => h('option', {value: p.id}, p.name))); pick.value = state.projects.some(p => p.id === chosenProject) ? chosenProject : '';
+  for (const b of $('#range').children) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days));
+  let data; try { data = await api('GET', 'stats'); } catch (error) { if (force) toast(error.message); return; }
+  const key = JSON.stringify(data); if (!force && key === statsKey) return; statsKey = key;
+  drawStats ??= createStats($('#stats'), {role: id => boot.roles[id]?.label ?? boot.builtin.find(b => b.id === id)?.label ?? id}); drawStats(data, {days, project: pick.value});
+}
+$('#range').onclick = e => { if (e.target.dataset.days) { days = Number(e.target.dataset.days); localStorage.setItem('days', days); loadStats(true); } };
+$('#stats-project').onchange = () => loadStats(true); setInterval(() => { if (!document.hidden && !$('#stats').matches(':hover,:focus-within')) loadStats(); }, 20_000);
+
+/** Schnellsuche: alle Aktionen, Aufträge, Projekte und Vorlagen an einem Ort. */
+const mac = /Mac|iPhone|iPad/.test(navigator.platform); $('#find-all kbd').textContent = mac ? '⌘K' : 'Ctrl K';
+const palette = $('#palette'), search = palette.querySelector('input'), hits = $('#palette-list'); let found = [], at = 0;
+function commands() {
+  const open = view => () => { location.hash = view; }, write = next => () => { location.hash = 'uebersicht'; setMode(next); setTimeout(() => $('#composer').text.focus()); };
+  return [['Aktion', 'Neuer Auftrag', write('task')], ['Aktion', 'Frage stellen', write('ask')],
+    ['Aktion', state.paused ? 'Fortsetzen' : 'Alles pausieren', act(() => api('POST', 'pause', {paused: !state.paused}))],
+    ['Aktion', 'Vorlagen öffnen', openLibrary], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
+    ['Aktion', document.documentElement.dataset.theme === 'light' ? 'Dunkle Darstellung' : 'Helle Darstellung', () => $('#light').click()],
+    ...[['uebersicht', 'Übersicht'], ['agenten', 'Agenten'], ['projekte', 'Projekte'], ['auswertung', 'Auswertung'], ['einstellungen', 'Einstellungen']].map(([id, name]) => ['Bereich', name, open(id)]),
+    ...[...state.tasks].sort((a, b) => b.updated - a.updated).map(t => ['Auftrag', t.title, () => showTask(t.id), statusText(t)]),
+    ...state.projects.map(p => ['Projekt', p.name, () => { location.hash = 'projekte'; showProject(p.id); }]), ...boot.skills.map(x => ['Vorlage', x.name, () => { location.hash = 'uebersicht'; useSkill(x); }, x.does])];
+}
+function listHits() {
+  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean); found = commands().filter(([kind, name, , note = '']) => words.every(w => `${kind} ${name} ${note}`.toLowerCase().includes(w))).slice(0, 40); at = 0;
+  hits.replaceChildren(...(found.length ? found.map(([kind, name, , note], i) => h('li', {id: `hit${i}`, role: 'option', onclick: () => choose(i), onpointermove: () => at !== i && mark(i)}, h('small', {}, kind), h('span', {}, name), note && h('em', {}, note))) : [h('li', {className: 'hint'}, 'Nichts gefunden')])); mark(0);
+}
+function mark(i) { if (!found.length) { search.removeAttribute('aria-activedescendant'); return; } at = (i + found.length) % found.length; [...hits.children].forEach((x, n) => x.setAttribute('aria-selected', String(n === at))); hits.children[at].scrollIntoView({block: 'nearest'}); search.setAttribute('aria-activedescendant', `hit${at}`); }
+function choose(i) { const go = found[i]?.[2]; palette.close(); go?.(); }
+const openPalette = () => { if (!boot || document.querySelector('dialog[open]')) return; search.value = ''; listHits(); palette.showModal(); search.focus(); };
+search.oninput = listHits; $('#find-all').onclick = openPalette;
+search.onkeydown = e => { const step = {ArrowDown: 1, ArrowUp: -1}[e.key]; if (step) { e.preventDefault(); mark(at + step); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); choose(at); } };
+addEventListener('keydown', e => { if ((mac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.open ? palette.close() : openPalette(); } });
+for (const box of document.querySelectorAll('dialog')) box.addEventListener('click', e => { if (e.target !== box) return; const b = box.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) box.close(); });
+
 function route() {
-  const views = ['uebersicht', 'agenten', 'projekte', 'einstellungen'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
+  const views = ['uebersicht', 'agenten', 'projekte', 'auswertung', 'einstellungen'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
   for (const id of ['login', ...views]) $(`#${id}`).hidden = id !== view;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#${view}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  $('nav').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
-  if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
+  $('nav').hidden = $('#find-all').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
+  if (view === 'auswertung') loadStats(true); if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
 const link = (text, bad) => { $('#link').textContent = text; bad ? $('#link').dataset.bad = '' : delete $('#link').dataset.bad; };

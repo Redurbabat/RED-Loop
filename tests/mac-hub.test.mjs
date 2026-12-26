@@ -47,7 +47,9 @@ test('Rote Tests werden behoben und erneut getestet', async t => {
   let fixes = 0;
   const {hub, p} = await setup(t, async (id, o) => { if (o.prompt.includes('BEFUNDE:')) { fixes++; assert.match(o.prompt, /endet mit Code/); return good('richtig\n')(id, o); } return good('falsch\n')(id, o); }, {project: {test: 'touch muell; grep -q richtig a.txt'}});
   const {id} = await hub.addTask({text: 'x', project: p.id}); const task = await settle(hub, id, 'freigabe');
-  assert.equal(fixes, 1); assert.equal(task.tested, true); assert.doesNotMatch(task.out.stat, /muell/);
+  assert.equal(fixes, 1); assert.equal(task.tested, true); assert.deepEqual(task.history.filter(x => x.step === 'test').map(x => x.result), ['rot', 'ok']); assert.ok(task.history.every(x => x.ms >= 0));
+  const {stats} = hub.store; assert.deepEqual(stats.steps.filter(x => x.step === 'test').map(x => x.result), ['rot', 'ok']); assert.deepEqual(stats.ends.map(x => [x.task, x.ok]), [[id, true]]);
+  await hub.discard(id); assert.equal(stats.ends.length, 1, 'Auswertung überlebt das Löschen'); await hub.record('ends', {task: id, ok: false, project: p.id}); assert.deepEqual((await openStore(hub.store.home)).stats.ends.map(x => x.ok), [false], 'nur das letzte Ergebnis zählt'); assert.doesNotMatch(task.out.stat, /muell/);
 });
 
 test('Dauerhaft rote Tests enden als Fehler, nie als Freigabe', async t => {

@@ -45,6 +45,12 @@ export class Hub extends EventEmitter {
     this.emit('log', entry);
   }
   changed() { this.emit('change'); return this.store.saveState().catch(error => this.log('error', `Speichern fehlgeschlagen: ${error.message}`)); }
+  /** Bleibt für die Auswertung erhalten, auch wenn der Auftrag gelöscht wird. Enthält keine Texte. */
+  record(kind, entry) {
+    const {stats} = this.store; if (kind === 'ends') stats.ends = stats.ends.filter(e => e.task !== entry.task);
+    stats[kind].push({at: Date.now(), ...entry}); stats[kind].splice(0, stats[kind].length - {steps: 20_000, ends: 5000, system: 300}[kind]);
+    return this.store.saveStats().catch(error => this.log('error', `Auswertung nicht gespeichert: ${error.message}`));
+  }
   task(id) { const task = this.state.tasks.find(t => t.id === id); if (!task) throw new Error('Auftrag nicht gefunden'); return task; }
   project(id) { const project = this.state.projects.find(p => p.id === id); if (!project) throw new Error('Projekt nicht gefunden'); return project; }
 
@@ -129,13 +135,18 @@ export class Hub extends EventEmitter {
       while (!end && task.step < task.steps.length) {
         const step = task.steps[task.step];
         this.log('step', STEPS[step].label, task);
-        end = await this.runStep(task, step, signal);
+        const began = Date.now(), role = STEPS[step].role;
+        const note = result => { (task.history ??= []).push({step, at: began, ms: Date.now() - began, engine: role && !task.skipped.includes(step) ? ENGINES[this.config.roles[role]]?.label ?? null : null, result}); task.history.splice(0, task.history.length - 200); const {engine, ms} = task.history.at(-1); if (result !== 'uebersprungen') this.record('steps', {step, role: role ?? STEPS[step].builtin ?? null, engine, ms, result, project: task.project}); };
+        try { end = await this.runStep(task, step, signal); }
+        catch (error) { note(signal.aborted ? 'gestoppt' : 'fehler'); throw error; }
+        note(signal.aborted ? 'gestoppt' : end?.status ?? (task.skipped.includes(step) ? 'uebersprungen' : step === 'test' && !task.tested ? 'rot' : 'ok'));
         if (signal.aborted) end = {status: 'gestoppt'};
         if (!end) { task.step++; task.updated = Date.now(); if (task.hold && task.step < task.steps.length) end = {status: 'pausiert'}; this.changed(); }
       }
       end ??= task.kind === 'research' ? {status: 'fertig'} : {status: 'freigabe'};
     } catch (error) { end = signal.aborted ? {status: 'gestoppt'} : {status: 'fehler', error: error.message}; }
     task.hold = false;
+    if (['fertig', 'freigabe', 'fehler'].includes(end.status)) this.record('ends', {task: task.id, ok: end.status !== 'fehler', project: task.project});
     Object.assign(task, end, {updated: Date.now()});
     this.log(end.status === 'fehler' ? 'error' : end.status === 'limit' ? 'warn' : 'done', LABEL[end.status] + (end.error ? `: ${end.error}` : ''), task);
     if (end.status === 'fertig') await this.dropWorktree(task, true).catch(() => {});
@@ -332,7 +343,7 @@ export class Hub extends EventEmitter {
   snapshot() {
     return {chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role ?? null}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects, engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e})),
-      tasks: this.state.tasks.map(({out, text, problem, worktree, photo, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
+      tasks: this.state.tasks.map(({out, text, problem, worktree, photo, history, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
 export const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt'};

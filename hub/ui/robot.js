@@ -61,20 +61,21 @@ export function createRobot(box) {
   const at = Object.fromEntries([...'RLTYWECN'].map(n => [n, gl.getUniformLocation(program, n)]));
   const still = matchMedia('(prefers-reduced-motion:reduce)');
   const goal = {x: 0, y: 0, yaw: -.12, work: 0, wave: 0, tired: 0}, now = {...goal};
-  let drag = null, visible = false, last = 0, clock = 1, frame = 0, color = [.95, .3, .4];
+  let quality = 2, slow = 0, drag = null, visible = false, last = 0, clock = 1, frame = 0, color = [.95, .3, .4];
   const colors = {laeuft: [.95, .25, .38], freigabe: [.98, .45, .52], limit: [.95, .65, .25], pausiert: [.95, .65, .25], fehler: [1, .2, .2], frei: [1, .82, .55]};
   function draw(time) {
     frame = 0; if (!visible || document.hidden) return;
     const quiet = still.matches;
     if (!quiet) frame = requestAnimationFrame(draw);
     if (!quiet && time - last < 31) return; // rund 30 Bilder pro Sekunde reichen
+    if (!quiet) { slow = slow * .9 + (time - last) * .1; if (slow > 52 && quality > .7) { quality *= .78; slow = 33; } }
     const dt = Math.min((time - last) / 1000, .1); last = time; if (!quiet) clock += dt;
     for (const k in goal) now[k] += (goal[k] - now[k]) * (quiet ? 1 : Math.min(1, dt * 6));
-    const scale = Math.min(devicePixelRatio * 1.5, 2), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
+    const scale = Math.min(devicePixelRatio * 1.5, quality), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
     if (!w || !h) return; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h); gl.uniform2f(at.R, w, h); gl.uniform2f(at.L, now.x, now.y); gl.uniform1f(at.T, clock); gl.uniform1f(at.Y, now.yaw); gl.uniform1f(at.W, now.work); gl.uniform1f(at.E, now.wave); gl.uniform1f(at.N, now.tired); gl.uniform3fv(at.C, color); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  const wake = () => { if (!frame && visible) { last = performance.now() - 40; frame = requestAnimationFrame(draw); } };
+  const wake = () => { if (!frame && visible) { last = performance.now() - 40; slow = 33; frame = requestAnimationFrame(draw); } };
   addEventListener('pointermove', e => { if (still.matches && !drag) return; const b = canvas.getBoundingClientRect(); if (!b.width) return;
     if (drag) goal.yaw = drag.yaw + (e.clientX - drag.x) / 130; goal.x = Math.max(-1, Math.min(1, (e.clientX - b.x - b.width / 2) / 500)); goal.y = Math.max(-1, Math.min(1, -(e.clientY - b.y - b.height * .25) / 600)); if (drag) wake(); });
   box.addEventListener('pointerdown', e => { drag = {x: e.clientX, yaw: goal.yaw}; box.setPointerCapture(e.pointerId); });

@@ -16,8 +16,8 @@ import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml']};
-const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
 
 export function createServer({hub, telegram, port}) {
@@ -28,7 +28,13 @@ export function createServer({hub, telegram, port}) {
   let pending = null, system = null;
   hub.on('log', entry => push('log', entry));
   hub.on('change', () => { pending ??= setTimeout(() => { pending = null; push('state', hub.snapshot()); }, 120); });
-  const meter = setInterval(async () => { if (streams.size) push('system', system = await measure()); }, 2500); meter.unref();
+  // Alle fünf Minuten ein Mittelwert für die Auswertung, auch wenn das Dashboard zu ist.
+  let samples = [], sampled = 0;
+  const meter = setInterval(async () => {
+    const due = Date.now() - sampled >= 300_000; if (!streams.size && !due) return; if (due) sampled = Date.now();
+    samples.push(system = await measure()); if (streams.size) push('system', system);
+    if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
+  }, 2500); meter.unref();
 
   const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
@@ -54,7 +60,8 @@ export function createServer({hub, telegram, port}) {
   }
 
   const routes = {
-    'GET /api/boot': () => ({state: hub.snapshot(), logs: hub.logs, system, settings: settings(), roles: ROLES, builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES}),
+    'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: ROLES, builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES}),
+    'GET /api/stats': () => hub.store.stats,
     'PUT /api/settings': ({body}) => saveSettings(body),
     'POST /api/chat': ({body}) => { hub.chat(body.text, body.project).catch(error => hub.log('error', error.message)); },
     'DELETE /api/chat': () => hub.clearChat(),
@@ -94,7 +101,7 @@ export function createServer({hub, telegram, port}) {
   }
 
   const server = http.createServer(async (request, response) => {
-    const send = (status, body, type = 'application/json', extra = {}) => { response.writeHead(status, {...HEADERS, 'content-type': `${type}; charset=utf-8`, ...extra}); response.end(type === 'application/json' ? JSON.stringify(body ?? {}) : body); };
+    const send = (status, body, type = 'application/json', extra = {}) => { response.writeHead(status, {...HEADERS, 'content-type': type.startsWith('image/png') ? type : `${type}; charset=utf-8`, ...extra}); response.end(type === 'application/json' ? JSON.stringify(body ?? {}) : body); };
     try {
       // Schutz gegen fremde Webseiten: Host und Herkunft müssen stimmen (DNS-Rebinding, CSRF).
       const host = request.headers.host ?? '', actual = port || server.address().port;
