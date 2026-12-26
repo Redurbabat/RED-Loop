@@ -28,3 +28,7 @@ jobs:
       - name: Hub tests
         shell: cmd
         run: node --test --test-timeout=90000 --test-reporter=spec "tests/mac-hub*.test.mjs"
+      - name: Restart many times
+        if: always()
+        shell: bash
+        run: for i in $(seq 15); do node --test --test-timeout=60000 --test-reporter=spec --test-name-pattern=Neustart tests/mac-hub-update.test.mjs | grep -E "Neustart|Error|alt|neu|time" | head -12; done
