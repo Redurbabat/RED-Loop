@@ -1,4 +1,4 @@
-import {mkdir} from 'node:fs/promises';
+import {mkdir, readlink, rm, symlink} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
@@ -40,11 +40,20 @@ public static class RedBox {
 const marked = new Set(), once = list => list.filter(p => !marked.has(p) && marked.add(p));
 const quote = text => `"${String(text).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, '$1$1')}"`;
 export const secretFolders = (home = homedir(), hubHome) => [hubHome, ...['.ssh', '.aws', '.gnupg', '.claude', '.claude-pro', '.codex', '.netrc', '.git-credentials', '.config/gh', 'AppData/Roaming/GitHub CLI'].map(p => path.join(home, p))].filter(p => p && existsSync(p));
+/**
+ * Alle Git Bash derselben Installation teilen sich Speicher. Hat ein normales ihn angelegt, darf die niedrige Stufe nicht hinein und
+ * bricht sofort ab. Die Installation erkennt Git Bash an ihrem Pfad. Über einen eigenen Verweis gestartet, teilt die Sandbox nichts.
+ */
+async function ownShell(own, shell) {
+  const [, root, rest] = shell.match(/^(.+?)((?:\\usr)?\\bin\\bash\.exe)$/i) ?? []; if (!root) return shell;
+  const link = path.join(own, 'git'), there = await readlink(link).catch(() => null);
+  if (there?.replace(/\\+$/, '').toLowerCase() !== root.toLowerCase()) { if (there !== null) await rm(link, {force: true}); await symlink(root, link, 'junction').catch(error => { if (error.code !== 'EEXIST') throw error; }); }
+  return link + rest;
+}
 /** Baut den Start. `open` = Ordner zum Schreiben, `closed` = Ordner, die unlesbar werden. */
 export async function winBox({command, cwd, hubHome, open = [], shell = shellFile(), home = homedir(), env = process.env}) {
   const own = path.join(hubHome, 'sandkasten'), folders = [cwd, own, ...open]; for (const f of [path.join(own, 'tmp'), path.join(own, 'npm'), ...open]) await mkdir(f, {recursive: true});
-  // Das erste Git Bash legt gemeinsamen Speicher an, und das darf die niedrige Stufe nicht. Darum wartet daneben ein normales, bis der Befehl fertig ist.
-  const script = `Add-Type -TypeDefinition $env:RED_BOX_CODE; $dir=$env:RED_BOX_DIR; $cmd=$env:RED_BOX_CMD; $shell=$env:RED_BOX_SHELL; foreach ($p in ($env:RED_BOX_CLOSED -split '\\|')) { if ($p) { [RedBox]::Mark($p, $(if (Test-Path -LiteralPath $p -PathType Container) {'S:(ML;OICI;NRNW;;;ME)'} else {'S:(ML;;NRNW;;;ME)'})) } }; foreach ($p in ($env:RED_BOX_OPEN -split '\\|')) { if ($p) { [RedBox]::Mark($p, 'S:(ML;OICI;NW;;;LW)') } }; foreach ($n in 'CODE','DIR','CMD','SHELL','CLOSED','OPEN') { [Environment]::SetEnvironmentVariable('RED_BOX_' + $n, $null) }; $keep = $null; if ($shell) { $i = New-Object Diagnostics.ProcessStartInfo $shell, '-c "echo da; read x"'; $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $keep = [Diagnostics.Process]::Start($i); [void]$keep.StandardOutput.ReadLine() }; $code = 1; try { $code = [RedBox]::Run($cmd, $dir) } finally { if ($keep) { $keep.StandardInput.Close(); if (-not $keep.WaitForExit(3000)) { $keep.Kill() } } }; exit $code`;
+  const script = `Add-Type -TypeDefinition $env:RED_BOX_CODE; $dir=$env:RED_BOX_DIR; $cmd=$env:RED_BOX_CMD; foreach ($p in ($env:RED_BOX_CLOSED -split '\\|')) { if ($p) { [RedBox]::Mark($p, $(if (Test-Path -LiteralPath $p -PathType Container) {'S:(ML;OICI;NRNW;;;ME)'} else {'S:(ML;;NRNW;;;ME)'})) } }; foreach ($p in ($env:RED_BOX_OPEN -split '\\|')) { if ($p) { [RedBox]::Mark($p, 'S:(ML;OICI;NW;;;LW)') } }; foreach ($n in 'CODE','DIR','CMD','CLOSED','OPEN') { [Environment]::SetEnvironmentVariable('RED_BOX_' + $n, $null) }; exit [RedBox]::Run($cmd, $dir)`;
   const [file, args] = powershell(script), temp = path.join(own, 'tmp');
-  return {file, args, env: {...env, TEMP: temp, TMP: temp, TMPDIR: temp, npm_config_cache: path.join(own, 'npm'), RED_BOX_CODE: CODE, RED_BOX_DIR: cwd, RED_BOX_SHELL: /bash\.exe$/i.test(shell) ? shell : '', RED_BOX_CMD: `${quote(shell)} -c ${quote(command)}`, RED_BOX_CLOSED: once(secretFolders(home, hubHome)).join('|'), RED_BOX_OPEN: once(folders).join('|')}};
+  return {file, args, env: {...env, TEMP: temp, TMP: temp, TMPDIR: temp, npm_config_cache: path.join(own, 'npm'), RED_BOX_CODE: CODE, RED_BOX_DIR: cwd, RED_BOX_CMD: `${quote(await ownShell(own, shell))} -c ${quote(command)}`, RED_BOX_CLOSED: once(secretFolders(home, hubHome)).join('|'), RED_BOX_OPEN: once(folders).join('|')}};
 }
