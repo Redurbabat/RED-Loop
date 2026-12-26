@@ -127,9 +127,13 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       const folder = await github.fetch(body.name), known = hub.state.projects.find(p => p.path === folder); if (known) return known;
       const p = await hub.addProject({path: folder}).catch(error => { const again = hub.state.projects.find(x => x.path.endsWith(`/${path.basename(folder)}`)); if (again && /schon eingetragen/.test(error.message)) return again; throw error; }); p.managed = true; await hub.changed(); return p;
     },
-    'GET /api/board': () => hub.store.board,
+    'GET /api/board': ({url}) => hub.readBoard(url.searchParams.get('id')),
     'PUT /api/board': ({body}) => hub.saveBoard(body),
-    'POST /api/board/run': ({body}) => hub.runBoard(typeof body.start === 'string' ? body.start : null),
+    'POST /api/board/run': ({body}) => hub.runBoard(typeof body.start === 'string' ? body.start : null, body.id),
+    'POST /api/board/draft': ({body}) => hub.draftBoard(body),
+    'POST /api/boards': ({body}) => hub.addBoard(body),
+    'PUT /api/boards/:id': ({id, body}) => hub.changeBoard(id, body),
+    'DELETE /api/boards/:id': ({id}) => hub.removeBoard(id),
     'POST /api/templates': ({body}) => hub.saveTemplate(body),
     'DELETE /api/templates/:id': ({id}) => hub.removeTemplate(id),
     'GET /api/local': () => hub.localView(),

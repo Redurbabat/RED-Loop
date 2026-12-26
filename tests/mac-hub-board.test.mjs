@@ -42,11 +42,11 @@ test('Whiteboard: Reihenfolge, Ergebnisse, Notizen und Ordner fliessen zur näch
   await hub.saveBoard({rev: 0, nodes, edges: [edge('a', 'b'), edge('b', 'c'), edge('d', 'a'), edge('e', 'b')]}); await assert.rejects(hub.saveBoard({rev: 0, nodes: [], edges: []}), /woanders/);
   const {ids} = await hub.runBoard(null); await settle(hub, ids[2], 'fertig'); const [a, b, c] = ids.map(i => hub.task(i));
   assert.equal(b.engines.developer, 'codex'); assert.equal(b.engines.reviewer, 'claude-max', 'Die andere KI prüft'); assert.equal(c.after, b.id); assert.ok(c.base.startsWith(b.commit)); assert.equal(a.status, 'fertig');
-  const build = seen.find(([, x]) => x.includes('Baue es') && x.includes('Programmierer'))[1]; assert.match(build, /Bericht claude-pro/); assert.match(build, /Farbe ist Rot/); assert.match(seen.at(-1)[1], /Bericht codex/); assert.equal(store.board.nodes[0].task, a.id);
+  const build = seen.find(([, x]) => x.includes('Baue es') && x.includes('Programmierer'))[1]; assert.match(build, /Bericht claude-pro/); assert.match(build, /Farbe ist Rot/); assert.match(seen.at(-1)[1], /Bericht codex/); assert.equal(hub.board().nodes[0].task, a.id);
   await hub.runBoard('c'.repeat(8)); assert.equal(hub.state.tasks.length, 4, 'Nur ab dieser Karte');
 });
 test('Whiteboard: sagt genau, was fehlt', async t => {
-  const {hub, p} = await setup(t, good), run = async (nodes, edges = []) => { await hub.saveBoard({rev: hub.store.board.rev, nodes, edges}); return hub.runBoard(null); }, f = node('f', 'folder', {ref: p.id});
+  const {hub, p} = await setup(t, good), run = async (nodes, edges = []) => { await hub.saveBoard({rev: hub.board().rev, nodes, edges}); return hub.runBoard(null); }, f = node('f', 'folder', {ref: p.id});
   await assert.rejects(run([]), /zuerst eine KI/); await assert.rejects(run([node('a', 'ai')]), /fehlt der Auftrag/); await assert.rejects(run([node('a', 'ai', {text: 'x'})]), /mit einem Ordner/);
   hub.engines.codex = {ready: false, note: 'Nicht installiert'}; await assert.rejects(run([node('a', 'ai', {text: 'x', engine: 'codex'}), f], [edge('f', 'a')]), /Codex ist nicht bereit \(Nicht installiert\)/); assert.equal(hub.state.tasks.length, 0);
 });

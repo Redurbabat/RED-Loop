@@ -11,7 +11,8 @@ import {keepAwake} from './system.mjs';
 import {IMAGE, imageKind} from './files.mjs';
 import {findSkills, loadSkill, pickSkills} from './skills.mjs';
 import {appAccess, cleanApp, listTools} from './apps.mjs';
-import {cleanBoard, planBoard} from './board.mjs';
+import {openBoards} from './board.mjs';
+import {flow} from './flow.mjs';
 import {Drafts, parseJobs, parseVerdicts, readCode} from './drafts.mjs';
 import {Finder, VIEWS} from './finder.mjs';
 import {canSandbox, profile} from './sandbox.mjs';
@@ -24,7 +25,7 @@ export function inNight({start, end}, date = new Date()) {
   const now = date.getHours() * 60 + date.getMinutes(), a = minutes(start), b = minutes(end);
   return a <= b ? now >= a && now < b : now >= a || now < b;
 }
-const dayName = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+export const dayName = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 /** Fällig, wenn Tag und Uhrzeit erreicht sind und heute noch nichts lief. Ein verpasster Termin wird am selben Tag nachgeholt. */
 export const due = ({days, time, last}, now) => days.includes(now.getDay()) && now.getHours() * 60 + now.getMinutes() >= minutes(time) && last !== dayName(now);
 const spent = ms => ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round(ms % 3_600_000 / 60_000)} min`;
@@ -151,9 +152,9 @@ export class Hub extends EventEmitter {
   /** Teilaufträge bauen aufeinander auf: jeder beginnt beim Stand des vorherigen. */
   waitReason(task) {
     if (this.state.paused) return 'Alles pausiert';
+    const j = this.judge(task); if (j.wait) return j.wait.replace(/«(.*)»/, (_, x) => `«${shorten(x)}»`);
     const before = task.after && this.state.tasks.find(t => t.id === task.after);
     if (before && !['freigabe', 'fertig'].includes(before.status)) return OPEN.includes(before.status) ? `Nach «${shorten(before.title)}»` : `«${shorten(before.title)}» ist nicht fertig`;
-    for (const x of task.inputs ?? []) { const t = this.state.tasks.find(y => y.id === x); if (t && !['freigabe', 'fertig'].includes(t.status)) return OPEN.includes(t.status) ? `Nach «${shorten(t.title)}»` : `«${shorten(t.title)}» ist nicht fertig`; }
     if (task.night && this.config.night.enabled && !inNight(this.config.night, this.now())) return `Startet um ${this.config.night.start}`;
     return null;
   }
@@ -161,7 +162,7 @@ export class Hub extends EventEmitter {
   tick() {
     const now = this.now().getTime();
     for (const task of this.state.tasks) if (task.status === 'limit' && task.resumeAt && task.resumeAt <= now) { task.status = 'wartet'; task.resumeAt = null; task.error = null; this.log('info', 'Limit ist zurückgesetzt, geht weiter', task); }
-    this.watchNight();
+    this.watchNight(); this.settle();
     // Die lokale KI hat eine eigene Spur: sie braucht lange und soll die anderen nicht aufhalten.
     for (const local of [false, true]) while (!this.state.paused) {
       const lane = [...this.running.values()].filter(r => (r.task.kind === 'local') === local); if (lane.length >= (local ? 1 : this.config.parallel)) break;
@@ -197,6 +198,7 @@ export class Hub extends EventEmitter {
       else await this.addTask({text: plan.text, project: plan.project, kind: plan.kind, schedule: plan.id}).catch(error => this.log('error', `Zeitplan: ${error.message}`));
       await this.changed();
     }
+    await this.clocks();
     const {weekly} = this.config;
     if (weekly.enabled && due({days: [weekly.day], time: weekly.time, last: this.state.weeklyLast}, now)) {
       this.state.weeklyLast = today; const text = this.weeklyReport();
@@ -207,7 +209,7 @@ export class Hub extends EventEmitter {
       this.saved = today;
       if (!(await this.store.listBackups()).includes(today)) await this.store.backup(today).then(() => this.log('info', 'Tägliche Sicherung erstellt'), error => this.log('error', `Sicherung fehlgeschlagen: ${error.message}`));
       if (this.config.homeBackup && !(this.state.homeSaved && dayName(new Date(this.state.homeSaved)) === today)) await this.homeSave().then(() => this.log('info', 'Sicherung liegt auch auf Red Home'), error => this.log('warn', `Sicherung auf Red Home: ${error.message}`));
-      const folder = path.join(this.store.home, 'uploads'), used = new Set(this.state.tasks.flatMap(t => t.images ?? []));
+      const folder = path.join(this.store.home, 'uploads'), used = new Set([...this.state.tasks.flatMap(t => t.images ?? []), ...this.boardImages()]);
       for (const name of await readdir(folder).catch(() => [])) if (!used.has(name) && now - (await stat(path.join(folder, name))).mtimeMs > 86_400_000) await rm(path.join(folder, name), {force: true});
     }
   }
@@ -224,7 +226,7 @@ export class Hub extends EventEmitter {
     for (const task of old.state.tasks) if (task.worktree && !await access(task.worktree).then(() => true, () => false)) Object.assign(task, {worktree: null, step: 0, steps: [...KINDS[task.kind].steps], commit: null, tested: null, status: 'fehler', error: 'Der Arbeitsordner fehlt. «Nochmals versuchen» beginnt von vorne'});
       else if (task.status === 'laeuft') task.status = 'gestoppt';
     for (const [target, source] of [[state, old.state], [stats, old.stats]]) { for (const key of Object.keys(target)) delete target[key]; Object.assign(target, source); }
-    if (old.board) { Object.assign(this.store.board, old.board, {rev: this.store.board.rev + 1}); await this.store.saveBoard(); }
+    if (old.board) { const top = Math.max(...this.store.board.boards.map(b => b.rev)) + 1, back = openBoards(old.board); for (const b of back.boards) b.rev += top; Object.assign(this.store.board, back); await this.store.saveBoard(); }
     Object.assign(config, old.config, {token: config.token, passkeys: config.passkeys, keychain: config.keychain, backupKey: config.backupKey || old.config.backupKey || ''}); await this.protocol(`Sicherung vom ${name} zurückgeholt`); state.paused = true;
     await Promise.all([this.store.saveConfig(), this.store.saveStats()]); this.log('info', `Sicherung vom ${name} geladen, alles ist pausiert`); await this.changed();
   }
@@ -350,7 +352,7 @@ export class Hub extends EventEmitter {
   async results(task) {
     const parts = [];
     for (const x of task.inputs ?? []) {
-      const t = this.state.tasks.find(y => y.id === x); if (!t) continue; let text = cut(t.out.research ?? t.out.develop ?? '', 12_000);
+      const t = this.state.tasks.find(y => y.id === x); if (!t || t.status === 'ausgelassen') continue; let text = cut(t.out.research ?? t.out.develop ?? '', 12_000); if (t.status === 'fehler') text = `FEHLGESCHLAGEN: ${t.error}\n${cut(t.problem ?? '', 8000)}\n\n${text}`;
       if (t.commit && t.id !== task.after) text += `\n\nÄNDERUNGEN:\n${cut(await repo.diffOf(this.project(t.project).path, t.base, t.commit).catch(() => 'nicht mehr lesbar'), 40_000)}`;
       parts.push(`${t.title}\n${text}`);
     }
@@ -393,28 +395,6 @@ export class Hub extends EventEmitter {
     const folder = path.join(this.store.home, 'mcp'), file = path.join(folder, `${task.id}.json`); await mkdir(folder, {recursive: true, mode: 0o700}); await writeFile(file, JSON.stringify(access.config), {mode: 0o600}); return {file, tools: access.tools};
   }
 
-  async saveBoard(input) {
-    const {board} = this.store; if (input.rev !== board.rev) throw Object.assign(new Error('Das Whiteboard wurde woanders geändert'), {status: 409});
-    Object.assign(board, cleanBoard(input, board), {rev: board.rev + 1}); await this.store.saveBoard(); this.emit('change'); return {rev: board.rev};
-  }
-  async runBoard(start) {
-    const {board} = this.store, plans = planBoard(board, {start, projects: this.state.projects, skills: await this.skillList(), apps: this.config.apps, tasks: this.state.tasks, engines: this.engines, pick: o => this.config.autoSkills ? pickSkills(this.skillCache.list, {...o, marks: this.skillMarks()}) : []});
-    const ids = [], paused = this.state.paused; this.state.paused = true;
-    try {
-      for (const p of plans) {
-        // Kann die KI selbst nichts ändern, schreibt sie Entwürfe und Claude oder Codex kontrolliert.
-        const local = ENGINES[p.engine].readOnly && p.kind !== 'research', e = p.engine, other = this.otherVendor(e), check = other && this.engines[other].ready ? {reviewer: other} : {};
-        const engines = local ? {coder: e} : {planner: e, designer: e, developer: e, fixer: e, research: e, ...check}, inputs = p.inputs.map(n => n.task).filter(Boolean);
-        const task = await this.addTask({text: p.text, project: p.project, kind: local ? 'local' : p.kind, engines, skills: p.skills, apps: p.apps, after: p.base?.task ?? null, inputs}); p.node.task = task.id; ids.push(task.id);
-      }
-    } finally { this.state.paused = paused; }
-    board.rev++; await this.store.saveBoard(); await this.changed(); this.tick(); return {ids, rev: board.rev};
-  }
-  async saveTemplate({name, nodes, edges}) {
-    name = String(name ?? '').trim().slice(0, 60); if (!name) throw new Error('Bitte einen Namen eingeben'); const {board} = this.store, clean = cleanBoard({nodes, edges}, null); if (!clean.nodes.length) throw new Error('Das Whiteboard ist leer'); if (board.saved.length >= 40) throw new Error('Höchstens 40 Vorlagen');
-    board.saved.push({id: randomBytes(4).toString('hex'), name, ...clean}); await this.store.saveBoard(); return {saved: board.saved};
-  }
-  async removeTemplate(id) { const {board} = this.store; board.saved = board.saved.filter(t => t.id !== id); await this.store.saveBoard(); return {saved: board.saved}; }
 
   /** Rundgang der lokalen KI: läuft, solange sie nichts Wichtigeres zu tun hat. */
   localProjects() { const ids = this.config.local.projects; return this.state.projects.filter(p => !ids || ids.includes(p.id)); }
@@ -707,6 +687,7 @@ export class Hub extends EventEmitter {
       await this.dropWorktree(task, false);
       Object.assign(task, {status: 'fertig', updated: Date.now()}); this.rate(task, 'ja'); await this.protocol(secrets.length ? 'Freigegeben, trotz Warnung vor einem Schlüssel' : 'Freigegeben', task, {commit}); await this.changed();
     } finally { this.busy = null; }
+    await this.released(task).catch(error => this.log('error', error.message));
   }
   async discard(id, {why = '', remember = false} = {}) {
     const task = this.task(id);
@@ -726,11 +707,11 @@ export class Hub extends EventEmitter {
   }
 
   snapshot() {
-    return {chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, reports: this.state.reports ?? [], board: this.store.board.rev, apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
+    return {chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects, engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e})),
       tasks: this.state.tasks.map(({out, text, problem, worktree, photo, photos, before, history, proposal, jobs, share, answers, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, smart, {stepsOf: kind => KINDS[kind].steps});
-export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt'};
+Object.assign(Hub.prototype, smart, flow, {stepsOf: kind => KINDS[kind].steps});
+export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

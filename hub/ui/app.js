@@ -13,7 +13,7 @@ const h = (tag, props = {}, ...children) => {
   for (const [k, v] of Object.entries(props)) if (v !== null && v !== undefined && v !== false) k.startsWith('on') ? el.addEventListener(k.slice(2), v) : k in el && !k.includes('-') ? el[k] = v : el.setAttribute(k, v);
   el.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false)); return el;
 };
-const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', frage: 'Frage an dich'};
+const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', frage: 'Frage an dich', ausgelassen: 'Nicht nötig'};
 const clock = time => new Date(time).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'});
 let boot, state, logs = [], robot, wave, mode = 'ask', chatKey = '', moods = null, openTask = null, chosen = null, detailKey = '', toastTimer;
 
@@ -52,7 +52,7 @@ function render() {
   const select = $('#composer').project, wanted = select.value || localStorage.getItem('project');
   const names = state.projects.map(p => p.id + p.name).join(); if (select.dataset.names !== names) { select.dataset.names = names; select.replaceChildren(...(state.projects.length ? state.projects.map(p => h('option', {value: p.id}, p.name)) : [h('option', {value: ''}, 'Kein Projekt')])); renderTree(); if (state.projects.some(p => p.id === wanted)) select.value = wanted; }
 
-  const rank = {laeuft: 0, frage: 1, freigabe: 1, fehler: 2, limit: 3, pausiert: 3, wartet: 4, gestoppt: 5, fertig: 6};
+  const rank = {laeuft: 0, frage: 1, freigabe: 1, fehler: 2, limit: 3, pausiert: 3, wartet: 4, gestoppt: 5, fertig: 6, ausgelassen: 7};
   const sorted = [...tasks].sort((a, b) => rank[a.status] - rank[b.status] || (a.status === 'wartet' ? b.high - a.high || a.created - b.created : b.updated - a.updated));
   keepFocus($('#tasks'), sorted.length ? sorted.map(t => h('li', {}, h('button', {'data-key': t.id, onclick: () => showTask(t.id)}, h('strong', {}, t.title), h('span', {className: 'tag', 'data-s': t.status}, statusText(t)), h('span', {className: 'tag'}, `${projectName(t.project)}${t.variant ? `, Lösung von ${t.variant}` : ''}`)))) : [h('li', {className: 'hint'}, 'Noch keine Aufträge.')]);
 
@@ -534,7 +534,7 @@ async function start() {
   events.onerror = () => { lost = true; link('Verbindung verloren', true); if (events.readyState === 2) setTimeout(() => location.reload(), 4000); };
   events.addEventListener('state', e => { state = JSON.parse(e.data); render(); });
   events.addEventListener('system', e => renderSystem(JSON.parse(e.data)));
-  events.addEventListener('log', e => { logs.push(JSON.parse(e.data)); wave.hit(); if (logs.length > 500) logs.shift(); renderLog(); });
+  events.addEventListener('log', e => { const entry = JSON.parse(e.data); logs.push(entry); board?.log(entry); wave.hit(); if (logs.length > 500) logs.shift(); renderLog(); });
 }
 $('#login-form').onsubmit = act(async form => { await api('POST', 'login', {token: form.elements.token.value.trim()}); form.reset(); await start(); });
 theme(localStorage.getItem('theme'));

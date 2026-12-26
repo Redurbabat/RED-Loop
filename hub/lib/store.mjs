@@ -1,3 +1,4 @@
+import {openBoards} from './board.mjs';
 import {mkdir, readFile, readdir, rename, rm, writeFile, chmod} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
@@ -34,7 +35,7 @@ export async function openStore(home, {ring = keychain} = {}) {
   const saved = openConfig(raw, key);
   const config = {...base, ...saved, telegram: {...base.telegram, ...saved.telegram}, night: {...base.night, ...saved.night}, weekly: {...base.weekly, ...saved.weekly}, roles: {...base.roles, ...saved.roles}, mcp: {...base.mcp, ...saved.mcp}, homeServer: {...base.homeServer, ...saved.homeServer}, local: {...base.local, ...saved.local}, net: {...base.net, ...saved.net}, push: {...base.push, ...saved.push}};
   const state = await readJson(files.state, {projects: [], tasks: [], paused: false}), stats = {steps: [], ends: [], system: [], marks: [], ...await readJson(files.stats, {})};
-  const board = {rev: 0, nodes: [], edges: [], saved: [], ...await readJson(files.board, {})}, local = await readJson(files.local, {});
+  const board = openBoards(await readJson(files.board, {})), local = await readJson(files.local, {});
   let chain = Promise.resolve(); const sealed = () => key ? sealConfig(config, key) : config;
   const write = (file, value) => {
     const text = JSON.stringify(value, null, 1);

@@ -49,7 +49,13 @@ Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
 
 - **Skills:** Passende kommen von selbst dazu, mit × weglassen oder als Karte anhängen.
 - **Apps:** als Karte an die KI hängen. Benutzen kann sie im Moment nur Claude.
-- **Vorlagen:** fünf fertige, eigene lassen sich speichern.
+- **Wenn-Karte:** prüft das Ergebnis der KI davor: geschafft, Tests bestanden, ein Wort im Bericht, oder eine KI entscheidet eine Ja-Nein-Frage. Nur der passende Zweig läuft, der andere steht auf «Nicht nötig».
+- **Auslöser:** startet die verbundenen KIs zu einer Uhrzeit, nach einem neuen Commit oder nach einer Freigabe im gleichen Ordner. Er ist aus, bis du ihn einschaltest. Ist der letzte Lauf noch offen, wird ausgelassen. Verpasste Zeiten werden nur am selben Tag nachgeholt.
+- **Mehrere Tafeln:** oben links wechseln. Hat eine Tafel ein Projekt, brauchen ihre KIs keine Ordner-Karte.
+- **Tafel aus einem Satz:** beschreiben, was passieren soll. Eine KI zeichnet den Ablauf, starten tust du.
+- **Auswählen, zeichnen, ordnen:** mit Umschalt einen Rahmen ziehen oder unten links das Werkzeug nehmen. Farben, Duplizieren und Bereiche gibt es in der Leiste oben. Wer einen Bereich verschiebt, nimmt mit, was darin liegt.
+- **Bilder und Textdateien:** hineinziehen oder einfügen, auch direkt auf eine KI. Bilder bis 10 MB, höchstens 5 pro KI. Texte bis 18 000 Zeichen. PDF geht noch nicht.
+- **Vorlagen:** sieben fertige, eigene lassen sich speichern.
 - Ohne Ordner, bei einem Kreis oder wenn etwas fehlt, startet nichts und die Meldung sagt, warum.
 
 ## Verbindungen
