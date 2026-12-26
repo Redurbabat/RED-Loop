@@ -68,3 +68,8 @@ test('Gespräch: hört zu, liest vor, fragt vor jedem Auftrag nach', {skip: !fin
     document.querySelector('#x').click(); for (let i = 0; i < 200 && words.length; i++) await new Promise(r => setTimeout(r, 20)); await new Promise(r => setTimeout(r, 60)); return JSON.stringify({said, sent, most, on: document.querySelector('#x').getAttribute('aria-pressed')}); })()`), d = JSON.parse(r);
   assert.deepEqual(d.sent, [['chat', 'Wie steht es?'], ['tasks', 'Baue einen Knopf']]); assert.deepEqual(d.said, ['Ich höre.', 'Alles gut', 'Für Redion: baue einen Knopf. Soll ich das starten?', 'Gut, der Auftrag läuft an.', 'Für Redion: lösche alles. Soll ich das starten?', 'Gut, ich lasse es.', 'T:Gespräch beendet']); assert.equal(d.most, 1); assert.equal(d.on, 'false');
 });
+test('Video: leere Aufnahme wird wiederholt, danach ein klarer Fehler', async () => {
+  const {film} = await import('../hub/lib/film.mjs'), fake = good => { const b = {takes: 0, page: async () => { const n = ++b.takes; return {html: async () => {}, close: async () => {}, run: async code => { const data = n >= good ? 'A'.repeat(4000) : ''; return code.startsWith('film(') ? 'video/mp4' : code === 'reel.end()' ? data.length : code.startsWith('data.slice') ? data : null; }}; }}; return b; };
+  const frames = [{data: Buffer.from([0x89]), ms: 1}], late = fake(2), v = await film(late, frames); assert.equal(late.takes, 2); assert.equal(v.ext, 'mp4'); assert.equal(v.data.length, 3000);
+  const never = fake(9); await assert.rejects(film(never, frames), /blieb leer/); assert.equal(never.takes, 3);
+});

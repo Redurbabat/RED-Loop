@@ -12,8 +12,13 @@ const PLAYER = `window.film = async ({width, height, prefer, soft}) => {
   return window.reel = {type, async add(src, text, at, ms) { const img = new Image(); img.src = src; await img.decode(); old = now; since = performance.now(); long = ms; now = img; cap = text || ''; dot = at; paint(); if (first) { first = false; rec.start(500); } await new Promise(r => setTimeout(r, ms)); },
     async end() { clearInterval(tick); rec.stop(); await over; const all = new Uint8Array(await new Blob(parts).arrayBuffer()); let s = ''; for (let i = 0; i < all.length; i += 32768) s += String.fromCharCode(...all.subarray(i, i + 32768)); window.data = btoa(s); return window.data.length; }}, type;
 }`;
+/** Auf einem langsamen Rechner bleibt eine Aufnahme manchmal leer. Dann noch zweimal, danach ein ehrlicher Fehler statt einer leeren Datei. */
+export async function film(browser, frames, options) {
+  for (let i = 0; i < 3; i++) { const v = await take(browser, frames, options); if (!v || v.data.length > 1000) return v; }
+  throw new Error('Die Aufnahme blieb leer. Der Rechner ist gerade zu stark belastet, versuch es später noch einmal');
+}
 /** `frames`: {data (PNG oder JPEG), text, at: [x, y], ms}. Die Aufnahme dauert so lange wie das Video. */
-export async function film(browser, frames, {width = 1280, height = 800, prefer = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'], soft = false, signal} = {}) {
+async function take(browser, frames, {width = 1280, height = 800, prefer = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'], soft = false, signal} = {}) {
   const page = await browser.page({width, height}); try {
     await page.html(PAGE); await page.run(PLAYER); const type = await page.run(`film(${JSON.stringify({width, height, prefer, soft})}).then(() => reel.type)`);
     for (const f of frames) { if (signal?.aborted) return null; const kind = f.data[0] === 0x89 ? 'png' : 'jpeg'; await page.run(`reel.add(${JSON.stringify(`data:image/${kind};base64,${f.data.toString('base64')}`)}, ${JSON.stringify(f.text ?? '')}, ${JSON.stringify(f.at ?? null)}, ${Math.min(8000, f.ms ?? 700)})`); }

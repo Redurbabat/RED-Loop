@@ -17,7 +17,11 @@ export const findSafari = () => process.platform === 'darwin' && can('/usr/bin/s
 export const LOOK = `(() => { const d = document.documentElement, out = []; if (d.scrollWidth > d.clientWidth + 2) out.push('Die Seite ist ' + (d.scrollWidth - d.clientWidth) + ' px zu breit'); const bad = [...document.images].filter(i => i.complete && !i.naturalWidth && i.src).length; if (bad) out.push(bad + (bad === 1 ? ' Bild lädt' : ' Bilder laden') + ' nicht'); if (!document.body || (!document.body.innerText.trim() && !document.querySelector('canvas,svg,img,video'))) out.push('Die Seite ist leer'); return JSON.stringify(out); })()`;
 
 /** Firefox spricht WebDriver BiDi, ganz ohne Zusatzprogramm. Eigenes leeres Profil, keine Anmeldungen. */
-export async function openFirefox({signal, file = findFirefox()} = {}) {
+/** Beim allerersten Start ist Firefox manchmal lange mit sich beschäftigt und antwortet nicht. Dann einmal frisch starten. */
+export async function openFirefox(options = {}) {
+  try { return await startFirefox(options); } catch (error) { if (options.signal?.aborted || !/antwortet nicht|startet nicht/.test(error.message)) throw error; return startFirefox(options); }
+}
+async function startFirefox({signal, file = findFirefox()}) {
   if (!file) throw new Error('Firefox ist nicht installiert'); const profile = await mkdtemp(path.join(tmpdir(), 'red-firefox-'));
   await writeFile(path.join(profile, 'user.js'), ['browser.shell.checkDefaultBrowser', 'datareporting.policy.dataSubmissionEnabled', 'toolkit.telemetry.enabled', 'app.update.auto', 'app.update.enabled', 'browser.aboutwelcome.enabled'].map(k => `user_pref("${k}", false);`).join('\n'));
   const child = spawn(file, ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port=0', 'about:blank'], {detached: !isWin, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], env: {...process.env, MOZ_HEADLESS: '1', MOZ_CRASHREPORTER_DISABLE: '1'}});
