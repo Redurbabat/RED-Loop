@@ -2,6 +2,10 @@
 
 RED Loop provides a **private Cloudflare workspace**, an iPhone client that shows ChatGPT in the app and continues a conversation automatically until you pause, a browser-local demo and a bounded ChatGPT extension. Cloud jobs keep working when the phone is locked or the laptop is off. They create downloadable text/code artifacts and read supported public documentation; they do not control existing ChatGPT chats or the user's computer. Continuing an existing ChatGPT conversation always happens in the user's own signed-in page — in the app's Chat tab or in a browser — never from the server.
 
+## RED Loop auf dem Mac
+
+Doppelklick auf `RED-Loop-Mac.command` oder `npm run hub`: eine lokale Steuerzentrale mit Dashboard, die Claude Code, Codex und Ollama an deinen Git-Projekten arbeiten lässt, Tests ausführt und erst nach deiner Freigabe pusht. [Einrichtung und Grenzen](docs/mac-hub.md).
+
 ## Cloud jobs on iPhone and web
 
 Open [RED Loop](https://red-loop.redurbabat7.workers.dev/) and choose **Cloud-Aufträge**, or use the native app's Cloud view. Connect using the private workspace token, enter an assignment and choose step/time limits. Track the result, download artifacts, pause, resume or stop. The web console keeps the token only in memory; the iPhone client uses the device Keychain.
@@ -94,6 +98,7 @@ On macOS, `bash scripts/ios-ci.sh` executes XCTest on an available iPhone simula
 
 ## Documentation and source
 
+- [RED Loop auf dem Mac](docs/mac-hub.md)
 - [ChatGPT in the iPhone app](docs/iphone-chat.md)
 - [Android: several chats with the screen off](docs/android.md)
 - [Deployment and signing](docs/deployment.md)

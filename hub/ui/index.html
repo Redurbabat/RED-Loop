@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RED Loop</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="/icon.svg" alt="" width="30" height="30"><strong>RED Loop</strong></div>
+  <nav aria-label="Bereiche">
+    <a href="#uebersicht">Übersicht</a><a href="#agenten">Agenten</a><a href="#projekte">Projekte</a><a href="#einstellungen">Einstellungen</a>
+  </nav>
+  <p id="link" class="link" role="status">Verbindet</p>
+</header>
+
+<main id="login" class="page narrow" hidden>
+  <h1>Anmelden</h1>
+  <p>Öffne den Link aus dem Terminal-Fenster. Oder füge den Zugangsschlüssel daraus hier ein.</p>
+  <form id="login-form" class="stack">
+    <label>Zugangsschlüssel<input name="token" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Anmelden</button>
+  </form>
+</main>
+
+<main id="uebersicht" class="overview" hidden>
+  <section class="left" aria-label="Aufträge">
+    <form id="new-task" class="composer">
+      <label for="task-text">Was soll ich erledigen?</label>
+      <textarea id="task-text" name="text" rows="4" required maxlength="20000" placeholder="Zum Beispiel: Der Speichern-Knopf auf dem iPhone soll grösser werden."></textarea>
+      <div class="row">
+        <label class="grow">Projekt<select name="project" required></select></label>
+        <label>Art<select name="kind"></select></label>
+      </div>
+      <div class="row end">
+        <label class="check"><input type="checkbox" name="night"><span>Erst nachts</span></label>
+        <label class="check"><input type="checkbox" name="high"><span>Dringend</span></label>
+        <button class="primary">Starten</button>
+      </div>
+    </form>
+    <p id="no-project" class="hint" hidden>Zuerst ein Projekt eintragen. <a href="#projekte">Projekt hinzufügen</a></p>
+    <h2>Aufträge</h2>
+    <ul id="tasks" class="tasks"></ul>
+  </section>
+
+  <section class="stage" aria-label="Aktueller Stand">
+    <div id="robot" class="robot"><canvas aria-label="Roboter, zeigt den aktuellen Zustand" role="img"></canvas></div>
+    <svg class="pulse" viewBox="0 0 400 48" preserveAspectRatio="none" aria-hidden="true"><path d="M-200 24h60l8-6 8 6h12l7-20 9 40 8-28 6 8h82h60l8-6 8 6h12l7-20 9 40 8-28 6 8h82h60l8-6 8 6h12l7-20 9 40 8-28 6 8h82"/></svg>
+    <h1 id="now-title"></h1>
+    <p id="now-text"></p>
+    <div class="progress" id="progress" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <div class="row center" id="controls"></div>
+  </section>
+
+  <section class="right" aria-label="KI und Mac">
+    <h2>Ablauf</h2>
+    <ol id="flow" class="flow"></ol>
+    <h2>KI-Zugänge</h2>
+    <ul id="engines" class="plain"></ul>
+    <h2>Dieser Rechner</h2>
+    <div id="system" class="meters"></div>
+  </section>
+
+  <section class="terminal" aria-label="Live-Protokoll">
+    <div class="term-head"><h2>Live-Protokoll</h2><label class="check"><input type="checkbox" id="only-problems"><span>Nur Fehler</span></label></div>
+    <div id="log" class="log" tabindex="0" role="log" aria-live="off"></div>
+  </section>
+</main>
+
+<main id="agenten" class="page" hidden>
+  <h1>Agenten</h1>
+  <p class="lead">Jede Rolle nutzt die KI, die du hier wählst. Es arbeitet immer eine Rolle nach der anderen.</p>
+  <div id="agents" class="groups"></div>
+</main>
+
+<main id="projekte" class="page" hidden>
+  <h1>Projekte</h1>
+  <div class="split">
+    <div>
+      <ul id="projects" class="tasks"></ul>
+      <form id="new-project" class="stack">
+        <h2>Projekt hinzufügen</h2>
+        <label>Ordner auf diesem Rechner<input name="path" required list="found" placeholder="/Users/name/Developer/Redion" autocomplete="off" spellcheck="false"></label>
+        <datalist id="found"></datalist>
+        <div class="row"><button class="primary">Hinzufügen</button><button type="button" id="find">Projekte suchen</button></div>
+        <ul id="found-list" class="plain"></ul>
+      </form>
+    </div>
+    <div id="project" class="project"></div>
+  </div>
+</main>
+
+<main id="einstellungen" class="page narrow" hidden>
+  <h1>Einstellungen</h1>
+  <form id="settings" class="stack">
+    <fieldset><legend>Nachtlauf</legend>
+      <label class="check"><input type="checkbox" name="nightEnabled"><span>Aufträge mit «Erst nachts» nur in dieser Zeit ausführen</span></label>
+      <div class="row"><label>Von<input type="time" name="start" required></label><label>Bis<input type="time" name="end" required></label></div>
+      <label class="check"><input type="checkbox" name="importIssues"><span>Zu Beginn GitHub-Issues mit dem Label «red-loop» übernehmen</span></label>
+    </fieldset>
+    <fieldset><legend>Telegram</legend>
+      <p class="hint" id="telegram-state"></p>
+      <label>Bot-Schlüssel<input name="botToken" type="password" autocomplete="off" placeholder="Leer lassen, um nichts zu ändern"></label>
+      <label>Deine Chat-Nummer<input name="chatId" inputmode="numeric" autocomplete="off"></label>
+      <div class="row"><button type="button" id="telegram-test">Testnachricht senden</button><button type="button" id="telegram-off">Bot-Schlüssel entfernen</button></div>
+    </fieldset>
+    <fieldset><legend>KI</legend>
+      <label>Ordner für die Claude-Pro-Anmeldung<input name="claudeProDir" spellcheck="false"></label>
+      <label>Ollama-Modell<input name="ollamaModel" placeholder="Leer: erstes geladenes Modell" spellcheck="false"></label>
+      <label>Korrekturen pro Auftrag, höchstens<input name="maxFixes" type="number" min="0" max="10" required></label>
+    </fieldset>
+    <fieldset><legend>iPhone</legend>
+      <label>Private Adresse dieses Rechners<input name="remoteHost" placeholder="macbook.beispiel.ts.net" spellcheck="false" autocapitalize="none"></label>
+      <p class="hint">Nur nötig für den Zugriff vom iPhone über einen privaten Tunnel. Anleitung in docs/mac-hub.md.</p>
+    </fieldset>
+    <fieldset><legend>Darstellung</legend>
+      <label>Farben<select name="theme"><option value="">Wie das System</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
+    </fieldset>
+    <button class="primary">Speichern</button>
+  </form>
+</main>
+
+<dialog id="detail" aria-labelledby="detail-title"></dialog>
+<dialog id="confirm" class="small"><p></p><div class="row end"><button value="no">Abbrechen</button><button value="yes" class="primary"></button></div></dialog>
+<div id="toast" role="alert"></div>
+</body>
+</html>

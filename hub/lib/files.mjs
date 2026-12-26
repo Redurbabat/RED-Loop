@@ -1,0 +1,37 @@
+import {open, readdir, realpath, stat} from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+
+const HIDDEN = /^(\.git|node_modules|\.DS_Store|DerivedData|\.env.*|\.dev\.vars.*|.*\.(pem|key|p8|p12|mobileprovision))$/i;
+
+async function resolveInside(root, relative) {
+  const parts = relative.split('/').filter(Boolean);
+  const target = await realpath(path.join(root, ...parts)), inside = path.relative(root, target);
+  if (inside.startsWith('..') || path.isAbsolute(inside) || [...parts, ...inside.split(path.sep)].some(p => HIDDEN.test(p))) throw new Error('Dieser Pfad ist gesperrt');
+  return target;
+}
+export async function browse(root, relative = '') {
+  const target = await resolveInside(root, relative), info = await stat(target);
+  if (info.isDirectory()) {
+    const entries = (await readdir(target, {withFileTypes: true})).filter(e => !HIDDEN.test(e.name) && (e.isDirectory() || e.isFile()));
+    return {type: 'dir', entries: entries.map(e => ({name: e.name, dir: e.isDirectory()})).sort((a, b) => b.dir - a.dir || a.name.localeCompare(b.name, 'de'))};
+  }
+  if (!info.isFile()) throw new Error('Keine normale Datei');
+  const handle = await open(target);
+  try {
+    const buffer = Buffer.alloc(Math.min(info.size, 256 * 1024));
+    await handle.read(buffer, 0, buffer.length, 0);
+    return buffer.includes(0) ? {type: 'binary', size: info.size} : {type: 'file', size: info.size, text: buffer.toString('utf8'), cut: info.size > buffer.length};
+  } finally { await handle.close(); }
+}
+/** Sucht Git-Projekte in den üblichen Ordnern. Läuft nur auf Knopfdruck, weil macOS dafür nachfragen kann. */
+export async function findRepos(home = os.homedir()) {
+  const found = [];
+  const look = async (folder, depth) => {
+    let entries; try { entries = await readdir(folder, {withFileTypes: true}); } catch { return; }
+    if (entries.some(e => e.name === '.git')) return void found.push(folder);
+    if (depth) for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' && found.length < 60) await look(path.join(folder, e.name), depth - 1);
+  };
+  for (const name of ['Developer', 'Projects', 'Projekte', 'Code', 'GitHub', 'repos', 'Documents', 'Desktop']) await look(path.join(home, name), 2);
+  return found;
+}

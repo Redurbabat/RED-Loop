@@ -5,7 +5,7 @@ import xcode from 'xcode';
 import YAML from 'yaml';
 import {unzipSync} from 'fflate';
 async function walk(dir) { return (await Promise.all((await readdir(dir,{withFileTypes:true})).map(e=>e.isDirectory()?walk(`${dir}/${e.name}`):`${dir}/${e.name}`))).flat(); }
-const files=(await Promise.all(['web','cloudflare','userscripts','scripts','tests'].map(walk))).flat();
+const files=(await Promise.all(['web','hub','cloudflare','userscripts','scripts','tests'].map(walk))).flat();
 for(const file of files.filter(f=>/\.(mjs|js)$/.test(f))){const r=spawnSync(process.execPath,['--check',file],{encoding:'utf8'});assert.equal(r.status,0,`${file}: ${r.stderr}`);}
 for(const file of (await walk('ios')).filter(f=>f.endsWith('.json'))) JSON.parse(await readFile(file,'utf8'));
 const p=xcode.project('ios/REDLoop.xcodeproj/project.pbxproj'); p.parseSync();

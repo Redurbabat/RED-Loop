@@ -1,0 +1,113 @@
+import {run} from './exec.mjs';
+import {expandHome} from './store.mjs';
+
+export const ENGINES = {
+  'claude-max': {label: 'Claude Max 5x', kind: 'claude'},
+  'claude-pro': {label: 'Claude Pro', kind: 'claude'},
+  codex:        {label: 'Codex', kind: 'codex'},
+  ollama:       {label: 'Ollama', kind: 'ollama', readOnly: true},
+};
+const OLLAMA = 'http://127.0.0.1:11434';
+const STEP_TIMEOUT = 45 * 60_000;
+const LIMIT_TEXT = /usage limit|hit your .{0,30}limit|limit reached|rate.?limit|too many requests/i;
+
+/** API-Schlüssel entfernen: es sollen die Abos laufen, nicht unbemerkt eine Abrechnung pro Token. */
+export function engineEnv(id, config, source = process.env) {
+  const env = {...source};
+  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; delete env.OPENAI_API_KEY; delete env.CODEX_API_KEY;
+  if (id === 'claude-pro') { delete env.CLAUDE_CODE_OAUTH_TOKEN; env.CLAUDE_CONFIG_DIR = expandHome(config.claudeProDir); }
+  return env;
+}
+
+export async function probe(id, config) {
+  const {kind} = ENGINES[id];
+  if (kind === 'ollama') {
+    try {
+      const response = await fetch(`${OLLAMA}/api/tags`, {signal: AbortSignal.timeout(2500), redirect: 'error'});
+      const models = ((await response.json()).models ?? []).map(m => m.name);
+      return models.length ? {ready: true, note: config.ollamaModel || models[0], models} : {ready: false, note: 'Kein Modell geladen'};
+    } catch { return {ready: false, note: 'Läuft nicht'}; }
+  }
+  const env = engineEnv(id, config);
+  const version = await run(kind, ['--version'], {env, timeout: 15_000});
+  if (version.reason === 'start') return {ready: false, note: 'Nicht installiert'};
+  const login = await run(kind, kind === 'claude' ? ['auth', 'status'] : ['login', 'status'], {env, timeout: 15_000});
+  if (login.code !== 0 || /"loggedIn":\s*false/.test(login.out)) return {ready: false, note: 'Nicht angemeldet'};
+  return {ready: true, note: 'Bereit'};
+}
+
+export function claudeArgs({write, web}) {
+  // Kein Bash: Tests führt der Server aus, die KI darf nur Dateien im Arbeitsordner ändern.
+  const tools = write ? 'Read,Glob,Grep,Edit,Write' : web ? 'Read,Glob,Grep,WebSearch' : 'Read,Glob,Grep';
+  return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
+    ...(web ? ['--allowedTools', 'WebSearch'] : []), '--strict-mcp-config', '--no-session-persistence', '--tools', tools];
+}
+export const codexArgs = ({write}) => ['exec', '--json', '--sandbox', write ? 'workspace-write' : 'read-only', '-'];
+
+const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
+
+/** Liest die Ereigniszeilen von Claude Code und Codex. Unbekannte Zeilen werden ignoriert. */
+export function createParser(kind, onActivity = () => {}) {
+  const result = {text: '', error: '', done: false, limit: null, usage: null};
+  const line = raw => {
+    let event; try { event = JSON.parse(raw); } catch { return; }
+    if (!event || typeof event !== 'object') return;
+    if (kind === 'claude') {
+      if (event.type === 'assistant') for (const part of event.message?.content ?? []) {
+        if (part.type === 'text') onActivity(short(part.text));
+        if (part.type === 'tool_use') onActivity(`${part.name} ${short(part.input?.file_path ?? part.input?.pattern ?? part.input?.query ?? '')}`);
+      }
+      if (event.type === 'rate_limit_event' && event.rate_limit_info) {
+        const info = event.rate_limit_info;
+        result.usage = {status: info.status, utilization: info.utilization ?? null, resetsAt: info.resetsAt ? info.resetsAt * 1000 : null, type: info.rateLimitType ?? null};
+      }
+      if (event.type === 'result') {
+        result.done = !event.is_error; result.text = event.result ?? '';
+        if (event.is_error) result.error = short(event.result || event.subtype);
+      }
+    } else {
+      if (event.type === 'item.completed') {
+        const item = event.item ?? {};
+        if (item.type === 'agent_message') { result.text = item.text ?? ''; onActivity(short(item.text)); }
+        else if (item.type === 'command_execution') onActivity(`$ ${short(item.command)}`);
+        else if (item.type === 'file_change') onActivity(`Datei geändert: ${short((item.changes ?? []).map(c => c.path).join(', '))}`);
+      }
+      if (event.type === 'turn.completed') result.done = true;
+      if (event.type === 'turn.failed' || event.type === 'error') result.error = short(event.error?.message ?? event.message);
+    }
+  };
+  return {line, result};
+}
+
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, signal, onActivity}) {
+  const engine = ENGINES[id];
+  if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
+  if (engine.kind === 'ollama') return runOllama({config, prompt, signal});
+  const parser = createParser(engine.kind, onActivity);
+  const args = engine.kind === 'claude' ? claudeArgs({write, web}) : codexArgs({write});
+  const done = await run(engine.kind, args, {cwd, env: engineEnv(id, config), input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
+  const {text, error, usage} = parser.result;
+  if (done.reason === 'stopped') return {ok: false, stopped: true, usage};
+  if (done.reason === 'timeout') return {ok: false, error: 'Zeitlimit von 45 Minuten erreicht', usage};
+  if (done.reason === 'start') return {ok: false, error: `${engine.label} ist nicht installiert`};
+  if (parser.result.done && done.code === 0) return text.trim() ? {ok: true, text, usage} : {ok: false, error: 'Leere Antwort', usage};
+  const message = error || short(done.out.slice(-300)) || `Beendet mit Code ${done.code}`;
+  if (usage?.status === 'rejected' || LIMIT_TEXT.test(message)) return {ok: false, limit: {resetsAt: usage?.resetsAt ?? null}, error: message, usage};
+  return {ok: false, error: message, usage};
+}
+
+async function runOllama({config, prompt, signal}) {
+  try {
+    const model = config.ollamaModel || (await probe('ollama', config)).models?.[0];
+    if (!model) return {ok: false, error: 'Ollama läuft nicht oder hat kein Modell'};
+    const response = await fetch(`${OLLAMA}/api/generate`, {method: 'POST', redirect: 'error', headers: {'content-type': 'application/json'},
+      body: JSON.stringify({model, prompt, stream: true}), signal: AbortSignal.any([AbortSignal.timeout(STEP_TIMEOUT), ...(signal ? [signal] : [])])});
+    if (!response.ok) return {ok: false, error: `Ollama antwortet mit ${response.status}`};
+    let text = '', rest = '';
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      const lines = (rest + chunk).split('\n'); rest = lines.pop();
+      for (const line of lines) if (line) { const part = JSON.parse(line); if (part.error) return {ok: false, error: short(part.error)}; text += part.response ?? ''; }
+    }
+    return text.trim() ? {ok: true, text} : {ok: false, error: 'Leere Antwort'};
+  } catch (error) { return signal?.aborted ? {ok: false, stopped: true} : {ok: false, error: `Ollama: ${error.message}`}; }
+}

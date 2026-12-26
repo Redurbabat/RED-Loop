@@ -1,0 +1,55 @@
+import {mkdir, realpath, rm} from 'node:fs/promises';
+import path from 'node:path';
+import {run} from './exec.mjs';
+
+export async function git(cwd, args, options = {}) {
+  const result = await run('git', args, {cwd, timeout: 120_000, env: {...process.env, GIT_TERMINAL_PROMPT: '0'}, ...options});
+  if (result.code !== 0) throw new Error(`git ${args[0]}: ${(result.error || result.out).trim().slice(-300) || result.reason || 'fehlgeschlagen'}`);
+  return result.out;
+}
+
+export async function inspectRepo(folder) {
+  const root = await realpath(folder);
+  if (await realpath((await git(root, ['rev-parse', '--show-toplevel'])).trim()) !== root) throw new Error('Bitte den Hauptordner des Git-Projekts angeben');
+  await git(root, ['rev-parse', '--verify', 'HEAD']);
+  return root;
+}
+
+export async function repoStatus(root) {
+  try {
+    const out = await git(root, ['status', '--porcelain=v2', '--branch', '--untracked-files=normal']);
+    const head = name => out.match(new RegExp(`^# branch\\.${name} (.+)$`, 'm'))?.[1];
+    const [, ahead = 0, behind = 0] = head('ab')?.match(/\+(\d+) -(\d+)/) ?? [];
+    const last = (await git(root, ['log', '-1', '--format=%s'])).trim();
+    return {branch: head('head'), ahead: +ahead, behind: +behind, changed: out.split('\n').filter(l => l && l[0] !== '#').length, last, github: await githubUrl(root)};
+  } catch (error) { return {error: error.message}; }
+}
+
+export async function githubUrl(root) {
+  const remote = (await run('git', ['remote', 'get-url', 'origin'], {cwd: root})).out.trim();
+  const match = remote.match(/github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/);
+  return match ? `https://github.com/${match[1]}/${match[2]}` : null;
+}
+
+export async function addWorktree(root, folder, branch) {
+  await mkdir(path.dirname(folder), {recursive: true, mode: 0o700});
+  const base = (await git(root, ['rev-parse', 'HEAD'])).trim();
+  await git(root, ['worktree', 'add', '-b', branch, folder, base]);
+  return base;
+}
+export async function removeWorktree(root, folder, branch) {
+  await run('git', ['worktree', 'remove', '--force', folder], {cwd: root});
+  await rm(folder, {recursive: true, force: true});
+  await run('git', ['worktree', 'prune'], {cwd: root});
+  if (branch) await run('git', ['branch', '-D', branch], {cwd: root});
+}
+export async function commitAll(folder, message) {
+  await git(folder, ['add', '-A']);
+  if ((await run('git', ['diff', '--cached', '--quiet'], {cwd: folder})).code === 0) return false;
+  await git(folder, ['commit', '-F', '-'], {input: message});
+  return true;
+}
+/** Nur im Wegwerf-Arbeitsordner: entfernt, was ein Testlauf hinterlassen hat. Ignorierte Dateien bleiben. */
+export async function cleanup(folder) { await git(folder, ['checkout', '--', '.']); await git(folder, ['clean', '-fd']); }
+export const headOf = async folder => (await git(folder, ['rev-parse', 'HEAD'])).trim();
+export const diffOf = (folder, base, head = 'HEAD', stat = false) => git(folder, ['diff', '--no-ext-diff', '--no-textconv', ...(stat ? ['--stat=100'] : []), `${base}..${head}`]);
