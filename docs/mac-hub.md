@@ -172,7 +172,7 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 
 - **Mitteilungen:** RED Loop in Safari öffnen, «Teilen», «Zum Home-Bildschirm», von dort starten und unter Einstellungen einschalten. Der Text ist bis zum Gerät verschlüsselt. Ein Tipp öffnet den Auftrag.
 - **Siri, Kurzbefehle und Widget:** brauchen einen eigenen Schlüssel aus den Einstellungen. Er kann den Stand lesen, Aufträge anlegen und pausieren, aber nichts freigeben. Die Schritte stehen dort. Das Widget läuft in der App Scriptable.
-- **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion selbst ist noch kein Knopf eingebaut, dafür gibt es das Lesezeichen unten.
+- **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion steht dafür «An RED Loop geben» im Menü «⋯» der Seite (Branch `claude/red-loop-knopf`, noch nicht auf `main`). Für einzelne Textstellen gibt es das Lesezeichen unten.
 - **Bildschirmfoto teilen:** Die Schritte für den Kurzbefehl stehen in den Einstellungen. Danach im Teilen-Menü wählen, und aus dem Bild wird ein Auftrag.
 - **Lesezeichen «An RED Loop»** (Einstellungen): Text in Redion oder auf irgendeiner Seite markieren, Lesezeichen drücken. RED Loop öffnet sich mit dem Text als Auftrag.
 
