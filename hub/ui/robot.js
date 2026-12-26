@@ -53,18 +53,24 @@ export function createRobot(box) {
   const canvas = box.querySelector('canvas'), gl = canvas.getContext('webgl', {alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power'});
   const flat = why => { box.dataset.why = why; box.classList.add('flat'); canvas.hidden = true; return {set() {}, show() {}}; };
   if (!gl) return flat('kein WebGL');
-  const program = gl.createProgram(); let log = '';
-  for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) log += gl.getShaderInfoLog(s); gl.attachShader(program, s); }
-  gl.linkProgram(program); if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return flat(gl.isContextLost() ? 'Kontext verloren' : `${gl.getProgramInfoLog(program)} ${log}`.trim().slice(0, 400));
-  gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(program, 'a'), 2, gl.FLOAT, false, 0, 0);
-  const at = Object.fromEntries([...'RLTYWECN'].map(n => [n, gl.getUniformLocation(program, n)]));
+  let at, losses = 0;
+  /** Gibt den Grund zurück, wenn es nicht geht. */
+  const build = () => {
+    const program = gl.createProgram(); let log = '';
+    for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) log += gl.getShaderInfoLog(s); gl.attachShader(program, s); }
+    gl.linkProgram(program); if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return (gl.isContextLost() ? 'Kontext verloren' : `${gl.getProgramInfoLog(program)} ${log}`.trim().slice(0, 400));
+    gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(program, 'a'), 2, gl.FLOAT, false, 0, 0);
+    at = Object.fromEntries([...'RLTYWECN'].map(n => [n, gl.getUniformLocation(program, n)]));
+    return '';
+  };
+  const wrong = build(); if (wrong) return flat(wrong);
   const still = matchMedia('(prefers-reduced-motion:reduce)');
   const goal = {x: 0, y: 0, yaw: -.12, work: 0, wave: 0, tired: 0}, now = {...goal};
-  let quality = 2, slow = 0, drag = null, visible = false, last = 0, clock = 1, frame = 0, color = [.95, .3, .4];
+  let lost = false, quality = 2, slow = 0, drag = null, visible = false, last = 0, clock = 1, frame = 0, color = [.95, .3, .4];
   const colors = {laeuft: [.95, .25, .38], freigabe: [.98, .45, .52], limit: [.95, .65, .25], pausiert: [.95, .65, .25], fehler: [1, .2, .2], frei: [1, .82, .55]};
   function draw(time) {
-    frame = 0; if (!visible || document.hidden) return;
+    frame = 0; if (!visible || lost || document.hidden) return;
     const quiet = still.matches;
     if (!quiet) frame = requestAnimationFrame(draw);
     if (!quiet && time - last < 31) return; // rund 30 Bilder pro Sekunde reichen
@@ -81,6 +87,8 @@ export function createRobot(box) {
   box.addEventListener('pointerdown', e => { drag = {x: e.clientX, yaw: goal.yaw}; box.setPointerCapture(e.pointerId); });
   for (const n of ['pointerup', 'pointercancel']) box.addEventListener(n, () => { drag = null; });
   document.addEventListener('visibilitychange', wake); new ResizeObserver(wake).observe(canvas); still.addEventListener('change', wake);
-  canvas.addEventListener('webglcontextlost', () => { visible = false; flat('Kontext verloren'); });
+  // Nach dem Ruhezustand oder bei wenig Speicher nimmt der Browser die Fläche weg. Kommt sie wieder, kommt auch der Roboter wieder.
+  canvas.addEventListener('webglcontextlost', e => { if (++losses < 4) e.preventDefault(); lost = true; flat('Kontext verloren'); });
+  canvas.addEventListener('webglcontextrestored', () => { const why = build(); if (why) return flat(why); lost = false; delete box.dataset.why; box.classList.remove('flat'); canvas.hidden = false; wake(); });
   return {set(state) { color = colors[state] ?? colors.frei; Object.assign(goal, {work: state === 'laeuft' ? 1 : 0, wave: state === 'freigabe' ? 1 : 0, tired: ['limit', 'pausiert'].includes(state) ? 1 : 0}); wake(); }, show(on) { visible = on; wake(); }};
 }
