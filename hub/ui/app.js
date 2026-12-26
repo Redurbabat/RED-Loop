@@ -582,7 +582,7 @@ function followLink() {
   const to = boot && readLink(location.hash); if (!to) return false; history.replaceState(null, '', '#uebersicht'); route();
   if (to.task) { state.tasks.some(t => t.id === to.task) ? showTask(to.task) : toast('Diesen Auftrag gibt es nicht mehr'); return true; }
   const plain = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), p = to.project && state.projects.find(x => plain(x.name) === plain(to.project)), box = $('#composer').text; if (boot.kinds[to.kind] && !boot.kinds[to.kind].hidden) $('#kind').value = to.kind; if (p) $('#composer').project.value = p.id;
-  setMode('task'); box.value = to.text; box.focus(); toast(to.project && !p ? `Projekt «${to.project}» gibt es hier nicht. Bitte wählen` : to.text ? 'Vorbereitet. Schau ihn an und starte ihn selbst' : 'Was soll gebaut werden?'); return true;
+  setMode('task'); box.value = to.text; box.focus(); box.setSelectionRange(0, 0); box.scrollTop = 0; toast(to.project && !p ? `Projekt «${to.project}» gibt es hier nicht. Bitte wählen` : to.text ? 'Vorbereitet. Schau ihn an und starte ihn selbst' : 'Was soll gebaut werden?'); return true;
 }
 addEventListener('hashchange', () => followLink() || route()); navigator.serviceWorker?.addEventListener('message', e => { if (typeof e.data?.open === 'string') { history.replaceState(null, '', e.data.open || '#uebersicht'); followLink() || route(); } });
 const link = (text, bad) => { $('#link').textContent = text; bad ? $('#link').dataset.bad = '' : delete $('#link').dataset.bad; };
