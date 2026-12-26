@@ -16,10 +16,16 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Boot an iPhone and a watch while the app is being built
+        run: |
+          pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k,v in sorted(d.items(), reverse=True) if sys.argv[1] in k for x in v if x["name"].startswith(sys.argv[2])][0])' "$1" "$2"; }
+          IPHONE=$(pick iOS 'iPhone 16'); WATCH=$(pick watchOS 'Apple Watch')
+          echo "IPHONE=$IPHONE" >> "$GITHUB_ENV"; echo "WATCH=$WATCH" >> "$GITHUB_ENV"
+          xcrun simctl boot "$IPHONE"; xcrun simctl boot "$WATCH"
       - name: Build app, widget, share sheet and watch
         working-directory: hub/companion/ios
         run: |
@@ -34,7 +40,7 @@ jobs:
           set -x
           mkdir -p "$RUNNER_TEMP/bilder"
           APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
-          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone 16")][0])')
+          ID="$IPHONE"
           xcrun simctl bootstatus "$ID" -b >/dev/null; xcrun simctl install "$ID" "$APP"
           for look in light dark; do
             xcrun simctl ui "$ID" appearance $look
@@ -47,7 +53,7 @@ jobs:
         run: |
           set -x
           APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
-          W=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; l=[x["udid"] for k,v in sorted(d.items(), reverse=True) if "watchOS" in k for x in v]; print(l[0] if l else "")')
+          W="$WATCH"
           if [ -n "$W" ]; then xcrun simctl bootstatus "$W" -b >/dev/null; xcrun simctl install "$W" "$APP/Watch/RedLoopWatch.app"; SIMCTL_CHILD_RED_DEMO=1 xcrun simctl launch "$W" com.bbtred.redloop.hub.watch; sleep 8; xcrun simctl io "$W" screenshot "$RUNNER_TEMP/bilder/watch.png"; fi
       - name: Show pictures in the log
         if: always()
