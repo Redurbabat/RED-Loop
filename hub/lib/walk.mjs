@@ -10,7 +10,7 @@ const TYPES = {html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'te
 export async function serveFolder(folder) {
   const root = await realpath(folder), server = http.createServer(async (q, r) => {
     try {
-      let name = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (name.endsWith('/')) name += 'index.html'; if (name.split('/').some(p => p.startsWith('.'))) throw 0;
+      let name = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (name.endsWith('/')) name += 'index.html'; if (name.split(/[\\/]/).some(p => p.startsWith('.'))) throw 0;
       const file = await realpath(path.join(root, name)); if (!file.startsWith(root + path.sep) || !(await stat(file)).isFile()) throw 0;
       r.writeHead(200, {'content-type': TYPES[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store'}); createReadStream(file).on('error', () => r.destroy()).pipe(r);
     } catch { r.writeHead(404).end(); }

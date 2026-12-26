@@ -264,7 +264,7 @@ function knowBlock(p, block) {
 /** Absturzberichte: vom Mac gesucht oder als Datei gewählt, mit einem Klick ein Auftrag. */
 function crashBlock(id, block) {
   const list = h('ul', {className: 'plain'}), send = async body => { const x = await api('POST', `projects/${id}/crashes`, body); toast('Auftrag angelegt'); showTask(x.id); }, file = h('input', {type: 'file', accept: '.ips,.crash,.txt', hidden: true, onchange: act(async () => { const f = file.files[0]; file.value = ''; if (f) { if (f.size > 5_000_000) throw new Error('Die Datei ist zu gross'); await send({text: await f.text()}); } })});
-  return block('Abstürze', 'Aus einem Absturzbericht von Apple wird ein Auftrag mit Grund und genauer Stelle.', h('div', {className: 'row'}, h('button', {onclick: act(async () => { const {list: found} = await api('GET', `projects/${id}/crashes`); list.replaceChildren(...(found.length ? found.map(c => h('li', {}, h('div', {}, h('strong', {}, c.reason.split(',')[0] || 'Absturz'), h('p', {className: 'hint'}, `${c.app} ${c.version}, ${ago(c.at)}`)), h('button', {onclick: act(() => send({crash: c}))}, 'Beheben lassen'))) : [h('li', {className: 'hint'}, 'Keine Berichte der letzten 30 Tage auf diesem Rechner.')])); })}, 'Auf diesem Mac suchen'), h('button', {onclick: () => file.click()}, 'Bericht wählen'), file), list);
+  return block('Abstürze', 'Aus einem Absturzbericht von Apple wird ein Auftrag mit Grund und genauer Stelle.', h('div', {className: 'row'}, boot.settings.mac && h('button', {onclick: act(async () => { const {list: found} = await api('GET', `projects/${id}/crashes`); list.replaceChildren(...(found.length ? found.map(c => h('li', {}, h('div', {}, h('strong', {}, c.reason.split(',')[0] || 'Absturz'), h('p', {className: 'hint'}, `${c.app} ${c.version}, ${ago(c.at)}`)), h('button', {onclick: act(() => send({crash: c}))}, 'Beheben lassen'))) : [h('li', {className: 'hint'}, 'Keine Berichte der letzten 30 Tage auf diesem Rechner.')])); })}, 'Auf diesem Mac suchen'), h('button', {onclick: () => file.click()}, 'Bericht wählen'), file), list);
 }
 async function browse(id, path, box) {
   try {
@@ -381,7 +381,7 @@ function fillSettings() {
   f.nightEnabled.checked = s.night.enabled; f.start.value = s.night.start; f.end.value = s.night.end; f.importIssues.checked = s.night.importIssues; f.chatId.value = s.telegram.chatId; f.botToken.value = '';
   for (const k of ['claudeProDir', 'ollamaModel', 'maxFixes', 'remoteHost']) f[k].value = s[k]; f.theme.value = localStorage.getItem('theme') || 'dark';
   f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.questions.checked = s.questions; f.autoSplit.checked = s.autoSplit; f.netMode.value = s.net.mode; f.netHosts.value = s.net.hosts.join('\n'); $('#net-hosts').hidden = s.net.mode !== 'liste'; f.keychain.checked = s.keychain; safety.show(); phone.show(); f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = $('#sandbox-test').disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
-  $('#mac').hidden = !s.mac; if (s.mac) api('GET', 'autostart').then(({on}) => { $('#autostart').checked = on; }, () => {}); loadBackups();
+  $('#mac').hidden = !s.mac && !s.win; if (s.win) windowsTexts(); if (s.mac || s.win) api('GET', 'autostart').then(({on}) => { $('#autostart').checked = on; }, () => {}); loadBackups();
   $('#telegram-state').textContent = s.telegram.ready ? 'Eingerichtet. Du bekommst Berichte und kannst im Chat freigeben.' : 'Nicht eingerichtet. Berichte erscheinen nur hier.';
   $('#telegram-test').disabled = $('#telegram-off').disabled = !s.telegram.ready;
 }
@@ -398,7 +398,13 @@ $('#settings').onsubmit = act(async form => {
 });
 $('#settings').elements.netMode.onchange = e => { $('#net-hosts').hidden = e.target.value !== 'liste'; };
 document.addEventListener('sicherungen', () => loadBackups());
-$('#autostart').onchange = async e => { const box = e.target; box.disabled = true; try { box.checked = (await api('POST', 'autostart', {on: box.checked})).on; toast(box.checked ? 'RED Loop startet jetzt mit dem Mac' : 'Automatischer Start ist aus'); } catch (error) { box.checked = !box.checked; toast(error.message); } finally { box.disabled = false; } };
+/** Unter Windows heissen die Dinge anders, und eine Sandbox gibt es dort nicht. */
+function windowsTexts() {
+  $('#mac legend').textContent = 'Windows'; $('#sandbox-part').hidden = true;
+  for (const [id, text] of [['keychain-text', 'Zugänge mit deinem Windows-Konto verschlüsseln'], ['desktop-text', 'Mitteilungen in Windows zeigen'], ['autostart-text', 'Mit Windows starten, auch nach einem Absturz'], ['autostart-note', 'Gilt ab der nächsten Anmeldung. Tests laufen unter Windows ohne Sandbox. Trage darum nur eigene Projekte ein.']]) $(`#${id}`).textContent = text;
+  document.querySelector('[name=path][list=found]').placeholder = 'C:\\Users\\name\\Developer\\Redion';
+}
+$('#autostart').onchange = async e => { const box = e.target; box.disabled = true; try { box.checked = (await api('POST', 'autostart', {on: box.checked})).on; toast(box.checked ? `RED Loop startet jetzt mit ${boot.settings.win ? 'Windows' : 'dem Mac'}` : 'Automatischer Start ist aus'); } catch (error) { box.checked = !box.checked; toast(error.message); } finally { box.disabled = false; } };
 async function runCheck() {
   $('#check-note').textContent = 'Wird geprüft'; let list; try { ({list} = await api('GET', 'check')); } catch (error) { $('#check-note').textContent = 'Prüfung fehlgeschlagen'; throw error; }
   const bad = list.filter(x => !x.ok), must = bad.filter(x => x.need); $('#check-note').textContent = must.length ? `${must.length} ${must.length === 1 ? 'wichtiger Punkt fehlt' : 'wichtige Punkte fehlen'}` : bad.length ? `Bereit. ${bad.length} ${bad.length === 1 ? 'Zusatz ist' : 'Zusätze sind'} nicht eingerichtet` : 'Alles ist bereit';

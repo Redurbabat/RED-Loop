@@ -26,10 +26,12 @@ import {keepAwake, measure} from './lib/system.mjs';
 import {actor} from './lib/smart.mjs';
 import {cleanHosts} from './lib/gate.mjs';
 import {Passkeys} from './lib/passkey.mjs';
-import {autostartOn, checkSetup, notifyDesktop, setAutostart} from './lib/mac.mjs';
+import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} from './lib/mac.mjs';
+import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
 const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
 
@@ -38,7 +40,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   let homeCode = null, homeLast = null; const passkeys = new Passkeys(hub.config.passkeys);
   const hostName = host => host.replace(/:\d+$/, '').toLowerCase(), device = agent => /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Mac/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : 'Browser';
   /** Ist Face ID oder Touch ID eingerichtet, geht ohne Bestätigung nichts nach aussen. */
-  const confirmed = (purpose, proof, {host, origin}) => { if (!passkeys.list.length) return; if (!passkeys.host(hostName(host)).length) throw fail(403, 'Unter dieser Adresse ist Face ID oder Touch ID nicht eingerichtet. Bitte in den Einstellungen nachholen'); if (!proof) throw fail(403, 'Bitte mit Face ID oder Touch ID bestätigen'); const key = passkeys.check(proof, purpose, {host: hostName(host), origin}); actor.getStore().by += `, bestätigt mit ${key.name}`; hub.store.saveConfig(); };
+  const confirmed = (purpose, proof, {host, origin}) => { if (!passkeys.list.length) return; if (!passkeys.host(hostName(host)).length) throw fail(403, `Unter dieser Adresse ist ${BIO} nicht eingerichtet. Bitte in den Einstellungen nachholen`); if (!proof) throw fail(403, `Bitte mit ${BIO} bestätigen`); const key = passkeys.check(proof, purpose, {host: hostName(host), origin}); actor.getStore().by += `, bestätigt mit ${key.name}`; hub.store.saveConfig(); };
   const {config} = hub, session = createHmac('sha256', config.token).update('red-loop-session').digest('hex');
   const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
   const streams = new Set();
@@ -54,7 +56,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
   }, 2500); meter.unref();
 
-  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, fallback: config.fallback, autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, mac: process.platform === 'darwin', remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
+  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, fallback: config.fallback, autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, mac: process.platform === 'darwin', win: isWin, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
     const time = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (b.night) { if (!time(b.night.start) || !time(b.night.end) || b.night.start === b.night.end) throw fail(400, 'Bitte gültige, verschiedene Uhrzeiten eingeben'); }
@@ -69,7 +71,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (b.skillFolders !== undefined && !(Array.isArray(b.skillFolders) && b.skillFolders.length <= 10 && b.skillFolders.every(f => typeof f === 'string' && path.isAbsolute(expandHome(f))))) throw fail(400, 'Skill-Ordner bitte mit ganzem Pfad angeben');
     if (b.reposDir !== undefined && !(typeof b.reposDir === 'string' && path.isAbsolute(expandHome(b.reposDir.trim())))) throw fail(400, 'Ordner für GitHub bitte mit ganzem Pfad angeben');
     const hosts = b.net && cleanHosts(b.net.hosts); if (b.net && !['offen', 'liste', 'zu'].includes(b.net.mode)) throw fail(400, 'Unbekannte Wahl fürs Internet');
-    if (typeof b.keychain === 'boolean' && b.keychain !== config.keychain) { if (b.keychain && process.platform !== 'darwin') throw fail(400, 'Den Schlüsselbund gibt es nur auf dem Mac'); await hub.store.useKeychain(b.keychain); }
+    if (typeof b.keychain === 'boolean' && b.keychain !== config.keychain) { if (b.keychain && process.platform !== 'darwin' && !isWin) throw fail(400, 'Das gibt es nur auf Mac und Windows'); await hub.store.useKeychain(b.keychain); }
     if (b.net) config.net = {mode: b.net.mode, hosts};
     if (b.skillFolders) { config.skillFolders = b.skillFolders.map(expandHome); hub.skillCache = null; } if (b.reposDir) config.reposDir = b.reposDir.trim();
     if (b.night) Object.assign(config.night, {enabled: Boolean(b.night.enabled), start: b.night.start, end: b.night.end, importIssues: Boolean(b.night.importIssues)});
@@ -165,7 +167,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/engines/refresh': () => hub.refreshEngines(),
     'POST /api/telegram/test': async () => { if (!await telegram.send('RED Loop ist verbunden.')) throw fail(400, 'Nachricht konnte nicht gesendet werden. Schlüssel und Chat-Nummer prüfen'); },
     'GET /api/repos/find': async () => ({found: (await findRepos()).filter(f => !hub.state.projects.some(p => p.path === f))}),
-    'POST /api/projects': ({body}) => { if (typeof body.path !== 'string' || !path.isAbsolute(body.path)) throw fail(400, 'Bitte den ganzen Pfad angeben, zum Beispiel /Users/name/Developer/Redion'); return hub.addProject(body); },
+    'POST /api/projects': ({body}) => { if (typeof body.path !== 'string' || !path.isAbsolute(body.path)) throw fail(400, `Bitte den ganzen Pfad angeben, zum Beispiel ${isWin ? 'C:\\Users\\name\\Developer\\Redion' : '/Users/name/Developer/Redion'}`); return hub.addProject(body); },
     'PUT /api/projects/:id': ({id, body}) => hub.updateProject(id, body),
     'DELETE /api/projects/:id': ({id}) => hub.removeProject(id),
     'GET /api/projects/:id/status': ({id}) => repoStatus(hub.project(id).path),
@@ -276,7 +278,7 @@ async function main() {
   const port = Number(process.env.RED_LOOP_PORT || 7878), home = process.env.RED_LOOP_HOME || path.join(homedir(), '.red-loop');
   const store = await openStore(home), hub = new Hub(store);
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
-  const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error('Freigaben gehen nur im Dashboard, mit Face ID oder Touch ID'); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
+  const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error(`Freigaben gehen nur im Dashboard, mit ${BIO}`); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
     if (text === '/weiter') { await hub.pauseAll(false); return 'Es geht weiter.'; }
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
@@ -287,19 +289,21 @@ async function main() {
   const server = createServer({hub, telegram, port});
   server.on('error', async error => {
     // Läuft RED Loop schon im Hintergrund, öffnet der Doppelklick einfach das Dashboard.
-    if (error.code === 'EADDRINUSE' && process.env.RED_LOOP_OPEN && await fetch(`http://127.0.0.1:${port}/api/boot`).then(async r => r.status === 401 && (await r.json()).error === 'Bitte anmelden', () => false)) { console.log('RED Loop läuft schon, das Dashboard wird geöffnet.'); if (process.platform === 'darwin') await run('open', [`http://127.0.0.1:${port}/#token=${store.config.token}`]); process.exit(0); }
+    if (error.code === 'EADDRINUSE' && process.env.RED_LOOP_OPEN && await fetch(`http://127.0.0.1:${port}/api/boot`).then(async r => r.status === 401 && (await r.json()).error === 'Bitte anmelden', () => false)) { console.log('RED Loop läuft schon, das Dashboard wird geöffnet.'); await openDashboard(`http://127.0.0.1:${port}/#token=${store.config.token}`); process.exit(0); }
      console.error(error.code === 'EADDRINUSE' ? `Port ${port} ist belegt. Läuft RED Loop schon?` : error.message); process.exit(1); });
   // Nur dieser Rechner. Das iPhone kommt über einen privaten Tunnel, siehe docs/mac-hub.md.
   server.listen(port, '127.0.0.1', () => {
     const link = `http://127.0.0.1:${port}/#token=${store.config.token}`;
     if (!process.env.RED_LOOP_QUIET) console.log(`\nRED Loop läuft. Diesen Link nur selbst benutzen:\n\n  ${link}\n\nBeenden mit Ctrl+C.\n`);
-    if (process.env.RED_LOOP_OPEN && process.platform === 'darwin') run('open', [link]);
+    if (process.env.RED_LOOP_OPEN) openDashboard(link);
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
     let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
   const quit = async () => { keepAwake(false); telegram.stop(); await store.saveState().catch(() => {});
     // Ohne Pause dazwischen, sonst würde der abgebrochene Schritt noch als Fehler gespeichert.
     killAll(); process.exit(0); };
-  process.on('SIGINT', quit); process.on('SIGTERM', quit);
+  // SIGHUP kommt, wenn jemand das Fenster schliesst. Sonst liefen angefangene Programme weiter.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', ...(isWin ? ['SIGBREAK'] : [])]) process.on(signal, quit);
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+const started = process.argv[1] ? pathToFileURL(process.argv[1]).href : '';
+if (isWin ? import.meta.url.toLowerCase() === started.toLowerCase() : import.meta.url === started) await main();

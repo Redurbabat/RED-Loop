@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import {killTree, launch, plainCommand} from './windows.mjs';
 
 const VERSION = '2025-06-18', NAME = /^[\w.-]{1,100}$/;
 /** Teilt einen Befehl in Programm und Angaben. Es läuft keine Shell. */
@@ -6,6 +7,7 @@ export function splitCommand(text) {
   const parts = [...text.matchAll(/(?:[^\s"']+|"([^"]*)"|'([^']*)')+/g)].map(m => m[0].replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b));
   return {command: parts[0], args: parts.slice(1)};
 }
+const plain = text => { const {command, args} = splitCommand(text); return plainCommand(command, args); };
 const privateHost = host => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[\w-]+\.local|[\w.-]+\.ts\.net)$/i.test(host);
 export function cleanApp(b, old = null) {
   const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '', type = b.type === 'command' ? 'command' : 'url', app = {name: text(b.name, 40), type, tools: old?.tools ?? null};
@@ -66,8 +68,8 @@ function overHttp(app, signal) {
 }
 function overStdio(app, timeout) {
   const {command, args} = splitCommand(app.command), open = new Map(); let id = 0, rest = '', dead = null;
-  const child = spawn(command, args, {env: {...process.env, ...app.env}, detached: true, stdio: ['pipe', 'pipe', 'ignore']});
-  const stop = signal => { try { process.kill(-child.pid, signal); } catch { /* schon beendet */ } };
+  const env = {...process.env, ...app.env}, start = launch(command, args, env); if (!start) throw new Error(`«${command}» lässt sich nicht starten`);
+  const child = spawn(start.command, start.args, {env, ...start.options, stdio: ['pipe', 'pipe', 'ignore']}), stop = signal => killTree(child, signal);
   const fail = text => { dead ??= new Error(text); for (const {no} of open.values()) no(dead); open.clear(); };
   const timer = setTimeout(() => { fail('Keine Antwort'); stop('SIGKILL'); }, timeout);
   child.once('error', () => fail(`«${command}» lässt sich nicht starten`)); child.once('close', () => fail('Das Programm hat sich beendet')); child.stdin.on('error', () => {});
@@ -85,7 +87,7 @@ export function codexApps(list) {
   const args = [], env = {}, skipped = [], put = (key, name, value) => args.push('-c', `mcp_servers.${key}.${name}=${JSON.stringify(value)}`);
   for (const [i, {key, app, tools}] of list.entries()) {
     if (app.type === 'url') { put(key, 'url', app.url); if (app.token) { env[`RED_LOOP_APP_${i}`] = app.token; put(key, 'bearer_token_env_var', `RED_LOOP_APP_${i}`); } }
-    else { const own = Object.entries(app.env ?? {}); if (own.some(([k, v]) => /^(PATH|HOME|CODEX_|OPENAI_|DYLD_|LD_)/.test(k) || k in env && env[k] !== v)) { skipped.push(app.name); continue; } const {command, args: rest} = splitCommand(app.command); Object.assign(env, Object.fromEntries(own)); put(key, 'command', command); put(key, 'args', rest); if (own.length) put(key, 'env_vars', own.map(([k]) => k)); }
+    else { const own = Object.entries(app.env ?? {}); if (own.some(([k, v]) => /^(PATH|HOME|CODEX_|OPENAI_|DYLD_|LD_)/.test(k) || k in env && env[k] !== v)) { skipped.push(app.name); continue; } const {command, args: rest} = plain(app.command); Object.assign(env, Object.fromEntries(own)); put(key, 'command', command); put(key, 'args', rest); if (own.length) put(key, 'env_vars', own.map(([k]) => k)); }
     // Erlaubt hat der Besitzer jedes Werkzeug schon einzeln. Ohne Fenster könnte Codex sonst niemanden fragen.
     put(key, 'enabled_tools', tools); put(key, 'default_tools_approval_mode', 'approve');
   }
@@ -97,7 +99,7 @@ export function appAccess(apps, readOnly = false) {
   for (const app of apps) {
     const allowed = (app.tools ?? []).filter(t => !readOnly || app.reads?.includes(t)); if (!allowed.length) continue;
     const key = `${app.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'app'}-${app.id.slice(0, 4)}`;
-    servers[key] = app.type === 'url' ? {type: 'http', url: app.url, ...(app.token ? {headers: {Authorization: `Bearer ${app.token}`}} : {})} : {type: 'stdio', ...splitCommand(app.command), env: app.env ?? {}};
+    servers[key] = app.type === 'url' ? {type: 'http', url: app.url, ...(app.token ? {headers: {Authorization: `Bearer ${app.token}`}} : {})} : {type: 'stdio', ...plain(app.command), env: app.env ?? {}};
     list.push({key, app, tools: allowed}); tools.push(...allowed.map(t => `mcp__${key}__${t}`));
   }
   return tools.length ? {config: {mcpServers: servers}, tools, list} : null;

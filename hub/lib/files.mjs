@@ -1,11 +1,13 @@
 import {open, readFile, readdir, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import {oddName} from './windows.mjs';
 
 const HIDDEN = /^(\.git|node_modules|\.DS_Store|DerivedData|\.env.*|\.dev\.vars.*|.*\.(pem|key|p8|p12|mobileprovision))$/i;
 
 async function resolveInside(root, relative) {
   const parts = relative.split('/').filter(Boolean);
+  if (parts.some(p => p.split('\\').some(x => oddName(x)))) throw new Error('Dieser Pfad ist gesperrt');
   const target = await realpath(path.join(root, ...parts)), inside = path.relative(root, target);
   if (inside.startsWith('..') || path.isAbsolute(inside) || [...parts, ...inside.split(path.sep)].some(p => HIDDEN.test(p))) throw new Error('Dieser Pfad ist gesperrt');
   return target;
@@ -44,6 +46,6 @@ export async function findRepos(home = os.homedir()) {
     if (entries.some(e => e.name === '.git')) return void found.push(folder);
     if (depth) for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' && found.length < 60) await look(path.join(folder, e.name), depth - 1);
   };
-  for (const name of ['Developer', 'Projects', 'Projekte', 'Code', 'GitHub', 'repos', 'Documents', 'Desktop']) await look(path.join(home, name), 2);
+  for (const name of ['Developer', 'Projects', 'Projekte', 'Code', 'GitHub', 'repos', 'source', 'Documents', 'Desktop', 'OneDrive']) await look(path.join(home, name), 2);
   return found;
 }

@@ -180,6 +180,7 @@
       <p class="hint">Erscheint unter Auswertung und kommt über Telegram, wenn es eingerichtet ist.</p>
     </fieldset>
     <fieldset id="mac"><legend>Mac</legend>
+      <div id="sandbox-part">
       <label class="check"><input type="checkbox" name="sandbox"><span>Tests in einer Sandbox ausführen</span></label>
       <div class="row"><button type="button" id="sandbox-test">Sandbox ausprobieren</button></div>
       <ul id="sandbox-result" class="plain hint" role="status" hidden></ul>
@@ -187,10 +188,11 @@
       <label>Internet für Befehle aus Projekten<select name="netMode"><option value="offen">Offen</option><option value="liste">Nur Paket-Server und erlaubte Seiten</option><option value="zu">Ganz gesperrt</option></select></label>
       <label id="net-hosts">Zusätzlich erlaubte Seiten, eine pro Zeile<textarea name="netHosts" rows="2" spellcheck="false" autocapitalize="none" placeholder="api.beispiel.ch"></textarea></label>
       <p class="hint">Gilt nur zusammen mit der Sandbox. Gesperrte Seiten stehen im Protokoll auf der Übersicht.</p>
-      <label class="check"><input type="checkbox" name="keychain"><span>Zugänge im Mac-Schlüsselbund schützen</span></label>
-      <label class="check"><input type="checkbox" name="desktop"><span>Mitteilungen auf dem Mac zeigen</span></label>
-      <label class="check"><input type="checkbox" id="autostart"><span>Mit dem Mac starten, auch nach einem Absturz</span></label>
-      <p class="hint">Wirkt sofort. Liegt RED Loop unter Dokumente oder Schreibtisch, kann macOS den Start blockieren. Besser ist ein Ordner wie Developer.</p>
+      </div>
+      <label class="check"><input type="checkbox" name="keychain"><span id="keychain-text">Zugänge im Mac-Schlüsselbund schützen</span></label>
+      <label class="check"><input type="checkbox" name="desktop"><span id="desktop-text">Mitteilungen auf dem Mac zeigen</span></label>
+      <label class="check"><input type="checkbox" id="autostart"><span id="autostart-text">Mit dem Mac starten, auch nach einem Absturz</span></label>
+      <p class="hint" id="autostart-note">Wirkt sofort. Liegt RED Loop unter Dokumente oder Schreibtisch, kann macOS den Start blockieren. Besser ist ein Ordner wie Developer.</p>
     </fieldset>
     <fieldset><legend>iPhone</legend>
       <label>Private Adresse dieses Rechners<input name="remoteHost" placeholder="macbook.beispiel.ts.net" spellcheck="false" autocapitalize="none"></label>

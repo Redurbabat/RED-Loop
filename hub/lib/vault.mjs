@@ -1,5 +1,6 @@
 import {createCipheriv, createDecipheriv, randomBytes} from 'node:crypto';
 import {run} from './exec.mjs';
+import {accountRing, isWin} from './windows.mjs';
 
 const SERVICE = 'RED Loop', ACCOUNT = 'red-loop';
 export const seal = (key, data) => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv); return Buffer.concat([iv, c.update(data), c.final(), c.getAuthTag()]); };
@@ -10,6 +11,7 @@ export const keychain = {
   async read() { const r = await run('/usr/bin/security', ['find-generic-password', '-a', ACCOUNT, '-s', SERVICE, '-w'], {timeout: 60_000}); const text = r.out.trim(); return r.code === 0 && /^[0-9a-f]{64}$/.test(text) ? Buffer.from(text, 'hex') : null; },
   async write(key) { const r = await run('/usr/bin/security', ['-i'], {timeout: 60_000, input: `add-generic-password -U -a ${ACCOUNT} -s "${SERVICE}" -w ${key.toString('hex')}\n`}); if (r.code !== 0) throw new Error('Der Schlüsselbund nimmt den Schlüssel nicht an'); },
 };
+export const keychainFor = home => isWin ? accountRing(home, run) : keychain;
 const SPOTS = [c => [c, 'token'], c => [c.telegram, 'botToken'], c => [c.mcp, 'token'], c => [c.homeServer, 'token'], c => [c.push, 'privateKey'], c => [c, 'backupKey'], c => [c, 'shortcutKey']];
 /** Für die Datei: alle geheimen Felder leer, dafür ein verschlüsseltes Paket. */
 export function sealConfig(config, key) {

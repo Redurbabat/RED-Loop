@@ -19,7 +19,7 @@ export const BUILTIN = [
   {id: 'tester',   label: 'Tester',            group: 'Entwicklung', does: 'Führt den Testbefehl des Projekts aus'},
   {id: 'github',   label: 'GitHub-Manager',    group: 'Verwaltung',  does: 'Eigener Branch, Push erst nach Freigabe'},
   {id: 'files',    label: 'Dateimanager',      group: 'Verwaltung',  does: 'Zeigt Projektdateien, nur lesend'},
-  {id: 'system',   label: 'Systemüberwachung', group: 'Verwaltung',  does: 'Misst CPU und RAM, hält den Mac wach'},
+  {id: 'system',   label: 'Systemüberwachung', group: 'Verwaltung',  does: 'Misst CPU und RAM, hält den Rechner wach'},
   {id: 'telegram', label: 'Telegram-Manager',  group: 'Verwaltung',  does: 'Meldet Ergebnisse, nimmt Freigaben an'},
   {id: 'walker',   label: 'App-Tester',        group: 'Entwicklung', does: 'Klickt Web-Apps selbst durch und fotografiert sie'},
   {id: 'video',    label: 'Videos',            group: 'Kreativität', does: 'Startet den Herstellungs-Befehl des Projekts'},

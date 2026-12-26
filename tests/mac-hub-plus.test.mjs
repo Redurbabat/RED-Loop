@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {program} from './mac-hub-helfer.mjs';
 import {openStore} from '../hub/lib/store.mjs';
 import {Hub, due, parseProposal} from '../hub/lib/hub.mjs';
 import {imageKind} from '../hub/lib/files.mjs';
@@ -28,8 +29,8 @@ const settle = async (hub, id, ...states) => { await until(() => states.includes
 let n = 0; const good = async (id, {write, cwd, prompt}) => { if (write) writeFileSync(path.join(cwd, 'a.txt'), `neu ${n++}\n`); return {ok: true, text: /BEFUND/.test(prompt) ? 'BEFUND: OK' : 'Erledigt'}; };
 /** Stellt ein Programm nach, das hier fehlt. */
 function fake(t, dir, tools) {
-  const bin = path.join(dir, 'bin'), old = process.env.PATH; mkdirSync(bin, {recursive: true}); for (const [name, body] of Object.entries(tools)) { writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(path.join(bin, name), 0o755); }
-  process.env.PATH = `${bin}:${old}`; t.after(() => { process.env.PATH = old; });
+  const bin = path.join(dir, 'bin'), old = process.env.PATH; mkdirSync(bin, {recursive: true}); for (const [name, body] of Object.entries(tools)) program(bin, name, body);
+  process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; });
 }
 
 test('Zwei Projekte laufen gleichzeitig, im selben Projekt läuft nur ein Auftrag', async t => {

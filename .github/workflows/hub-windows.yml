@@ -1,0 +1,30 @@
+# Prüft die lokale Steuerzentrale auf einem echten Windows. Braucht keine Pakete und keine Geheimnisse.
+name: RED Loop hub on Windows
+on:
+  push:
+    paths:
+      - 'hub/**'
+      - 'tests/mac-hub*'
+      - 'RED-Loop-Windows.cmd'
+      - '.github/workflows/hub-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hub:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hub tests
+        shell: cmd
+        run: node --test --test-reporter=spec "tests/mac-hub*.test.mjs"

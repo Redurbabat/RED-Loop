@@ -16,7 +16,7 @@ import {parseCrash} from '../hub/lib/crash.mjs';
 import {profile} from '../hub/lib/sandbox.mjs';
 import {homeUrl} from '../hub/lib/home.mjs';
 import {claudeArgs} from '../hub/lib/engines.mjs';
-import {app, edge, good, node, settle, setup, sh, skill, until} from './mac-hub-helfer.mjs';
+import {app, edge, good, node, program, settle, setup, sh, skill, until} from './mac-hub-helfer.mjs';
 
 test('Skills: Kopf lesen, finden und passend wählen, fremde Projekte bleiben draussen', async t => {
   assert.deepEqual(readHead('---\nname: "x"\ndescription: >\n  eins\n  zwei\nother: 1\n---\nInhalt'), {name: 'x', does: 'eins zwei', body: 'Inhalt'}); assert.equal(readHead('ohne Kopf'), null);
@@ -108,8 +108,8 @@ test('RED Loop als MCP-Server: eigener Schlüssel, Schreiben extra, Freigeben ni
 });
 test('GitHub: Anmeldung mit Code, Repos holen und nur einmal einfügen', async t => {
   const {hub, dir} = await setup(t, good), far = app(dir, 'fern'), bin = path.join(dir, 'bin'), old = process.env.PATH; mkdirSync(bin);
-  writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n"api user --jq .login") [ -f ${dir}/ok ] && echo redur || exit 1;;\n*"auth login"*) echo "! First copy your one-time code: AB12-CD34"; sleep 0.4; touch ${dir}/ok;;\n*setup-git*) ;;\n*user/repos*) echo '[{"name":"redur/fern","private":true,"pushed":"2026-01-01T00:00:00Z","does":null}]';;\n*) exit 1;;\nesac\n`); chmodSync(path.join(bin, 'gh'), 0o755);
-  process.env.PATH = `${bin}:${old}`; t.after(() => { process.env.PATH = old; }); writeFileSync(path.join(dir, 'gitconfig'), `[url "${far}"]\n\tinsteadOf = https://github.com/redur/fern.git\n`); hub.config.reposDir = path.join(dir, 'repos');
+  program(bin, 'gh', `case "$*" in\n"api user --jq .login") [ -f '${dir}/ok' ] && echo redur || exit 1;;\n*"auth login"*) echo "! First copy your one-time code: AB12-CD34"; sleep 0.4; touch '${dir}/ok';;\n*setup-git*) ;;\n*user/repos*) echo '[{"name":"redur/fern","private":true,"pushed":"2026-01-01T00:00:00Z","does":null}]';;\n*) exit 1;;\nesac`);
+  process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; }); writeFileSync(path.join(dir, 'gitconfig'), `[url "${far.replaceAll(path.sep, '/')}"]\n\tinsteadOf = https://github.com/redur/fern.git\n`); hub.config.reposDir = path.join(dir, 'repos');
   const oldEnv = process.env.GIT_CONFIG_GLOBAL; process.env.GIT_CONFIG_GLOBAL = path.join(dir, 'gitconfig'); t.after(() => { if (oldEnv === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = oldEnv; });
   const {GitHub} = await import('../hub/lib/github.mjs?neu'), gh = new GitHub(hub.config); assert.equal((await gh.status()).user, null); assert.equal((await gh.signIn()).code, 'AB12-CD34'); await until(() => !gh.login); assert.equal((await gh.status()).user, 'redur'); assert.equal((await gh.repos())[0].name, 'redur/fern');
   const folder = await gh.fetch('redur/fern'); assert.ok(existsSync(path.join(folder, 'a.js'))); assert.match(readFileSync(path.join(folder, '.git/config'), 'utf8'), /auth git-credential/); await assert.rejects(gh.fetch('../../etc'), /Unbekannt/);

@@ -43,7 +43,7 @@ export async function addWorktree(root, folder, wanted, start = 'HEAD') {
 }
 export async function removeWorktree(root, folder, branch) {
   await run('git', ['worktree', 'remove', '--force', folder], {cwd: root});
-  await rm(folder, {recursive: true, force: true});
+  await rm(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
   await run('git', ['worktree', 'prune'], {cwd: root});
   if (branch) await run('git', ['branch', '-D', branch], {cwd: root});
 }

@@ -15,7 +15,7 @@ import {createServer} from '../hub/server.mjs';
 const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
 async function setup(t, engine, {remote = true, project = {}, now} = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'red-hub-')), root = path.join(dir, 'app'), origin = path.join(dir, 'origin.git');
-  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}));
   execFileSync('git', ['init', '-q', '-b', 'main', root]);
   for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false']]) sh(root, 'config', k, v);
   writeFileSync(path.join(root, 'a.txt'), 'alt\n'); sh(root, 'add', '-A'); sh(root, 'commit', '-qm', 'Start');
@@ -96,7 +96,7 @@ test('Neustart setzt einen unterbrochenen Auftrag wieder in die Warteschlange', 
   const {hub, p, dir, store} = await setup(t, good()); hub.state.paused = true;
   const {id} = await hub.addTask({text: 'x', project: p.id}); hub.task(id).status = 'laeuft'; await store.saveState();
   assert.equal(new Hub(await openStore(path.join(dir, 'home'))).task(id).status, 'wartet');
-  assert.equal(statSync(path.join(dir, 'home/config.json')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(statSync(path.join(dir, 'home/config.json')).mode & 0o777, 0o600);
 });
 
 test('Nachtfenster über Mitternacht, Nachtaufträge warten und melden am Morgen', async t => {

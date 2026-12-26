@@ -1,22 +1,23 @@
 import {spawn} from 'node:child_process';
+import {isWin, killTree, launch} from './windows.mjs';
 
 const running = new Set();
-const killTree = (child, signal) => { try { process.kill(-child.pid, signal); } catch { /* schon beendet */ } };
-export const killAll = () => { for (const child of running) killTree(child, 'SIGKILL'); };
+export const killAll = () => { for (const child of running) killTree(child, 'SIGKILL', true); };
 
 /** Startet ein Programm in eigener Prozessgruppe, damit Stopp auch Unterprozesse trifft. Wirft nie. */
 export function run(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, onLine, maxOutput = 2_000_000} = {}) {
   return new Promise(resolve => {
     let out = '', rest = '', reason = null, timer, hard;
-    let child;
-    try { child = spawn(command, args, {cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe']}); }
+    let child; const start = launch(command, args, env);
+    if (!start) return resolve({code: -1, out: '', reason: 'start', error: `${command} ist nicht installiert`});
+    try { child = spawn(start.command, start.args, {cwd, env, ...start.options, stdio: ['pipe', 'pipe', 'pipe']}); }
     catch (error) { return resolve({code: -1, out: '', reason: 'start', error: error.message}); }
     running.add(child);
-    const stop = why => { reason ??= why; killTree(child, 'SIGTERM'); hard ??= setTimeout(() => killTree(child, 'SIGKILL'), 4000); };
+    const stop = why => { reason ??= why; killTree(child, 'SIGTERM'); hard ??= setTimeout(() => { killTree(child, 'SIGKILL'); if (isWin) { child.stdout.destroy(); child.stderr.destroy(); } }, 4000); };
     const abort = () => stop('stopped');
     const finish = result => {
       clearTimeout(timer); clearTimeout(hard); signal?.removeEventListener('abort', abort);
-      if (reason) killTree(child, 'SIGKILL');
+      if (reason && !isWin) killTree(child, 'SIGKILL');
       running.delete(child);
       if (rest) onLine?.(rest);
       resolve(result);

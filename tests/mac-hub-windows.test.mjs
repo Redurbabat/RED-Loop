@@ -1,0 +1,62 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {run} from '../hub/lib/exec.mjs';
+import {readCode, safePath} from '../hub/lib/drafts.mjs';
+import {AWAKE, TOAST, accountRing, behindShim, findProgram, isWin, killTree, launch, oddName, powershell, shellFile, startScript, winAutostart} from '../hub/lib/windows.mjs';
+
+const only = {skip: isWin ? false : 'nur unter Windows', timeout: 120_000}, ROOT = fileURLToPath(new URL('..', import.meta.url));
+const box = t => { const dir = mkdtempSync(path.join(tmpdir(), 'red win & ü-')); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 200})); return dir; };
+const until = async (check, what) => { for (let i = 0; i < 300; i++) { if (await check()) return; await new Promise(r => setTimeout(r, 100)); } throw new Error(`${what} nicht erreicht`); };
+const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+test('Programme suchen: nur im PATH, nie im Arbeitsordner', () => {
+  const env = {Path: 'C:\\A;.;"C:\\B b"', USERPROFILE: 'C:\\U', APPDATA: 'C:\\U\\R', SystemRoot: 'C:\\Windows'}, has = (...list) => f => list.includes(f);
+  assert.equal(findProgram('git', env, has('git.exe', '.\\git.exe', 'C:\\B b\\git.exe')), 'C:\\B b\\git.exe'); assert.equal(findProgram('git', env, has('git.exe', '.\\git.exe')), null); assert.equal(findProgram('.\\git', env, () => true), null);
+  assert.equal(findProgram('claude', env, has('C:\\U\\.local\\bin\\claude.exe')), 'C:\\U\\.local\\bin\\claude.exe'); assert.equal(findProgram('codex', env, has('C:\\U\\R\\npm\\codex.cmd')), 'C:\\U\\R\\npm\\codex.cmd');
+  assert.equal(launch('fehlt', [], env, {win: true, exists: () => false}), null); assert.deepEqual(launch('x', ['a'], env, {win: false}), {command: 'x', args: ['a'], options: {detached: true}});
+  assert.deepEqual(launch('git', ['status'], env, {win: true, exists: has('C:\\A\\git.exe')}).args, ['-c', 'core.longpaths=true', 'status']);
+});
+test('Hinter npm-Dateien wird das echte Programm gestartet', () => {
+  const js = 'C:\\n\\node_modules\\@openai\\codex\\bin\\codex.js', text = '@ECHO off\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n';
+  assert.deepEqual(behindShim('C:\\n\\codex.cmd', {read: () => text, exists: f => f === js}), {command: process.execPath, args: [js]});
+  assert.deepEqual(behindShim('C:\\n\\claude.cmd', {read: () => '"%~dp0\\node_modules\\c\\claude.exe" %*', exists: f => f.endsWith('claude.exe')}), {command: 'C:\\n\\node_modules\\c\\claude.exe', args: []});
+  assert.equal(behindShim('C:\\n\\x.cmd', {read: () => 'echo hallo', exists: () => false}), null);
+});
+test('Gefährliche Windows-Namen und Zeilenenden', () => {
+  for (const x of ['a.pem::$DATA', 'GIT~1', '.git.', '.git ']) assert.ok(oddName(x, true), x); for (const x of ['a.js', '..', 'ü b.ts', '.github']) assert.ok(!oddName(x, true), x); assert.equal(safePath('a\\b.js'), 'a/b.js');
+  assert.equal(readCode('<<<<<<< SUCHEN\nb\nc\n=======\nd\n>>>>>>> ERSETZEN', 'a\r\nb\r\nc\r\n').text, 'a\r\nd\r\n');
+  const s = startScript({node: "C:\\it's\\node.exe", server: 'C:\\s.mjs', home: 'C:\\h', port: 7}); assert.ok(s.startsWith('\ufeff') && s.includes("'C:\\it''s\\node.exe'"));
+});
+
+test('Windows: Befehle laufen in der Shell von Git', only, async t => {
+  const dir = box(t); assert.ok(shellFile()); const r = await run(shellFile(), ['-c', 'echo "$WORT ü" && echo x > "$ZIEL/a.txt" && npm --version'], {cwd: dir, env: {...process.env, WORT: 'hallo', ZIEL: dir}});
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /hallo ü/); assert.ok(existsSync(path.join(dir, 'a.txt'))); assert.equal((await run('gibt-es-nicht', [])).reason, 'start');
+  writeFileSync(path.join(dir, 'whoami.cmd'), '@echo falsch'); assert.doesNotMatch((await run('whoami', [], {cwd: dir})).out, /falsch/);
+});
+test('Windows: Sonderzeichen kommen heil durch cmd-Dateien', only, async t => {
+  const dir = box(t), args = ['a b', '"zitat"', '100%PATH%', 'x&calc', 'a^b|c>d<e', '(k)!', 'ende\\', '']; writeFileSync(path.join(dir, 'zeig.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)))'); writeFileSync(path.join(dir, 'zeig.cmd'), `@node "%~dp0zeig.mjs" %*\r\n`);
+  const env = {...process.env, PATH: `${dir};${process.env.PATH}`}; const start = launch('zeig', args, env); assert.ok(start.options.windowsVerbatimArguments); const r = await run('zeig', args, {env}); assert.deepEqual(JSON.parse(r.out), args);
+});
+test('Windows: Stopp beendet auch Unterprogramme', only, async t => {
+  const dir = box(t), stop = new AbortController(), file = path.join(dir, 'pid'); writeFileSync(path.join(dir, 'kind.mjs'), `import {writeFileSync} from 'node:fs';writeFileSync(${JSON.stringify(file)},String(process.pid));setInterval(()=>{},1000)`);
+  const going = run(shellFile(), ['-c', 'node kind.mjs; echo danach'], {cwd: dir, signal: stop.signal}); await until(() => existsSync(file) && readFileSync(file, 'utf8'), 'Start'); const pid = Number(readFileSync(file, 'utf8')); assert.ok(alive(pid)); stop.abort(); assert.equal((await going).reason, 'stopped'); await until(() => !alive(pid), 'Ende');
+});
+test('Windows: Schlüssel mit dem Konto schützen', only, async t => {
+  const dir = box(t), ring = accountRing(dir, run), key = Buffer.alloc(32, 7); assert.equal(await ring.read(), null); await ring.write(key); assert.ok((await ring.read()).equals(key)); assert.ok(!readFileSync(path.join(dir, 'schluessel.dpapi'), 'utf8').includes(key.toString('base64')));
+});
+test('Windows: wach halten und Mitteilung', only, async () => {
+  const [command, args] = powershell(AWAKE), child = spawn(command, args, {env: {...process.env, RED_LOOP_PID: String(process.pid)}, stdio: ['ignore', 'pipe', 'pipe']}); let out = ''; child.stdout.on('data', x => out += x); child.stderr.on('data', x => out += x); await until(() => out, 'Antwort'); assert.match(out, /^wach/); child.kill();
+  const r = await run(...powershell(TOAST), {env: {...process.env, RED_LOOP_TITLE: 'Test "1"', RED_LOOP_TEXT: 'ü $x'}, timeout: 60_000}); console.log('Mitteilung:', r.code, r.out.slice(0, 400));
+});
+test('Windows: Doppelklick-Datei und automatischer Start', {...only, skip: isWin && process.env.GITHUB_ACTIONS ? false : 'nur auf dem Windows-Rechner von GitHub'}, async t => {
+  const dir = box(t), port = 7931, up = p => fetch(`http://127.0.0.1:${p}/api/boot`).then(r => r.status === 401, () => false);
+  const one = spawn(process.env.ComSpec, ['/d', '/s', '/c', `""${path.join(ROOT, 'RED-Loop-Windows.cmd')}""`], {windowsVerbatimArguments: true, stdio: 'ignore', env: {...process.env, RED_LOOP_HOME: path.join(dir, 'eins'), RED_LOOP_PORT: String(port)}}); t.after(() => killTree(one, 'SIGKILL', true)); await until(() => up(port), 'Start per Doppelklick');
+  const home = path.join(dir, 'zwei ü'); mkdirSync(home); assert.equal(await winAutostart.on(run), false); await winAutostart.set(true, {home, port: port + 1, server: path.join(ROOT, 'hub', 'server.mjs')}, run); t.after(() => winAutostart.set(false, {home}, run)); assert.equal(await winAutostart.on(run), true);
+  const line = (await run('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'RED Loop'])).out.match(/REG_SZ\s+(.+)/)[1].trim(); assert.ok(line.length <= 260, String(line.length)); const two = spawn(line, {shell: true, stdio: 'ignore'}); t.after(() => killTree(two, 'SIGKILL', true)); await until(() => up(port + 1), 'automatischer Start');
+  await winAutostart.set(false, {home}, run); assert.equal(await winAutostart.on(run), false); killTree(two, 'SIGKILL', true); killTree(one, 'SIGKILL', true);
+});

@@ -102,7 +102,7 @@ export const studio = {
     const task = await this.addTask({project: project.id, kind: 'release', text: `TestFlight: ${old.title}`, high: true, source: `testflight:${id}`, skills: [], extra: {start: old.commit}}); await this.protocol('Zu TestFlight geschickt', old); return {id: task.id};
   },
   async do_publish(task, project, signal) {
-    const command = project.release || `/bin/sh "$RED_LOOP_SCRIPT"`; if (!project.release && !canSandbox()) throw new Error('Die Übertragung zu TestFlight geht nur auf einem Mac mit Xcode');
+    const command = project.release || `sh "$RED_LOOP_SCRIPT"`; if (!project.release && !canSandbox()) throw new Error('Die Übertragung zu TestFlight geht nur auf einem Mac mit Xcode');
     // Ohne Sandbox: Zum Unterschreiben braucht Xcode deinen Schlüsselbund. Darum läuft das nur für Freigegebenes.
     const result = await this.shell(command, task, signal, {RED_LOOP_SCRIPT: TESTFLIGHT, RED_LOOP_SCHEME: project.iosScheme ?? ''}, 2 * 3_600_000, true); if (signal.aborted) return {status: 'gestoppt'};
     await repo.cleanup(task.worktree); if (result.code !== 0) throw new Error(`Nicht übertragen: ${result.out.trim().slice(-300)}`); task.out.research = 'Die App ist bei Apple. Nach etwa 10 bis 30 Minuten erscheint sie in TestFlight.'; return null;

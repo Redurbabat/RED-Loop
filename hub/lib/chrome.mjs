@@ -3,20 +3,22 @@ import {accessSync, constants} from 'node:fs';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {homedir, tmpdir} from 'node:os';
 import path from 'node:path';
+import {isWin, killTree} from './windows.mjs';
 
 /** Steuert den Chrome, der schon auf dem Rechner ist: unsichtbar, mit leerem Profil, ohne deine Anmeldungen. */
 const APPS = ['Google Chrome', 'Chromium', 'Microsoft Edge', 'Brave Browser'];
+const WIN = ['Google\\Chrome\\Application\\chrome.exe', 'Chromium\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe', 'BraveSoftware\\Brave-Browser\\Application\\brave.exe'];
 export function findChrome(env = process.env) {
-  const list = [env.RED_LOOP_CHROME, ...APPS.flatMap(a => ['/Applications', path.join(homedir(), 'Applications')].map(d => `${d}/${a}.app/Contents/MacOS/${a}`)), '/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
+  const list = isWin ? [env.RED_LOOP_CHROME, ...WIN.flatMap(a => [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean).map(d => path.join(d, a)))].filter(Boolean) : [env.RED_LOOP_CHROME, ...APPS.flatMap(a => ['/Applications', path.join(homedir(), 'Applications')].map(d => `${d}/${a}.app/Contents/MacOS/${a}`)), '/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].filter(Boolean);
   return list.find(f => { try { accessSync(f, constants.X_OK); return true; } catch { return false; } }) ?? null;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export async function openChrome({signal, file = findChrome()} = {}) {
-  if (!file) throw new Error('Dafür braucht es Google Chrome auf diesem Rechner');
-  const profile = await mkdtemp(path.join(tmpdir(), 'red-chrome-')), child = spawn(file, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', '--use-mock-keychain', '--password-store=basic', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank'], {detached: true, stdio: ['ignore', 'ignore', 'pipe']});
+  if (!file) throw new Error('Dafür braucht es Google Chrome oder Microsoft Edge auf diesem Rechner');
+  const profile = await mkdtemp(path.join(tmpdir(), 'red-chrome-')), child = spawn(file, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', '--use-mock-keychain', '--password-store=basic', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank'], {detached: !isWin, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']});
   let socket, closed = false, id = 0; const open = new Map(), heard = new Set();
-  const close = async () => { if (closed) return; closed = true; signal?.removeEventListener('abort', close); socket?.close(); for (const {no} of open.values()) no(new Error('Chrome wurde beendet')); open.clear(); try { process.kill(-child.pid, 'SIGKILL'); } catch { /* schon beendet */ } await sleep(50); await rm(profile, {recursive: true, force: true, maxRetries: 8, retryDelay: 100}).catch(() => {}); };
+  const close = async () => { if (closed) return; closed = true; signal?.removeEventListener('abort', close); socket?.close(); for (const {no} of open.values()) no(new Error('Chrome wurde beendet')); open.clear(); killTree(child, 'SIGKILL', isWin); await sleep(50); await rm(profile, {recursive: true, force: true, maxRetries: 8, retryDelay: 100}).catch(() => {}); };
   try {
     const address = await new Promise((yes, no) => { let text = ''; const timer = setTimeout(() => no(new Error('Chrome startet nicht')), 30_000); child.once('error', no); child.once('exit', () => no(new Error('Chrome hat sich beendet'))); child.stderr.setEncoding('utf8').on('data', t => { text = (text + t).slice(-20_000); const m = text.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(timer); yes(m[1]); } }); });
     socket = new WebSocket(address); await new Promise((yes, no) => { socket.onopen = yes; socket.onerror = () => no(new Error('Chrome antwortet nicht')); });

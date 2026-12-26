@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ENGINES} from './engines.mjs';
 import {run} from './exec.mjs';
+import {TOAST, isWin, openLink, powershell, shellFile, winAutostart} from './windows.mjs';
 
 const LABEL = 'ch.red-loop.hub', isMac = process.platform === 'darwin';
 const exists = file => access(file).then(() => true, () => false);
@@ -28,13 +29,17 @@ ${[['PATH', env.PATH ?? ''], ['RED_LOOP_HOME', home], ['RED_LOOP_PORT', port], [
 </dict></plist>
 `;
 }
-export const autostartOn = () => exists(plistFile());
+const SERVER = fileURLToPath(new URL('../server.mjs', import.meta.url));
+export const autostartOn = () => isWin ? winAutostart.on(run) : exists(plistFile());
+/** Öffnet das Dashboard im normalen Browser. */
+export const openDashboard = async link => { if (isWin) await run(...openLink(link)); else if (isMac) await run('open', [link]); };
 export async function setAutostart(on, {home, port}) {
-  if (!isMac) throw new Error('Der automatische Start geht nur auf einem Mac');
+  if (isWin) return winAutostart.set(on, {home, port, server: SERVER}, run);
+  if (!isMac) throw new Error('Der automatische Start geht nur auf Mac und Windows');
   const file = plistFile(), domain = `gui/${process.getuid()}`;
   if (on) {
     await mkdir(path.dirname(file), {recursive: true});
-    await writeFile(file, plist({node: process.execPath, server: fileURLToPath(new URL('../server.mjs', import.meta.url)), home, port, env: process.env}), {mode: 0o600});
+    await writeFile(file, plist({node: process.execPath, server: SERVER, home, port, env: process.env}), {mode: 0o600});
     // Solange dieses Fenster läuft, ist der Port belegt. Danach übernimmt der automatische Start von selbst.
     const result = await run('launchctl', ['bootstrap', domain, file]);
     if (result.code !== 0 && !/already|in progress|Input\/output/i.test(result.out)) { await rm(file, {force: true}); throw new Error(`macOS lehnt ab: ${result.out.trim().slice(-200)}`); }
@@ -47,8 +52,9 @@ export async function setAutostart(on, {home, port}) {
 
 /** Mitteilung oben rechts. Text geht als Argument hinein und wird nie als Skript gelesen. */
 export async function notifyDesktop(text) {
-  if (!isMac) return;
+  if (!isMac && !isWin) return;
   const [title, ...rest] = text.split('\n').filter(Boolean);
+  if (isWin) { await run(...powershell(TOAST), {timeout: 20_000, env: {...process.env, RED_LOOP_TITLE: title.slice(0, 100), RED_LOOP_TEXT: rest.join(' ').slice(0, 200) || 'RED Loop'}}); return; }
   await run('osascript', ['-e', 'on run argv', '-e', 'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'end run', title.slice(0, 100), rest.join(' ').slice(0, 200) || 'RED Loop'], {timeout: 10_000});
 }
 
@@ -58,18 +64,20 @@ export async function checkSetup({hub, telegram, projects}) {
   const list = [], add = (label, state, note, fix = null, need = false) => list.push({label, ok: state, note, need, ...(state ? {} : fix)});
   const [git, name, mail, gh, xcode] = await Promise.all([ok('git', ['--version']), ok('git', ['config', '--global', 'user.name']), ok('git', ['config', '--global', 'user.email']), ok('gh', ['auth', 'status']), isMac ? ok('xcodebuild', ['-version']) : null, hub.refreshEngines()]);
   add('Node.js', Number(process.versions.node.split('.')[0]) >= 22, `Version ${process.versions.node}`, {fix: 'Version 22 oder neuer von nodejs.org installieren'}, true);
-  add('Git', git.code === 0, git.code === 0 ? git.out.trim().replace('git version ', 'Version ') : 'Nicht installiert', {fix: 'Entwicklerwerkzeuge installieren', command: 'xcode-select --install'}, true);
+  add('Git', git.code === 0, git.code === 0 ? git.out.trim().replace('git version ', 'Version ') : 'Nicht installiert', isWin ? {fix: 'Git für Windows installieren, danach RED Loop neu starten', command: 'winget install --id Git.Git -e'} : {fix: 'Entwicklerwerkzeuge installieren', command: 'xcode-select --install'}, true);
+  if (isWin && git.code === 0) add('Shell von Git', Boolean(shellFile()), shellFile() ? 'Bereit' : 'Nicht gefunden', {fix: 'Damit laufen Testbefehle. Git für Windows neu installieren', command: 'winget install --id Git.Git -e'}, true);
   const named = name.out.trim() && mail.out.trim();
   add('Git-Name', Boolean(named), named ? name.out.trim() : 'Ohne Name kann RED Loop nichts speichern', {fix: 'Name eintragen, danach dasselbe mit user.email', command: 'git config --global user.name "Dein Name"'}, true);
-  const install = {claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex'}, login = {'claude-max': 'claude auth login', 'claude-pro': 'CLAUDE_CONFIG_DIR=~/.claude-pro claude auth login', codex: 'codex login'};
+  const install = {claude: 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex'}, login = {'claude-max': 'claude auth login', 'claude-pro': isWin ? '$env:CLAUDE_CONFIG_DIR="$HOME\\.claude-pro"; claude auth login' : 'CLAUDE_CONFIG_DIR=~/.claude-pro claude auth login', codex: 'codex login'};
   const anyWriter = Object.keys(ENGINES).some(id => !ENGINES[id].readOnly && hub.engines[id].ready);
   for (const [id, e] of Object.entries(ENGINES)) {
     const {ready, note} = hub.engines[id], missing = note === 'Nicht installiert';
     add(e.label, ready === true, note, e.kind === 'ollama' ? {fix: note === 'Kein Modell geladen' ? 'Ein Modell laden' : 'Ollama von ollama.com installieren und öffnen', ...(note === 'Kein Modell geladen' ? {command: 'ollama pull llama3.2'} : {})} : {fix: missing ? 'Installieren' : 'Anmelden', command: missing ? install[e.kind] : login[id]}, !e.readOnly && !anyWriter);
   }
-  add('GitHub', gh.code === 0, gh.code === 0 ? 'Angemeldet' : gh.reason === 'start' ? 'Programm gh ist nicht installiert' : 'Nicht angemeldet', gh.reason === 'start' ? {fix: 'Nur für Issues und Pull Requests nötig', command: 'brew install gh'} : {fix: 'Nur für Issues und Pull Requests nötig', command: 'gh auth login'});
+  add('GitHub', gh.code === 0, gh.code === 0 ? 'Angemeldet' : gh.reason === 'start' ? 'Programm gh ist nicht installiert' : 'Nicht angemeldet', gh.reason === 'start' ? {fix: 'Nur für Issues und Pull Requests nötig', command: isWin ? 'winget install --id GitHub.cli -e' : 'brew install gh'} : {fix: 'Nur für Issues und Pull Requests nötig', command: 'gh auth login'});
   add('Telegram', telegram.ready(), telegram.ready() ? 'Schlüssel und Chat sind eingetragen' : 'Nicht eingerichtet', {fix: 'Unten Bot-Schlüssel und Chat-Nummer eintragen'});
-  if (isMac) { add('Xcode', xcode.code === 0, xcode.code === 0 ? xcode.out.split('\n')[0] : 'Nicht bereit', {fix: 'Nur für iPhone- und Mac-Apps nötig. Aus dem App Store installieren und einmal öffnen'}); add('Automatischer Start', await autostartOn(), await autostartOn() ? 'Eingeschaltet' : 'Ausgeschaltet', {fix: 'Unten unter «Mac» einschalten'}); }
+  if (isMac) { add('Xcode', xcode.code === 0, xcode.code === 0 ? xcode.out.split('\n')[0] : 'Nicht bereit', {fix: 'Nur für iPhone- und Mac-Apps nötig. Aus dem App Store installieren und einmal öffnen'}); }
+  if (isMac || isWin) { const on = await autostartOn(); add('Automatischer Start', on, on ? 'Eingeschaltet' : 'Ausgeschaltet', {fix: `Unten unter «${isWin ? 'Windows' : 'Mac'}» einschalten`}); }
   for (const p of projects) { const there = await exists(path.join(p.path, '.git')); add(`Projekt ${p.name}`, there && Boolean(p.test), !there ? 'Ordner fehlt' : p.test ? `Test: ${p.test}` : 'Kein Testbefehl', {fix: there ? 'Unter Projekte einen Testbefehl eintragen, sonst wird nichts getestet' : 'Ordner wurde verschoben oder gelöscht'}); }
   if (!projects.length) add('Projekt', false, 'Noch keines eingetragen', {fix: 'Unter Projekte einen Ordner hinzufügen'}, true);
   return list;

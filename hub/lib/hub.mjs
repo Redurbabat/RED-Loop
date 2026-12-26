@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ENGINES, probe, runEngine} from './engines.mjs';
 import {KINDS, ROLES, STEPS} from './roles.mjs';
+import {shellFile} from './windows.mjs';
 import {run} from './exec.mjs';
 import * as repo from './git.mjs';
 import {keepAwake} from './system.mjs';
@@ -497,7 +498,7 @@ export class Hub extends EventEmitter {
     for (const old of await readdir(folder)) if (old.startsWith(when)) await rm(path.join(folder, old));
     const devices = project.iosScheme && !project.shot ? (project.iosDevices || 'iPhone 16').split(',').map(d => d.trim()).filter(Boolean).slice(0, 6) : null;
     const wanted = devices ? devices.map((name, i) => ({name, file: `${stem}-${i}.png`})) : [{name: '', file: `${stem}.png`}];
-    if (devices) await this.shell(`/bin/sh "$RED_LOOP_SCRIPT"`, task, signal, {RED_LOOP_SCRIPT: IOS_SHOT, RED_LOOP_SCHEME: project.iosScheme, RED_LOOP_DEVICES: `${devices.join('\n')}\n`, RED_LOOP_SHOTS: stem, RED_LOOP_DERIVED: path.join(this.store.home, 'xcode', project.id)});
+    if (devices) await this.shell(`sh "$RED_LOOP_SCRIPT"`, task, signal, {RED_LOOP_SCRIPT: IOS_SHOT, RED_LOOP_SCHEME: project.iosScheme, RED_LOOP_DEVICES: `${devices.join('\n')}\n`, RED_LOOP_SHOTS: stem, RED_LOOP_DERIVED: path.join(this.store.home, 'xcode', project.id)});
     else await this.shell(project.shot, task, signal, {RED_LOOP_SHOT: wanted[0].file});
     await repo.cleanup(task.worktree);
     const made = []; for (const shot of wanted) if (imageKind(await readFile(shot.file).catch(() => Buffer.alloc(0)))) made.push(shot);
@@ -604,7 +605,8 @@ export class Hub extends EventEmitter {
   async shell(command, task, signal, extra = {}, timeout = TESTS_TIMEOUT, free = false) {
     const boxed = !free && this.config.sandbox && canSandbox(), {mode, hosts} = this.config.net, closed = boxed && mode !== 'offen'; if (closed && mode === 'liste') { this.gate ??= await openGate({hosts: () => this.config.net.mode === 'liste' ? [...USUAL, ...this.config.net.hosts] : [], log: host => this.log('warn', `Internet gesperrt: ${host}. Unter Einstellungen lässt sich die Seite erlauben`)}); extra = {...this.gate.env, ...extra}; }
     const rules = boxed && profile({closed, worktree: task.worktree, hubHome: this.store.home, extra: [path.join(this.store.home, 'shots', task.id), path.join(this.store.home, 'ergebnisse', task.id), path.join(this.store.home, 'xcode')]});
-    return run(boxed ? '/usr/bin/sandbox-exec' : '/bin/sh', [...(boxed ? ['-p', rules, '/bin/sh'] : []), '-c', command], {cwd: task.worktree, signal, timeout, env: {...process.env, CI: '1', ...extra}, onLine: line => this.log('out', line.slice(0, 400), task)});
+    const sh = shellFile(); if (!sh) throw new Error('Für Befehle aus Projekten braucht es Git für Windows');
+    return run(boxed ? '/usr/bin/sandbox-exec' : sh, [...(boxed ? ['-p', rules, '/bin/sh'] : []), '-c', command], {cwd: task.worktree, signal, timeout, env: {...process.env, CI: '1', ...extra}, onLine: line => this.log('out', line.slice(0, 400), task)});
   }
 
   /** Chat: beantwortet Fragen, ändert nie etwas und läuft unabhängig von den Aufträgen. */

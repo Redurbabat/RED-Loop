@@ -3,7 +3,7 @@ import {createHash, createPublicKey, randomBytes, verify} from 'node:crypto';
 const sha = data => createHash('sha256').update(data).digest(), bytes = text => Buffer.from(String(text ?? ''), 'base64url');
 const LIFE = 5 * 60_000;
 /**
- * Freigabe mit Touch ID oder Face ID (WebAuthn). Der private Schlüssel bleibt im Gerät.
+ * Freigabe mit Touch ID, Face ID oder Windows Hello (WebAuthn). Der private Schlüssel bleibt im Gerät.
  * Jede Bestätigung gilt für genau eine Sache, einmal und fünf Minuten lang.
  */
 export class Passkeys {
@@ -25,7 +25,9 @@ export class Passkeys {
   add({clientData, authData, publicKey, name}, {origin, host}) {
     const auth = bytes(authData); this.#client(clientData, auth, {type: 'webauthn.create', purpose: 'neu', origin, host});
     const size = auth.length > 55 ? auth.readUInt16BE(53) : 0, id = auth.subarray(55, 55 + size); if (!size || id.length !== size) throw new Error('Das Gerät hat keinen Schlüssel geliefert');
-    let key; try { key = createPublicKey({key: bytes(publicKey), format: 'der', type: 'spki'}); } catch { throw new Error('Der Schlüssel ist nicht lesbar'); } if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('Diese Art Schlüssel geht nicht');
+    let key; try { key = createPublicKey({key: bytes(publicKey), format: 'der', type: 'spki'}); } catch { throw new Error('Der Schlüssel ist nicht lesbar'); } const {namedCurve, modulusLength} = key.asymmetricKeyDetails ?? {};
+    // Windows Hello liefert oft RSA statt P-256.
+    if (namedCurve !== 'prime256v1' && !(key.asymmetricKeyType === 'rsa' && modulusLength >= 2048)) throw new Error('Diese Art Schlüssel geht nicht');
     const entry = {id: id.toString('base64url'), key: bytes(publicKey).toString('base64url'), host, name: String(name ?? '').trim().slice(0, 40) || 'Gerät', at: Date.now(), count: 0}; if (this.list.some(k => k.id === entry.id)) throw new Error('Dieses Gerät ist schon eingerichtet'); this.list.push(entry); return entry;
   }
   check({id, clientData, authData, signature}, purpose, {origin, host}) {

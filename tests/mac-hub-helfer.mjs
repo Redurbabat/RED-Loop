@@ -1,10 +1,16 @@
 import {execFileSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openStore} from '../hub/lib/store.mjs';
 import {Hub} from '../hub/lib/hub.mjs';
+import {isWin, shellFile} from '../hub/lib/windows.mjs';
 
+/** Legt ein nachgestelltes Programm ab. Unter Windows zusätzlich als .cmd, wie es npm macht. */
+export function program(bin, name, body) {
+  mkdirSync(bin, {recursive: true}); writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(path.join(bin, name), 0o755);
+  if (isWin) writeFileSync(path.join(bin, `${name}.cmd`), `@"${shellFile()}" "%~dp0${name}" %*\r\n`);
+}
 export const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
 export function app(dir, name, files = {'a.js': 'export const a = 1;\n'}) {
   const root = path.join(dir, name); execFileSync('git', ['init', '-q', '-b', 'main', root]);
