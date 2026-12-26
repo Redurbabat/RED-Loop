@@ -1,4 +1,5 @@
-import {mkdir, readlink, rm, symlink} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {cp, mkdir, readdir, rename, rm, stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
@@ -42,18 +43,31 @@ const quote = text => `"${String(text).replace(/(\\*)"/g, '$1$1\\"').replace(/(\
 export const secretFolders = (home = homedir(), hubHome) => [hubHome, ...['.ssh', '.aws', '.gnupg', '.claude', '.claude-pro', '.codex', '.netrc', '.git-credentials', '.config/gh', 'AppData/Roaming/GitHub CLI'].map(p => path.join(home, p))].filter(p => p && existsSync(p));
 /**
  * Alle Git Bash derselben Installation teilen sich Speicher. Hat ein normales ihn angelegt, darf die niedrige Stufe nicht hinein und
- * bricht sofort ab. Die Installation erkennt Git Bash an ihrem Pfad. Über einen eigenen Verweis gestartet, teilt die Sandbox nichts.
+ * bricht sofort ab. Darum hat die Sandbox eine eigene Kopie der Unix-Programme (ohne Handbücher), einmal je Git-Version.
+ * Ein Verweis genügt nicht, Git löst ihn auf. Die Kopie liegt ausserhalb der beschreibbaren Ordner.
  */
-async function ownShell(own, shell) {
-  const [, root, rest] = shell.match(/^(.+?)((?:\\usr)?\\bin\\(?:ba)?sh\.exe)$/i) ?? []; if (!root) return shell;
-  const link = path.join(own, 'git'), there = await readlink(link).catch(() => null);
-  if (there?.replace(/\\+$/, '').toLowerCase() !== root.toLowerCase()) { if (there !== null) await rm(link, {force: true}); await symlink(root, link, 'junction').catch(error => { if (error.code !== 'EEXIST') throw error; }); }
-  return link + rest;
+const making = new Map();
+export async function ownGit(hubHome, shell) {
+  const root = shell.match(/^(.+?)(?:\\usr)?\\bin\\(?:ba)?sh\.exe$/i)?.[1], core = root && path.join(root, 'usr', 'bin', 'msys-2.0.dll'); if (!core || !existsSync(core)) return null;
+  const {size, mtimeMs} = await stat(core), name = `sandkasten-git-${createHash('sha256').update(`${root.toLowerCase()} ${size} ${mtimeMs}`).digest('hex').slice(0, 12)}`, folder = path.join(hubHome, name);
+  if (!making.has(folder)) making.set(folder, copyGit(root, hubHome, name).catch(error => { making.delete(folder); throw error; })); await making.get(folder);
+  const system = ['ucrt64', 'mingw64', 'clangarm64', 'mingw32'].find(d => existsSync(path.join(root, d, 'bin', 'git.exe')));
+  return {folder, bash: path.join(folder, 'usr', 'bin', 'bash.exe'), system, paths: [system && path.join(root, system, 'bin'), path.join(folder, 'usr', 'bin')].filter(Boolean)};
+}
+async function copyGit(root, hubHome, name) {
+  const folder = path.join(hubHome, name); if (existsSync(folder)) return;
+  const part = `${folder}.${process.pid}.neu`, skip = /[\\/]usr[\\/]share[\\/](?:doc|man|info|vim|locale|licenses|nano|bash-completion)$/i; await mkdir(path.join(part, 'tmp'), {recursive: true});
+  try {
+    for (const d of ['usr', 'etc']) await cp(path.join(root, d), path.join(part, d), {recursive: true, filter: from => !skip.test(from)});
+    await rename(part, folder).catch(error => { if (!existsSync(folder)) throw error; });
+  } finally { await rm(part, {recursive: true, force: true}).catch(() => {}); }
+  for (const old of await readdir(hubHome)) if (/^sandkasten-git-[0-9a-f]{12}$/.test(old) && old !== name) await rm(path.join(hubHome, old), {recursive: true, force: true}).catch(() => {});
 }
 /** Baut den Start. `open` = Ordner zum Schreiben, `closed` = Ordner, die unlesbar werden. */
 export async function winBox({command, cwd, hubHome, open = [], shell = shellFile(), home = homedir(), env = process.env}) {
   const own = path.join(hubHome, 'sandkasten'), folders = [cwd, own, ...open]; for (const f of [path.join(own, 'tmp'), path.join(own, 'npm'), ...open]) await mkdir(f, {recursive: true});
-  const script = `Add-Type -TypeDefinition $env:RED_BOX_CODE; $dir=$env:RED_BOX_DIR; $cmd=$env:RED_BOX_CMD; foreach ($p in ($env:RED_BOX_CLOSED -split '\\|')) { if ($p) { [RedBox]::Mark($p, $(if (Test-Path -LiteralPath $p -PathType Container) {'S:(ML;OICI;NRNW;;;ME)'} else {'S:(ML;;NRNW;;;ME)'})) } }; foreach ($p in ($env:RED_BOX_OPEN -split '\\|')) { if ($p) { [RedBox]::Mark($p, 'S:(ML;OICI;NW;;;LW)') } }; foreach ($n in 'CODE','DIR','CMD','CLOSED','OPEN') { [Environment]::SetEnvironmentVariable('RED_BOX_' + $n, $null) }; exit [RedBox]::Run($cmd, $dir)`;
+  const git = await ownGit(hubHome, shell), key = Object.keys(env).find(k => k.toLowerCase() === 'path') ?? 'Path';
+  const script = `Add-Type -TypeDefinition $env:RED_BOX_CODE; $dir=$env:RED_BOX_DIR; $cmd=$env:RED_BOX_CMD; foreach ($p in ($env:RED_BOX_CLOSED -split '\\|')) { if ($p) { [RedBox]::Mark($p, $(if (Test-Path -LiteralPath $p -PathType Container) {'S:(ML;OICI;NRNW;;;ME)'} else {'S:(ML;;NRNW;;;ME)'})) } }; foreach ($p in ($env:RED_BOX_OPEN -split '\\|')) { if ($p) { [RedBox]::Mark($p, 'S:(ML;OICI;NW;;;LW)') } }; foreach ($p in ($env:RED_BOX_TOOLS -split '\\|')) { if ($p) { [RedBox]::Mark($p, 'S:(ML;OICI;NW;;;ME)') } }; foreach ($n in 'TOOLS','CODE','DIR','CMD','CLOSED','OPEN') { [Environment]::SetEnvironmentVariable('RED_BOX_' + $n, $null) }; exit [RedBox]::Run($cmd, $dir)`;
   const [file, args] = powershell(script), temp = path.join(own, 'tmp');
-  return {file, args, env: {...env, TEMP: temp, TMP: temp, TMPDIR: temp, npm_config_cache: path.join(own, 'npm'), RED_BOX_CODE: CODE, RED_BOX_DIR: cwd, RED_BOX_CMD: `${quote(await ownShell(own, shell))} -c ${quote(command)}`, RED_BOX_CLOSED: once(secretFolders(home, hubHome)).join('|'), RED_BOX_OPEN: once(folders).join('|')}};
+  return {file, args, env: {...env, ...(git && {[key]: [...git.paths, env[key]].join(';'), ...(git.system && {MSYSTEM: git.system.toUpperCase()})}), RED_BOX_TOOLS: once(git ? [git.folder] : []).join('|'), TEMP: temp, TMP: temp, TMPDIR: temp, npm_config_cache: path.join(own, 'npm'), RED_BOX_CODE: CODE, RED_BOX_DIR: cwd, RED_BOX_CMD: `${quote(git?.bash ?? shell)} -c ${quote(command)}`, RED_BOX_CLOSED: once(secretFolders(home, hubHome)).join('|'), RED_BOX_OPEN: once(folders).join('|')}};
 }
