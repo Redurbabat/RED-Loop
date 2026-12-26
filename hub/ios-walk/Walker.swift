@@ -9,7 +9,7 @@ final class Walker: XCTestCase {
     var out = URL(fileURLWithPath: "/tmp")
     var app: XCUIApplication!
 
-    func add(_ what: String, _ level: String, _ place: String) { let f = Found(what: what, level: level, place: place); if !result.found.contains(f) { result.found.append(f) } }
+    func add(_ what: String, _ level: String, _ place: String) { if !result.found.contains(where: { $0.what == what }) { result.found.append(Found(what: what, level: level, place: place)) } }
     func isRisky(_ s: String) -> Bool { risky.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
     func photo(_ name: String) {
         guard result.photos.count < 14 else { return }
