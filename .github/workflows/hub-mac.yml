@@ -6,6 +6,7 @@ on:
       - 'hub/**'
       - '!hub/companion/**'
       - 'tests/mac-hub*'
+      - 'tests/hub-safari.mjs'
       - 'RED-Loop-*'
       - '.github/workflows/hub-mac.yml'
   workflow_dispatch:
@@ -37,7 +38,13 @@ jobs:
           open "$RED_LOOP_APPS/RED Loop.app"
           for i in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:7878/ && break; sleep 1; done
           curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7878/
-          sleep 6; pgrep -fl 'osascript -l JavaScript' | cut -c1-80; mkdir -p "$RUNNER_TEMP/bild"; screencapture -x "$RUNNER_TEMP/bild/mac.png"
+          sleep 6; pgrep -fl 'osascript -l JavaScript' | cut -c1-80; mkdir -p "$RUNNER_TEMP/bild"; sleep 20; screencapture -x "$RUNNER_TEMP/bild/mac.png"
+      - name: Dashboard in real Safari
+        if: always()
+        timeout-minutes: 4
+        run: |
+          sudo safaridriver --enable
+          node tests/hub-safari.mjs "$RUNNER_TEMP/bild"
       - name: Show pictures in the log
         if: always()
         run: |

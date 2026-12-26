@@ -32,7 +32,7 @@ class MainActivity : Activity() {
     override fun onPause() { super.onPause(); clock.removeCallbacks(tick) }
 
     private fun setup() {
-        val address = field("macbook.beispiel.ts.net").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }; val key = field("Schlüssel").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }; val note = words("", color = R.color.rot).apply { visibility = View.GONE }
+        val address = field("macbook.beispiel.ts.net").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }; val key = field("Schlüssel").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; typeface = android.graphics.Typeface.DEFAULT }; val note = words("", color = R.color.rot).apply { visibility = View.GONE }
         val go = push("Verbinden", true) {}
         go.setOnClickListener {
             go.isEnabled = false; note.visibility = View.GONE
