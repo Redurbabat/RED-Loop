@@ -49,7 +49,7 @@ export const smart = {
   choose(task, role) {
     const ids = [this.claudeId(), 'codex'].filter(e => this.engines[e].ready && !this.blocked(e)); if (role === 'boss' || !task.kind || !ids.length) return this.freest();
     if (ids.includes(task.picked)) return task.picked;
-    const top = best(this.store.stats.marks, task.kind, ids); task.picked = top ?? this.freest(); if (top && task.id) this.log('info', `${ENGINES[top].label} gewählt: bestes Zeugnis bei dieser Art`, task); return task.picked;
+    const top = best(this.store.stats.marks, task.kind, ids, task.project); task.picked = top ?? this.freest(); if (top && task.id) this.log('info', `${ENGINES[top].label} gewählt: bestes Zeugnis bei dieser Art`, task); return task.picked;
   },
   estimate({project, kind}) {
     const engine = this.engineFor({kind}, MAIN[kind] ?? 'developer'), u = this.engines[engine]?.usage, known = u && typeof u.utilization === 'number' && !(u.resetsAt < this.now().getTime()), g = guess(this.store.stats.ends, {kind, project, engine}), free = known ? Math.max(0, 1 - u.utilization) : null;

@@ -5,6 +5,7 @@ import {createBoard} from './board.js';
 import {createLand, createNet, DAYS as LAND_DAYS, workHours} from './admin.js';
 import {createDash} from './dash.js';
 import {createConnect, createLocal} from './connect.js';
+import {createSetup} from './setup.js';
 import {createPhone, readLink} from './phone.js';
 import {createSafety, prove} from './safety.js';
 
@@ -17,6 +18,7 @@ const h = (tag, props = {}, ...children) => {
 };
 const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', frage: 'Frage an dich', ausgelassen: 'Nicht nötig'};
 const clock = time => new Date(time).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'});
+let setupGuide;
 let boot, state, logs = [], robot, wave, mode = 'ask', chatKey = '', moods = null, openTask = null, opening = 0, chosen = null, detailKey = '', toastTimer;
 
 async function api(method, url, body) {
@@ -303,9 +305,10 @@ function diffView(files, notes, redraw) {
 }
 /** Vorher und nachher nebeneinander, pro Gerät. */
 function shotsView(t) {
-  const {vorher, nachher} = t.shots, names = [...new Set([...vorher, ...nachher])]; if (!nachher.length) return null;
+  const {vorher, nachher, anders} = t.shots, names = [...new Set([...vorher, ...nachher])]; if (!nachher.length) return null;
   const one = (when, list, name, title) => { const n = list.indexOf(name); return n >= 0 && h('figure', {}, title && h('figcaption', {}, title), h('a', {href: `/api/tasks/${t.id}/shot?when=${when}&n=${n}&v=${t.updated}`, target: '_blank', rel: 'noreferrer', 'aria-label': `${[title, name].filter(Boolean).join(', ') || 'Bild'} gross ansehen`}, h('img', {className: 'shot', src: `/api/tasks/${t.id}/shot?when=${when}&n=${n}&v=${t.updated}`, alt: [title, name].filter(Boolean).join(', ') || 'Bild'}))); };
-  return h('section', {}, h('h2', {}, vorher.length ? 'Vorher und nachher' : 'Bild'), names.map(name => h('div', {}, name && h('h3', {}, name), h('div', {className: 'pair'}, one('vorher', vorher, name, 'Vorher'), one('nachher', nachher, name, vorher.length ? 'Nachher' : '')))));
+  const changed = name => { const n = (anders ?? []).findIndex(d => d.name === name), d = anders?.[n]; if (!d) return null; const share = d.share * 100, text = !d.share ? 'Nichts sichtbar anders' : `${share < .1 ? 'Unter 0,1' : share.toFixed(share < 10 ? 1 : 0).replace('.', ',')} % anders, ${d.places} ${d.places === 1 ? 'Stelle' : 'Stellen'}`, src = `/api/tasks/${t.id}/shot?when=anders&n=${n}&v=${t.updated}`; return h('figure', {}, h('figcaption', {}, text), d.share > 0 && h('a', {href: src, target: '_blank', rel: 'noreferrer', 'aria-label': 'Unterschied gross ansehen'}, h('img', {className: 'shot', src, alt: 'Unterschied, geänderte Stellen sind rot umrahmt'}))); };
+  return h('section', {}, h('h2', {}, vorher.length ? 'Vorher und nachher' : nachher.length > 1 ? 'Bilder' : 'Bild'), names.map(name => h('div', {}, name && h('h3', {}, name), h('div', {className: 'pair'}, one('vorher', vorher, name, 'Vorher'), one('nachher', nachher, name, vorher.length ? 'Nachher' : ''), changed(name)))));
 }
 const took = ms => ms < 1000 ? 'unter 1 s' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round(ms % 60_000 / 1000)} s`;
 const RESULT = {ok: 'Erledigt', uebersprungen: 'Übersprungen', rot: 'Tests rot', fehler: 'Fehler', limit: 'Limit', gestoppt: 'Gestoppt'};
@@ -408,9 +411,9 @@ $('#autostart').onchange = async e => { const box = e.target; box.disabled = tru
 async function runCheck() {
   $('#check-note').textContent = 'Wird geprüft'; let list; try { ({list} = await api('GET', 'check')); } catch (error) { $('#check-note').textContent = 'Prüfung fehlgeschlagen'; throw error; }
   const bad = list.filter(x => !x.ok), must = bad.filter(x => x.need); $('#check-note').textContent = must.length ? `${must.length} ${must.length === 1 ? 'wichtiger Punkt fehlt' : 'wichtige Punkte fehlen'}` : bad.length ? `Bereit. ${bad.length} ${bad.length === 1 ? 'Zusatz ist' : 'Zusätze sind'} nicht eingerichtet` : 'Alles ist bereit';
-  $('#check-list').replaceChildren(...[...must, ...bad.filter(x => !x.need), ...list.filter(x => x.ok)].map(x => h('li', {'data-s': x.ok ? 'ok' : x.need ? 'bad' : 'opt'}, h('div', {}, h('strong', {}, x.label), h('span', {}, x.note)), x.fix && h('p', {className: 'hint'}, x.fix), x.command && h('div', {className: 'command'}, h('code', {}, x.command), h('button', {'aria-label': `Befehl für ${x.label} kopieren`, onclick: act(async () => { await navigator.clipboard.writeText(x.command); toast('Befehl kopiert. Im Terminal einfügen'); })}, 'Kopieren')))));
+  $('#check-list').replaceChildren(...[...must, ...bad.filter(x => !x.need), ...list.filter(x => x.ok)].map(x => h('li', {'data-s': x.ok ? 'ok' : x.need ? 'bad' : 'opt'}, h('div', {}, h('strong', {}, x.label), h('span', {}, x.note)), x.fix && !x.install && !x.form && h('p', {className: 'hint'}, x.fix), x.command && h('div', {className: 'command'}, h('code', {}, x.command), h('button', {'aria-label': `Befehl für ${x.label} kopieren`, onclick: act(async () => { await navigator.clipboard.writeText(x.command); toast('Befehl kopiert. Im Terminal einfügen'); })}, 'Kopieren')), setupGuide?.fixer(x, runCheck))));
 }
-$('#check').onclick = act(runCheck);
+$('#check').onclick = act(runCheck); $('#guide').onclick = () => setupGuide.open();
 function showBackups(list) { $('#backups').replaceChildren(...(list.length ? list.slice(0, 15).map(name => h('li', {}, h('span', {}, /\D$/.test(name) ? `${new Date(`${name.slice(0, 10)}T12:00`).toLocaleDateString('de-CH')}, ${name.endsWith('-redhome') ? 'von Red Home' : 'vor dem Zurückholen'}` : new Date(`${name}T12:00`).toLocaleDateString('de-CH')), h('button', {onclick: act(async () => { if (!await confirmed('Diesen Stand zurückholen? Der jetzige wird vorher gesichert. Danach ist alles pausiert.', 'Zurückholen')) return; boot.settings = (await api('POST', 'backups/restore', {name})).settings; fillSettings(); toast('Stand zurückgeholt, alles ist pausiert'); })}, 'Zurückholen'))) : [h('li', {className: 'hint'}, 'Noch keine Sicherung.')])); }
 const loadBackups = () => api('GET', 'backups').then(x => showBackups(x.list), () => {});
 $('#backup').onclick = act(async () => { showBackups((await api('POST', 'backups', {})).list); toast('Gesichert'); });
@@ -569,11 +572,12 @@ async function start() {
   $('#kind').replaceChildren(...Object.entries(boot.kinds).filter(([, k]) => !k.hidden).map(([id, k]) => h('option', {value: id}, k.label)));
   if (!board) {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
-    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); phone = createPhone($('#phone'), ctx);
+    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); phone = createPhone($('#phone'), ctx); setupGuide = createSetup($('#guided'), ctx);
     net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape}); tvNet = createNet($('#tv-net'), {now: ctx.now, open: () => {}});
     dash = createDash({...ctx, light, gauges, stateLine, keepFocus, openProject: id => { chosen = id; location.hash = 'projekte'; showProject(id); }});
   }
   renderSystem(boot.system); render(); setMode(mode); followLink() || route();
+  if (!state.projects.length && !state.tasks.length && !localStorage.getItem('eingerichtet')) setupGuide.open();
   const events = new EventSource('/api/events'); let lost = false;
   events.onopen = async () => { link('Verbunden'); if (lost) { lost = false; try { const fresh = await api('GET', 'boot'); boot.settings = fresh.settings; logs = fresh.logs; renderLog(true); } catch { /* nächster Versuch folgt */ } } };
   events.onerror = () => { lost = true; link('Verbindung verloren', true); if (events.readyState === 2) setTimeout(() => location.reload(), 4000); };

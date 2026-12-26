@@ -17,7 +17,9 @@ export function report(marks) {
   return rows.sort((a, b) => b.score - a.score);
 }
 /** Die beste von mehreren KIs für eine Art. null, solange nicht jede genug Noten hat: dann wäre es nur Zufall. */
-export function best(marks, kind, ids) {
+export function best(marks, kind, ids, project = null) {
+  // Zählt zuerst nur dieses Projekt. Reichen die Noten dort nicht, alle zusammen.
+  if (project) { const here = marks.filter(m => m.project === project); if (ids.every(id => live(here).filter(m => m.engine === id && m.kind === kind).length >= MIN)) return best(here, kind, ids); }
   const list = ids.map(id => { const mine = live(marks).filter(m => m.engine === id && m.kind === kind).slice(-20); return {id, n: mine.length, score: mine.length ? score(mine) : 0}; });
   if (list.length < 2 || list.some(x => x.n < MIN)) return null;
   list.sort((a, b) => b.score - a.score); return list[0].score - list[1].score >= .1 ? list[0].id : null;

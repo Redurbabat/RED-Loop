@@ -171,6 +171,26 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 - **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion selbst ist noch kein Knopf eingebaut.
 - **Eigene App:** `hub/iphone/RedLoop.xcodeproj` in Xcode 16 oder neuer öffnen, bei beiden Zielen dein Team wählen, iPhone anstecken, starten. Enthält Stand, neuen Auftrag, das ganze RED Loop, Widget und Siri («Auftrag an RED Loop», «Stand von RED Loop»). Face ID für Freigaben geht darin vermutlich nicht, dafür die Version auf dem Home-Bildschirm nehmen. **Noch nie gebaut**, weil es Swift hier nicht gibt.
 
+## Geführte Einrichtung
+
+Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und erstes Projekt. Später öffnest du es unter
+**Einstellungen → Einrichtungs-Check → Schritt für Schritt**.
+
+- **Installieren** lädt ein fehlendes Programm (Git, Claude Code, Codex, Ollama, GitHub CLI oder ein Modell). RED Loop kennt dafür
+  nur feste Befehle, zeigt sie vorher an und führt nie etwas aus, das aus dem Browser kommt. Auf dem Mac braucht es für Ollama und
+  die GitHub CLI Homebrew.
+- **Anmelden** öffnet auf dem Rechner ein Terminal-Fenster. Die Anmeldung selbst machst immer du.
+
+## Bildvergleich
+
+Gibt es Bilder von vorher und nachher, misst RED Loop, wie viel Prozent anders sind, und umrahmt die geänderten Stellen rot.
+Der Design-Kontrolleur bekommt die Zahlen dazu und achtet auf Änderungen, die nicht zum Auftrag gehören.
+
+## KI-Wahl
+
+Steht eine Rolle auf «Automatisch», nimmt RED Loop die KI mit der besseren Erfolgsquote bei dieser Art von Auftrag. Zuerst zählen nur
+deine Noten in diesem Projekt, bei weniger als drei pro KI alle Projekte. Ist der Abstand klein, entscheidet das freie Kontingent.
+
 ## Windows
 
 1. Node.js 22 oder neuer von nodejs.org und Git für Windows installieren. Git bringt die Shell mit, in der Testbefehle laufen. Darum gehen `&&`, `$PORT` und Anführungszeichen gleich wie auf dem Mac.

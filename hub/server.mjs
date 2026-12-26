@@ -30,7 +30,7 @@ import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} fro
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
@@ -109,6 +109,11 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/check': async () => ({list: await checkSetup({hub, telegram, projects: hub.state.projects}), at: Date.now()}),
     'GET /api/health': async () => ({projects: await Promise.all(hub.state.projects.map(async p => ({id: p.id, ...await repoStatus(p.path)})))}),
     'GET /api/autostart': async () => ({on: await autostartOn()}),
+    'GET /api/setup': () => ({job: hub.setupView()}),
+    'POST /api/setup/install': ({body}) => hub.startInstall(String(body.id)),
+    'POST /api/setup/stop': () => hub.stopInstall?.(),
+    'POST /api/setup/login': ({body}) => hub.openLogin(String(body.id)),
+    'POST /api/setup/git': ({body}) => hub.nameGit(body.name, body.mail),
     'POST /api/autostart': async ({body}) => { await setAutostart(Boolean(body.on), {home: hub.store.home, port: port || server.address().port}); return {on: await autostartOn()}; },
     'GET /api/backups': async () => ({list: await hub.store.listBackups()}),
     'POST /api/backups': async () => { const d = new Date(), name = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; await hub.store.backup(name); return {list: await hub.store.listBackups()}; },
@@ -175,10 +180,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/projects/:id/issues': async ({id}) => ({added: await hub.importIssues(id)}),
     'POST /api/tasks': async ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); return {id: (await hub.addTask({text: body.text, project: body.project, kind: body.kind, night: body.night, high: body.high, images: body.images, compare: body.compare === true})).id}; },
     'GET /api/tasks/:id': async ({id}) => {
-      const task = hub.task(id), {worktree, before, photos, ...rest} = task, names = list => (list ?? []).map(x => x.name);
+      const task = hub.task(id), {worktree, before, photos, diffs, ...rest} = task, names = list => (list ?? []).map(x => x.name);
       const diff = worktree && task.base ? await diffOf(worktree, task.base).catch(() => '') : '';
       const drafts = task.jobs && task.kind === 'local' ? await Promise.all([...new Set(task.jobs.map(j => j.file))].map(async file => ({file, text: ((await hub.drafts(task).draft(file)) ?? '').slice(0, 40_000)}))) : [];
-      return {...rest, drafts, photo: Boolean(task.photo), shots: {vorher: names(before), nachher: photos ? names(photos) : task.photo ? [''] : []}, testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
+      return {...rest, drafts, photo: Boolean(task.photo), shots: {vorher: names(before), nachher: photos ? names(photos) : task.photo ? [''] : [], anders: (diffs ?? []).map(({file, ...d}) => d)}, testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
     },
     'POST /api/tasks/:id/stop': ({id}) => hub.stop(id),
     'POST /api/tasks/:id/resume': ({id}) => hub.resume(id),
@@ -248,7 +253,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         streams.add(response); request.on('close', () => streams.delete(response)); return;
       }
       const shot = method === 'GET' && url.pathname.match(/^\/api\/tasks\/([0-9a-f]{10})\/shot$/);
-      if (shot) { const t = hub.task(shot[1]), list = url.searchParams.get('when') === 'vorher' ? t.before : t.photos, photo = list?.[Number(url.searchParams.get('n') ?? 0)]?.file ?? (url.searchParams.get('when') === 'vorher' ? null : t.photo); if (!photo) throw fail(404, 'Kein Bild'); response.writeHead(200, {...HEADERS, 'content-type': 'image/png'}); return response.end(await readFile(photo)); }
+      if (shot) { const t = hub.task(shot[1]), when = url.searchParams.get('when'), list = when === 'vorher' ? t.before : when === 'anders' ? t.diffs : t.photos, photo = list?.[Number(url.searchParams.get('n') ?? 0)]?.file ?? (['vorher', 'anders'].includes(when) ? null : t.photo); if (!photo) throw fail(404, 'Kein Bild'); response.writeHead(200, {...HEADERS, 'content-type': 'image/png'}); return response.end(await readFile(photo)); }
       if (method === 'POST' && url.pathname === '/api/uploads') {
         const chunks = []; let size = 0; for await (const c of request) { size += c.length; if (size > 10 * 2 ** 20) throw fail(413, 'Bilder dürfen höchstens 10 MB gross sein'); chunks.push(c); }
         return send(200, await hub.addUpload(Buffer.concat(chunks)));

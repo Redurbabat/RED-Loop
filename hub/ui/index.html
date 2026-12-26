@@ -152,7 +152,7 @@
 
 <main id="einstellungen" class="page narrow" hidden>
   <h1>Einstellungen</h1>
-  <section class="check-setup"><div class="head"><div><h2>Einrichtungs-Check</h2><p class="hint" id="check-note">Prüft alle Programme, Anmeldungen und Projekte.</p></div><button id="check">Alles prüfen</button></div><ul id="check-list"></ul></section>
+  <section class="check-setup"><div class="head"><div><h2>Einrichtungs-Check</h2><p class="hint" id="check-note">Prüft alle Programme, Anmeldungen und Projekte.</p></div><div class="row"><button id="guide">Schritt für Schritt</button><button id="check">Alles prüfen</button></div></div><ul id="check-list"></ul></section>
   <form id="settings" class="stack">
     <fieldset><legend>Nachtlauf</legend>
       <label class="check"><input type="checkbox" name="nightEnabled"><span>Aufträge mit «Erst nachts» nur in dieser Zeit ausführen</span></label>
@@ -210,6 +210,7 @@
 
 <dialog id="detail" aria-labelledby="detail-title"></dialog>
 <dialog id="more-menu" class="small" aria-label="Mehr"><nav></nav></dialog>
+<dialog id="guided" aria-labelledby="setup-title"></dialog>
 <dialog id="library" aria-labelledby="library-title"></dialog>
 <dialog id="palette" aria-label="Suchen"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Aktion, Auftrag oder Projekt suchen" placeholder="Aktion, Auftrag oder Projekt suchen" autocomplete="off" spellcheck="false"><ul id="palette-list" role="listbox" aria-label="Treffer"></ul></dialog>
 <dialog id="viewer" aria-label="Datei"></dialog>
