@@ -1,0 +1,18 @@
+/** Verbindung zum RED Home Server (Redion). Nur Status lesen, keine Inhalte. */
+const problem = {401: 'Die Verbindung ist abgelaufen. Bitte neu verbinden', 404: 'Unter dieser Adresse läuft kein RED Home Server', 429: 'Zu viele Codes. Bitte in ein paar Minuten nochmals'};
+async function call(url, route, {method = 'GET', token, body} = {}) {
+  const response = await fetch(new URL(route, url), {method, redirect: 'error', signal: AbortSignal.timeout(8000), headers: {...(token ? {authorization: `Bearer ${token}`} : {}), ...(body ? {'content-type': 'application/json'} : {})}, body: body && JSON.stringify(body)}).catch(() => { throw new Error('Der RED Home Server ist nicht erreichbar'); });
+  const data = await response.json().catch(() => ({})); if (!response.ok) throw Object.assign(new Error(problem[response.status] ?? `Der Server antwortet mit ${response.status}`), {status: response.status}); return {status: response.status, data};
+}
+export function homeUrl(text) {
+  const url = URL.canParse(text) ? new URL(text) : null; if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))) || url.username) throw new Error('Bitte die Adresse mit https eingeben, zum Beispiel https://redhome.tailnet.ts.net');
+  return url.origin;
+}
+export const askCode = async url => { const {data} = await call(url, '/konto/code', {method: 'POST', body: {geraet: 'RED Loop'}}); if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code ?? '')) throw new Error(problem[404]); return data.code; };
+/** null, solange der Code auf dem Server noch nicht freigegeben ist. */
+export const takeCode = async (url, code) => { const {status, data} = await call(url, '/konto/code-holen', {method: 'POST', body: {code}}); return status === 202 ? null : /^sit_\w+$/.test(data.token ?? '') ? data.token : null; };
+const number = v => Number.isFinite(v) ? v : null;
+export async function homeStatus({url, token}) {
+  const {data: d} = await call(url, '/home/dashboard', {token}), share = (a, b) => number(a) !== null && b > 0 ? Math.round(100 * a / b) : null;
+  return {cpu: number(d.cpu?.percent) === null ? null : Math.round(d.cpu.percent), ram: share(d.memory?.usedBytes, d.memory?.totalBytes), disk: share(d.storage?.totalBytes - d.storage?.availableBytes, d.storage?.totalBytes), free: number(d.storage?.availableBytes), temperature: number(d.temperatureC), uptime: number(d.uptimeSeconds), devices: number(d.devices?.authorizedSessions), services: Object.fromEntries(Object.entries(d.services ?? {}).slice(0, 12).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 30)]))};
+}

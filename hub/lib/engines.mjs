@@ -7,7 +7,7 @@ export const ENGINES = {
   codex:        {label: 'Codex', kind: 'codex'},
   ollama:       {label: 'Ollama', kind: 'ollama', readOnly: true},
 };
-const OLLAMA = 'http://127.0.0.1:11434';
+const OLLAMA = process.env.RED_LOOP_OLLAMA || 'http://127.0.0.1:11434';
 const STEP_TIMEOUT = 45 * 60_000;
 const LIMIT_TEXT = /usage limit|hit your .{0,30}limit|limit reached|rate.?limit|too many requests/i;
 
@@ -36,11 +36,11 @@ export async function probe(id, config) {
   return {ready: true, note: 'Bereit'};
 }
 
-export function claudeArgs({write, web}) {
+export function claudeArgs({write, web, mcp = null}) {
   // Kein Bash: Tests führt der Server aus, die KI darf nur Dateien im Arbeitsordner ändern.
   const tools = write ? 'Read,Glob,Grep,Edit,Write' : web ? 'Read,Glob,Grep,WebSearch' : 'Read,Glob,Grep';
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
-    ...(web ? ['--allowedTools', 'WebSearch'] : []), '--strict-mcp-config', '--no-session-persistence', '--tools', tools];
+    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', '--no-session-persistence', '--tools', tools];
 }
 export const codexArgs = ({write, images = []}) => ['exec', '--json', '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), '-'];
 
@@ -79,12 +79,12 @@ export function createParser(kind, onActivity = () => {}) {
   return {line, result};
 }
 
-export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], signal, onActivity}) {
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, signal, onActivity}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
   if (engine.kind === 'ollama') return runOllama({config, prompt, signal});
   const parser = createParser(engine.kind, onActivity);
-  const args = engine.kind === 'claude' ? claudeArgs({write, web}) : codexArgs({write, images});
+  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp}) : codexArgs({write, images});
   const done = await run(engine.kind, args, {cwd, env: engineEnv(id, config), input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};
@@ -101,7 +101,7 @@ async function runOllama({config, prompt, signal}) {
     const model = config.ollamaModel || (await probe('ollama', config)).models?.[0];
     if (!model) return {ok: false, error: 'Ollama läuft nicht oder hat kein Modell'};
     const response = await fetch(`${OLLAMA}/api/generate`, {method: 'POST', redirect: 'error', headers: {'content-type': 'application/json'},
-      body: JSON.stringify({model, prompt, stream: true}), signal: AbortSignal.any([AbortSignal.timeout(STEP_TIMEOUT), ...(signal ? [signal] : [])])});
+      body: JSON.stringify({model, prompt, stream: true, options: {num_ctx: 16_384}}), signal: AbortSignal.any([AbortSignal.timeout(STEP_TIMEOUT), ...(signal ? [signal] : [])])});
     if (!response.ok) return {ok: false, error: `Ollama antwortet mit ${response.status}`};
     let text = '', rest = '';
     for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {

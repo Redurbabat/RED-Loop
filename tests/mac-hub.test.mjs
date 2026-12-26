@@ -106,7 +106,7 @@ test('Nachtfenster über Mitternacht, Nachtaufträge warten und melden am Morgen
   const {id} = await hub.addTask({text: 'Nachts', project: p.id, night: true});
   assert.equal(hub.current, null); assert.equal(hub.snapshot().tasks[0].wait, 'Startet um 22:00');
   time = at(23); hub.tick(); await settle(hub, id, 'freigabe'); time = at(7); hub.tick();
-  assert.match(messages.at(-1).text, /Nachtbericht/);
+  assert.match(messages.at(-1).text, /Morgenbericht/);
 });
 
 test('Prüfurteil braucht ein klares OK in der letzten Zeile', () => {
