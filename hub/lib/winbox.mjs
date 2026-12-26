@@ -45,7 +45,7 @@ export const secretFolders = (home = homedir(), hubHome) => [hubHome, ...['.ssh'
  * bricht sofort ab. Die Installation erkennt Git Bash an ihrem Pfad. Über einen eigenen Verweis gestartet, teilt die Sandbox nichts.
  */
 async function ownShell(own, shell) {
-  const [, root, rest] = shell.match(/^(.+?)((?:\\usr)?\\bin\\bash\.exe)$/i) ?? []; if (!root) return shell;
+  const [, root, rest] = shell.match(/^(.+?)((?:\\usr)?\\bin\\(?:ba)?sh\.exe)$/i) ?? []; if (!root) return shell;
   const link = path.join(own, 'git'), there = await readlink(link).catch(() => null);
   if (there?.replace(/\\+$/, '').toLowerCase() !== root.toLowerCase()) { if (there !== null) await rm(link, {force: true}); await symlink(root, link, 'junction').catch(error => { if (error.code !== 'EEXIST') throw error; }); }
   return link + rest;
