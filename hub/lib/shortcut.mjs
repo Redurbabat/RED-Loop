@@ -21,5 +21,5 @@ export function findProject(projects, wanted, text) {
 export async function order(hub, body, source = 'kurzbefehl') {
   const text = String(body.text ?? '').trim(); if (!text) throw new Error('Bitte sag, was gebaut werden soll'); const kind = body.art || 'build'; if (!OWN.includes(kind) || !Object.hasOwn(KINDS, kind)) throw new Error('Unbekannte Art');
   if (hub.state.tasks.filter(t => t.source === source && ['wartet', 'laeuft', 'limit', 'freigabe', 'frage'].includes(t.status)).length >= 20) throw new Error('Es sind schon 20 Aufträge vom Handy offen');
-  const project = findProject(hub.state.projects, body.projekt, text), task = await hub.addTask({project: project.id, text, kind, night: body.nachts === true, source}); return {id: task.id, text: `Auftrag für ${project.name} ist angelegt.`};
+  const project = findProject(hub.state.projects, body.projekt, text), task = await hub.addTask({project: project.id, text, kind, night: body.nachts === true, source, images: Array.isArray(body.bilder) ? body.bilder : []}); return {id: task.id, text: `Auftrag für ${project.name} ist angelegt.`};
 }

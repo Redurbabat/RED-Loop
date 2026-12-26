@@ -35,6 +35,13 @@ export const KINDS = {
   image:    {label: 'Bilder zeichnen', steps: ['setup', 'draw', 'report']},
   walk:     {label: 'App durchklicken', steps: ['setup', 'walk', 'look', 'report']},
   store:    {label: 'App Store vorbereiten', steps: ['setup', 'snap', 'storetext', 'storepics', 'report']},
+  translate: {label: 'App übersetzen', steps: ['setup', 'plan', 'develop', 'words', 'review', 'test', 'shot', 'report']},
+  paint:    {label: 'Bilder malen, lokal', steps: ['setup', 'wish', 'paint', 'report']},
+  clip:     {label: 'Vorschauvideo', steps: ['setup', 'snap', 'storetext', 'clip', 'report']},
+  site:     {label: 'Webseite zur App', steps: ['setup', 'snap', 'storetext', 'site', 'report']},
+  news:     {label: 'Neuigkeiten schreiben', steps: ['setup', 'news', 'report']},
+  reviews:  {label: 'Bewertungen lesen', steps: ['setup', 'reviews', 'report']},
+  crashes:  {label: 'Abstürze sammeln', steps: ['setup', 'crashes', 'report']},
   release:  {label: 'TestFlight', steps: ['setup', 'publish', 'report'], hidden: true},
   update:   {label: 'Pakete aktualisieren', steps: ['setup', 'update', 'test', 'report']},
   learn:    {label: 'Projekt kennenlernen', steps: ['setup', 'learn', 'report']},
@@ -46,6 +53,8 @@ export const KINDS = {
   script:   {label: 'Eigenes Skript', steps: ['setup', 'script', 'report'], hidden: true},
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
+/** Diese Arten brauchen keinen Text. Bleibt das Feld leer, steht das hier. */
+export const EMPTY = {check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
 /** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
 export const SKILLS = [
   {kind: 'build', name: 'Fehler beheben', does: 'Ursache suchen statt Symptom überdecken', text: 'Suche die Ursache für diesen Fehler und behebe sie. Ergänze einen Test, der den Fehler ohne die Änderung zeigt.\n\nFehler: '},
@@ -63,6 +72,8 @@ export const SKILLS = [
   {kind: 'image', name: 'Hintergrund', does: 'Ruhig, für iPhone oder Computer', text: 'Zeichne einen ruhigen Hintergrund, auf dem Text gut lesbar bleibt.\n\nGerät und Stimmung: '},
   {kind: 'walk', name: 'Vor dem Veröffentlichen', does: 'Klickt alles durch und schaut streng hin', text: 'Wir wollen diese App bald veröffentlichen. Achte auf alles, was neue Nutzer verwirrt oder unfertig aussieht.'},
   {kind: 'store', name: 'App-Store-Auftritt', does: 'Texte und Bilder auf Deutsch und Englisch', text: 'Bereite den Auftritt im App Store vor. Ton: freundlich und klar.'},
+  {kind: 'translate', name: 'Französisch und Italienisch', does: 'Alle Texte der App, danach auf Lücken geprüft', text: 'Französisch, Italienisch'},
+  {kind: 'paint', name: 'Stimmungsbild', does: 'Mit Draw Things oder Forge auf deinem Rechner', text: 'Male ein ruhiges Bild ohne Text, passend zu den Farben dieser App.\n\nMotiv: '},
   {kind: 'research', name: 'Projekt erklären', does: 'Aufbau und wichtigste Dateien', text: 'Erkläre den Aufbau dieses Projekts: wichtigste Teile, wie sie zusammenhängen, wo man anfängt.'},
   {kind: 'research', name: 'Sicherheit prüfen', does: 'Risiken finden, nach Schwere geordnet', text: 'Suche Sicherheitsrisiken in diesem Projekt. Ordne sie nach Schwere und nenne Datei, Zeile und Lösung.'},
   {kind: 'research', name: 'Nächste Schritte', does: 'Die drei lohnendsten Verbesserungen', text: 'Nenne die drei Verbesserungen mit dem grössten Nutzen für dieses Projekt, je mit Begründung und Aufwand.'},
@@ -81,6 +92,7 @@ export const STEPS = {
   walk: {label: 'Durchklicken', builtin: 'walker'}, look: {label: 'Bilder ansehen', role: 'uicheck'}, draw: {label: 'Zeichnen', role: 'artist'},
   snap: {label: 'Fotografieren', builtin: 'walker'}, storetext: {label: 'Texte schreiben', role: 'research'}, storepics: {label: 'Bilder rahmen', builtin: 'walker'}, publish: {label: 'Zu Apple senden', builtin: 'tester'},
   style: {label: 'Stil lernen', role: 'planner'}, bisect: {label: 'Commits durchsuchen', builtin: 'tester'}, gaps: {label: 'Lücken suchen', role: 'planner'}, onlytests: {label: 'Nur Tests geändert?', builtin: 'tester'}, prove: {label: 'Tests auf die Probe stellen', builtin: 'tester'},
+  words: {label: 'Übersetzungen prüfen', builtin: 'tester'}, wish: {label: 'Bild beschreiben', role: 'artist'}, paint: {label: 'Malen', builtin: 'video'}, clip: {label: 'Video aufnehmen', builtin: 'video'}, site: {label: 'Webseite bauen', builtin: 'walker'}, news: {label: 'Neuigkeiten schreiben', role: 'research'}, reviews: {label: 'Bewertungen lesen', role: 'research'}, crashes: {label: 'Abstürze sammeln', builtin: 'tester'},
   phone: {label: 'iPhone-App bauen', builtin: 'walker'}, script: {label: 'Skript läuft', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

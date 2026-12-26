@@ -12,7 +12,7 @@ export const keychain = {
   async write(key) { const r = await run('/usr/bin/security', ['-i'], {timeout: 60_000, input: `add-generic-password -U -a ${ACCOUNT} -s "${SERVICE}" -w ${key.toString('hex')}\n`}); if (r.code !== 0) throw new Error('Der Schlüsselbund nimmt den Schlüssel nicht an'); },
 };
 export const keychainFor = home => isWin ? accountRing(home, run) : keychain;
-const SPOTS = [c => [c, 'token'], c => [c.telegram, 'botToken'], c => [c.mcp, 'token'], c => [c.homeServer, 'token'], c => [c.push, 'privateKey'], c => [c, 'backupKey'], c => [c, 'shortcutKey'], c => [c.partner, 'key'], c => [c.partner, 'accept']];
+const SPOTS = [c => [c, 'token'], c => [c.telegram, 'botToken'], c => [c.mcp, 'token'], c => [c.homeServer, 'token'], c => [c.push, 'privateKey'], c => [c, 'backupKey'], c => [c, 'shortcutKey'], c => [c.partner, 'key'], c => [c.partner, 'accept'], c => [c.apple, 'key'], c => [c.apple, 'pushKey']];
 /** Für die Datei: alle geheimen Felder leer, dafür ein verschlüsseltes Paket. */
 export function sealConfig(config, key) {
   const copy = structuredClone(config), secret = {spots: SPOTS.map(f => { const [o, k] = f(copy); const v = o?.[k] ?? null; if (o && v) o[k] = ''; return v; }), apps: Object.fromEntries((copy.apps ?? []).map(a => { const s = {token: a.token, env: a.env}; delete a.token; delete a.env; return [a.id, s]; }))};

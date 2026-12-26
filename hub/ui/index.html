@@ -52,7 +52,7 @@
         <ul id="attached" class="attached" hidden></ul>
         <p id="estimate" class="hint" role="status" hidden></p>
         <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="check" title="Claude und Codex lösen denselben Auftrag. Das braucht etwa doppelt so viel Kontingent."><input type="checkbox" name="compare"><span>Zwei Lösungen vergleichen</span></label><label class="inline" id="where-box" hidden>Wo<select name="where"><option value="hier">Auf diesem Rechner</option></select></label></div>
-        <div class="row end tools"><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
+        <div class="row end tools"><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="talk" class="tool" aria-label="Gespräch führen" title="Gespräch führen" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 10h1M5.500 7v6M8.500 4v12M11.500 6.500v7M14.500 8.500v3M17 10h.5"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
       </form>
     </div>
     <div class="panel directory">
@@ -109,7 +109,7 @@
     <div class="slot w3" data-block="quota" data-name="Kontingent"><section id="quota"></section></div>
     <div class="slot w3" data-block="stats" data-name="Auswertung"><h2 class="between">Auswertung</h2><div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div><div id="stats"></div></div>
     <div class="slot w3" data-block="grades" data-name="KI-Zeugnis"><section id="grades" class="chart" hidden></section></div>
-    <div class="slot w3" data-block="reports" data-name="Wochenberichte"><section id="reports"></section></div>
+    <div class="slot w3" data-block="reports" data-name="Berichte"><section id="reports"></section></div>
   </div>
 </main>
 
@@ -170,15 +170,17 @@
     <fieldset><legend>KI</legend>
       <label>Ordner für die Claude-Pro-Anmeldung<input name="claudeProDir" spellcheck="false"></label>
       <label>Ollama-Modell<input name="ollamaModel" placeholder="Leer: erstes geladenes Modell" spellcheck="false"></label>
+      <label>Malprogramm für Bilder<input name="paintUrl" placeholder="http://127.0.0.1:7860" spellcheck="false" autocapitalize="none"></label>
       <label>Korrekturen pro Auftrag, höchstens<input name="maxFixes" type="number" min="0" max="10" required></label>
       <label>Aufträge gleichzeitig, je einer pro Projekt<select name="parallel"><option value="1">1, schont Rechner und Kontingent</option><option value="2">2</option><option value="3">3</option></select></label>
       <label class="check"><input type="checkbox" name="fallback"><span>Bei einem Limit von Claude auf Codex ausweichen und umgekehrt</span></label>
       <label class="check"><input type="checkbox" name="questions"><span>Bei unklaren Aufträgen zuerst nachfragen, nachts nie</span></label>
       <label class="check"><input type="checkbox" name="autoSplit"><span>Zu grosse Aufträge in kleine Teile aufteilen</span></label>
     </fieldset>
-    <fieldset><legend>Wochenbericht</legend>
+    <fieldset><legend>Berichte</legend>
       <label class="check"><input type="checkbox" name="weekly"><span>Jede Woche eine Zusammenfassung erstellen</span></label>
       <div class="row"><label>Tag<select name="weeklyDay"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="0">Sonntag</option></select></label><label>Zeit<input type="time" name="weeklyTime" required></label></div>
+      <label class="check"><input type="checkbox" name="monthly"><span>Am Ersten des Monats einen Monatsbericht erstellen</span></label>
       <p class="hint">Erscheint unter Auswertung und kommt über Telegram, wenn es eingerichtet ist.</p>
     </fieldset>
     <fieldset id="mac"><legend>Mac</legend>
@@ -209,6 +211,7 @@
   <section class="check-setup stack"><div><h2>Zweiter Rechner</h2><p class="hint">Mac und Windows arbeiten zusammen: Stand in einem Dashboard, Aufträge dorthin schicken, iPhone-Bilder vom Mac.</p></div><div id="partner" class="stack"></div></section>
   <section class="check-setup stack"><h2>Update</h2><div id="about" class="stack"></div></section>
   <div id="phone"></div>
+  <section class="check-setup stack"><div><h2>Apple-Konto</h2><p class="hint">Für Abstürze aus TestFlight und die Live-Anzeige auf dem Sperrbildschirm. Beides ist freiwillig.</p></div><div id="apple" class="stack"></div></section>
   <div id="safety"></div>
 </main>
 

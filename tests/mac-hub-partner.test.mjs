@@ -13,7 +13,7 @@ const PNG = writePng({width: 2, height: 2, data: Buffer.alloc(16, 200)});
 const serve = async (t, hub) => { const s = createServer({hub, telegram: {ready: () => false, restart() {}}, port: 0}); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.closeAllConnections(); s.close(); }); return hub.ownUrl = `http://127.0.0.1:${s.address().port}`; };
 /** Zwei Rechner mit Kopien desselben Projekts. */
 async function pair(t, engineA = good, engineB = good) {
-  const a = await setup(t, engineA), b = await setup(t, engineB); execFileSync('git', ['clone', '-q', a.root, path.join(b.dir, 'kopie')]); for (const [k, v] of [['user.name', 'T'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false']]) sh(path.join(b.dir, 'kopie'), 'config', k, v);
+  const a = await setup(t, engineA), b = await setup(t, engineB); execFileSync('git', ['-c', 'core.autocrlf=false', 'clone', '-q', a.root, path.join(b.dir, 'kopie')]); for (const [k, v] of [['user.name', 'T'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false']]) sh(path.join(b.dir, 'kopie'), 'config', k, v);
   await b.hub.removeProject(b.p.id); b.p = await b.hub.addProject({path: path.join(b.dir, 'kopie')}); a.url = await serve(t, a.hub); b.url = await serve(t, b.hub); return {a, b};
 }
 const join = async ({a, b}) => { const {code} = b.hub.partnerCode(); await a.hub.partnerJoin({url: b.url, code}); };

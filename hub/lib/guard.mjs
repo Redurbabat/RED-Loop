@@ -1,6 +1,6 @@
 import {run} from './exec.mjs';
 import {judgePackage, newPackages} from './packages.mjs';
-import {READS} from './hub.mjs';
+import {READS, PLANS} from './hub.mjs';
 
 export const RIGHTS = {change: 'KIs dürfen Code ändern', run: 'Befehle dürfen laufen (Tests, Einrichten, Bilder)', web: 'KIs dürfen im Internet nachsehen', apps: 'KIs dürfen verbundene Apps benutzen', push: 'Freigegebenes geht zu GitHub'};
 export const readRights = input => Object.fromEntries(Object.keys(RIGHTS).map(k => [k, input?.[k] !== false]));
@@ -8,8 +8,8 @@ export const readRights = input => Object.fromEntries(Object.keys(RIGHTS).map(k 
 export const guard = {
   may(task, right) { const p = this.state.projects.find(x => x.id === (task.project ?? task)); return p?.rights?.[right] !== false; },
   checkRights(project, kind) {
-    if (!this.may(project, 'change') && !READS.includes(kind) && kind !== 'goal') throw new Error('In diesem Projekt dürfen KIs nichts ändern. Das stellst du unter Projekte bei den Rechten um');
-    if (!this.may(project, 'run') && ['check', 'walk', 'store', 'release', 'update', 'bisect', 'cover', 'script', 'phone'].includes(kind)) throw new Error('In diesem Projekt dürfen keine Befehle laufen. Das stellst du unter Projekte bei den Rechten um');
+    if (!this.may(project, 'change') && !READS.includes(kind) && !PLANS.includes(kind)) throw new Error('In diesem Projekt dürfen KIs nichts ändern. Das stellst du unter Projekte bei den Rechten um');
+    if (!this.may(project, 'run') && ['check', 'walk', 'store', 'release', 'update', 'bisect', 'cover', 'script', 'phone', 'clip', 'site', 'translate'].includes(kind)) throw new Error('In diesem Projekt dürfen keine Befehle laufen. Das stellst du unter Projekte bei den Rechten um');
   },
   /** Hält alles sofort an: laufende Aufträge, Installationen und Vergleiche. Nichts geht verloren, jeder Auftrag lässt sich fortsetzen. */
   async stopAll() {

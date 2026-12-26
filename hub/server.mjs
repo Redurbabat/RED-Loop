@@ -27,6 +27,8 @@ import {actor} from './lib/smart.mjs';
 import {RIGHTS} from './lib/guard.mjs';
 import {answerPartner} from './lib/partner.mjs';
 import {createTray} from './lib/tray.mjs';
+import {Live} from './lib/live.mjs';
+import {appleToken} from './lib/content.mjs';
 import {listedRoles} from './lib/craft.mjs';
 import {cleanHosts} from './lib/gate.mjs';
 import {Passkeys} from './lib/passkey.mjs';
@@ -34,7 +36,7 @@ import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} fro
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
@@ -60,7 +62,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
   }, 2500); meter.unref();
 
-  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, fallback: config.fallback, autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, mac: process.platform === 'darwin', win: isWin, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
+  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, fallback: config.fallback, autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, monthly: config.monthly, paintUrl: config.paintUrl, mac: process.platform === 'darwin', win: isWin, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
     const time = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (b.night) { if (!time(b.night.start) || !time(b.night.end) || b.night.start === b.night.end) throw fail(400, 'Bitte gültige, verschiedene Uhrzeiten eingeben'); }
@@ -74,15 +76,16 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (b.weekly && !(time(b.weekly.time) && Number.isInteger(b.weekly.day) && b.weekly.day >= 0 && b.weekly.day <= 6)) throw fail(400, 'Bitte Tag und Uhrzeit für den Wochenbericht prüfen');
     if (b.skillFolders !== undefined && !(Array.isArray(b.skillFolders) && b.skillFolders.length <= 10 && b.skillFolders.every(f => typeof f === 'string' && path.isAbsolute(expandHome(f))))) throw fail(400, 'Skill-Ordner bitte mit ganzem Pfad angeben');
     if (b.reposDir !== undefined && !(typeof b.reposDir === 'string' && path.isAbsolute(expandHome(b.reposDir.trim())))) throw fail(400, 'Ordner für GitHub bitte mit ganzem Pfad angeben');
+    if (b.paintUrl && !(URL.canParse(b.paintUrl) && /^https?:$/.test(new URL(b.paintUrl).protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(b.paintUrl).hostname))) throw fail(400, 'Das Malprogramm muss auf diesem Rechner laufen, zum Beispiel http://127.0.0.1:7860');
     const hosts = b.net && cleanHosts(b.net.hosts); if (b.net && !['offen', 'liste', 'zu'].includes(b.net.mode)) throw fail(400, 'Unbekannte Wahl fürs Internet');
     if (typeof b.keychain === 'boolean' && b.keychain !== config.keychain) { if (b.keychain && process.platform !== 'darwin' && !isWin) throw fail(400, 'Das gibt es nur auf Mac und Windows'); await hub.store.useKeychain(b.keychain); }
     if (b.net) config.net = {mode: b.net.mode, hosts};
     if (b.skillFolders) { config.skillFolders = b.skillFolders.map(expandHome); hub.skillCache = null; } if (b.reposDir) config.reposDir = b.reposDir.trim();
     if (b.night) Object.assign(config.night, {enabled: Boolean(b.night.enabled), start: b.night.start, end: b.night.end, importIssues: Boolean(b.night.importIssues)});
     if (b.roles) Object.assign(config.roles, b.roles);
-    for (const key of ['claudeProDir', 'ollamaModel', 'remoteHost']) if (typeof b[key] === 'string') config[key] = b[key].trim().slice(0, 300);
+    for (const key of ['claudeProDir', 'ollamaModel', 'remoteHost', 'paintUrl']) if (typeof b[key] === 'string') config[key] = b[key].trim().slice(0, 300);
     if (b.maxFixes !== undefined) config.maxFixes = b.maxFixes; if (b.parallel !== undefined) config.parallel = b.parallel;
-    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit']) if (typeof b[key] === 'boolean') config[key] = b[key];
+    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit', 'monthly']) if (typeof b[key] === 'boolean') config[key] = b[key];
     if (b.weekly) config.weekly = {enabled: Boolean(b.weekly.enabled), day: b.weekly.day, time: b.weekly.time};
     if (b.telegram) {
       if (typeof b.telegram.chatId === 'string') config.telegram.chatId = b.telegram.chatId.trim();
@@ -93,6 +96,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     await hub.store.saveConfig(); await hub.protocol(`Einstellungen geändert: ${Object.keys(b).slice(0, 20).join(', ')}`); hub.refreshEngines(); hub.tick(); return settings();
   }
 
+  const live = hub.live = new Live(hub);
   const routes = {
     'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
     'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, grades: hub.grades()}),
@@ -175,6 +179,13 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/phone/test': async () => { if (!phone.list().length) throw fail(400, 'Noch kein Gerät eingerichtet'); if (!await phone.send('RED Loop ist verbunden\nSo sehen deine Mitteilungen aus.')) throw fail(400, 'Die Mitteilung kam nicht durch. Der Grund steht im Protokoll auf der Übersicht'); },
     'DELETE /api/phone/:id': ({id}) => phone.remove(id),
     'POST /api/phone/key': async ({body}) => { config.shortcutKey = body.on === false ? '' : randomBytes(24).toString('hex'); await hub.store.saveConfig(); hub.protocol(config.shortcutKey ? 'Schlüssel für Kurzbefehle neu gemacht' : 'Zugang für Kurzbefehle ausgeschaltet'); },
+    'GET /api/apple': () => { const a = config.apple ?? {}; return {store: Boolean(a.key), issuer: a.issuer ?? '', keyId: a.keyId ?? '', push: Boolean(a.pushKey), team: a.team ?? '', pushKeyId: a.pushKeyId ?? '', live: (hub.state.live ?? []).map(d => d.name)}; },
+    'PUT /api/apple': async ({body}) => {
+      const a = {...config.apple}, id = (v, re, text) => { v = String(v ?? '').trim(); if (v && !re.test(v)) throw fail(400, text); return v; }, pem = v => { v = String(v ?? '').trim(); if (!v) return ''; try { appleToken({issuer: 'x', keyId: 'x', key: v}); } catch { throw fail(400, 'Das ist kein gültiger Schlüssel. Kopiere den ganzen Inhalt der .p8-Datei'); } return v; };
+      const next = {issuer: id(body.issuer, /^[0-9a-f-]{36}$/i, 'Die Aussteller-ID sieht so aus: 12345678-abcd-…'), keyId: id(body.keyId, /^[A-Z0-9]{8,12}$/, 'Die Schlüssel-ID hat 10 Zeichen'), key: pem(body.key) || a.key || '', team: id(body.team, /^[A-Z0-9]{10}$/, 'Die Team-ID hat 10 Zeichen'), pushKeyId: id(body.pushKeyId, /^[A-Z0-9]{8,12}$/, 'Die Schlüssel-ID hat 10 Zeichen'), pushKey: pem(body.pushKey) || a.pushKey || ''};
+      if (next.key && !(next.issuer && next.keyId)) throw fail(400, 'Zum Schlüssel gehören Aussteller-ID und Schlüssel-ID'); if (next.pushKey && !(next.team && next.pushKeyId)) throw fail(400, 'Zum Push-Schlüssel gehören Team-ID und Schlüssel-ID'); config.apple = next; await hub.store.saveConfig(); await hub.protocol('Apple-Schlüssel geändert');
+    },
+    'DELETE /api/apple': async () => { config.apple = null; await hub.store.saveConfig(); await hub.protocol('Apple-Schlüssel entfernt'); },
     'POST /api/notstopp': () => hub.stopAll(),
     'POST /api/roles': async ({body}) => ({...await hub.saveRole(body), roles: listedRoles(), steps: STEPS, settings: settings()}),
     'DELETE /api/roles/:id': async ({id}) => { await hub.dropRole(id); return {roles: listedRoles(), settings: settings()}; },
@@ -262,6 +273,12 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         if (!icon && what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
         if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }
         if (what === 'POST stopp') { const {stopped} = await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.stopAll()); return send(200, {text: stopped ? `Gestoppt. ${stopped === 1 ? 'Ein Auftrag wurde' : `${stopped} Aufträge wurden`} angehalten.` : 'Es lief nichts. Alles ist pausiert.'}); }
+        if (!icon && what === 'POST bild') {
+          // Das iPhone schickt das Bild so, wie es ist. Text und Projekt stehen in der Adresse.
+          const chunks = []; let size = 0; for await (const c of request) { size += c.length; if (size > 10 * 2 ** 20) throw fail(413, 'Bilder dürfen höchstens 10 MB gross sein'); chunks.push(c); }
+          const q = url.searchParams, {name} = await hub.addUpload(Buffer.concat(chunks)); return send(200, await actor.run({by: 'Geteiltes Bild'}, () => order(hub, {text: q.get('text')?.trim() || 'Schau dir das Bildschirmfoto an. Finde heraus, was darauf falsch oder unschön ist, und behebe es.', projekt: q.get('projekt') ?? '', art: q.get('art') ?? 'design', nachts: q.get('nachts') === '1', bilder: [name]})));
+        }
+        if (!icon && what === 'POST live') { const body = await readBody(request); return send(200, body.aus ? (await live.remove(body.schein), {}) : await live.add(body)); }
         throw fail(404, 'Nicht gefunden');
       }
       const cookie = request.headers.cookie?.match(/(?:^|;\s*)red_loop=([0-9a-f]+)/)?.[1] ?? '';
