@@ -1,4 +1,4 @@
-import {describe, test} from 'node:test';
+import {after, describe, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {isWin} from '../hub/lib/windows.mjs';
 import http from 'node:http';
@@ -19,6 +19,8 @@ const SITE = {'index.html': `<!doctype html><meta name="viewport" content="width
 <button id="a">Zählen</button><b id="n">0</b><button>Nichts</button><div class="zu"><button>Verdeckt</button><i></i></div><button onclick="document.body.dataset.weg=1">Alles löschen</button><button id="k">Kaputt</button><button id="m">Menü</button><div id="menu" hidden><button>Im Menü tot</button></div>
 <script>a.onclick=()=>n.textContent++;k.onclick=()=>{fehlt()};m.onclick=()=>{menu.hidden=!menu.hidden}</script>`, 'zwei.html': '<!doctype html><meta name="viewport" content="width=device-width"><p>Hallo</p><img src="weg.png" alt="x"><div style="width:900px;height:9px;background:red"></div>', '.geheim': 'x'};
 
+// Endet die Datei nicht von selbst, soll man sehen, was sie noch festhält.
+after(() => { setTimeout(() => console.log('NOCH OFFEN', process.getActiveResourcesInfo().join(' '), process._getActiveHandles().map(x => x.spawnfile ? x.spawnargs.slice(0, 4).join(' ').slice(0, 200) : x.constructor.name).join(' | ')), 12_000).unref(); });
 // Die Tests sind unabhängig voneinander und warten meist auf Chrome, darum laufen sie gleichzeitig.
 describe('Studio', {concurrency: 4}, () => {
 test('App durchklicken: findet tote, verdeckte und kaputte Knöpfe, lässt gefährliche aus', {skip: noChrome, timeout: 120_000}, async t => {

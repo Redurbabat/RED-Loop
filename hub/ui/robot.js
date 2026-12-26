@@ -51,11 +51,11 @@ void main(){vec2 v=(gl_FragCoord.xy*2.-R)/min(R.y,R.x*1.12);vec3 o=vec3(0.,.02,6
 
 export function createRobot(box) {
   const canvas = box.querySelector('canvas'), gl = canvas.getContext('webgl', {alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power'});
-  const flat = () => { box.classList.add('flat'); canvas.hidden = true; return {set() {}, show() {}}; };
-  if (!gl) return flat();
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); gl.attachShader(program, s); }
-  gl.linkProgram(program); if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return flat();
+  const flat = why => { box.dataset.why = why; box.classList.add('flat'); canvas.hidden = true; return {set() {}, show() {}}; };
+  if (!gl) return flat('kein WebGL');
+  const program = gl.createProgram(); let log = '';
+  for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) log += gl.getShaderInfoLog(s); gl.attachShader(program, s); }
+  gl.linkProgram(program); if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return flat(gl.isContextLost() ? 'Kontext verloren' : `${gl.getProgramInfoLog(program)} ${log}`.trim().slice(0, 400));
   gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(program, 'a'), 2, gl.FLOAT, false, 0, 0);
   const at = Object.fromEntries([...'RLTYWECN'].map(n => [n, gl.getUniformLocation(program, n)]));
@@ -81,6 +81,6 @@ export function createRobot(box) {
   box.addEventListener('pointerdown', e => { drag = {x: e.clientX, yaw: goal.yaw}; box.setPointerCapture(e.pointerId); });
   for (const n of ['pointerup', 'pointercancel']) box.addEventListener(n, () => { drag = null; });
   document.addEventListener('visibilitychange', wake); new ResizeObserver(wake).observe(canvas); still.addEventListener('change', wake);
-  canvas.addEventListener('webglcontextlost', () => { visible = false; flat(); });
+  canvas.addEventListener('webglcontextlost', () => { visible = false; flat('Kontext verloren'); });
   return {set(state) { color = colors[state] ?? colors.frei; Object.assign(goal, {work: state === 'laeuft' ? 1 : 0, wave: state === 'freigabe' ? 1 : 0, tired: ['limit', 'pausiert'].includes(state) ? 1 : 0}); wake(); }, show(on) { visible = on; wake(); }};
 }
