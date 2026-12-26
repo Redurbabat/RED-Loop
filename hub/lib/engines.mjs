@@ -1,3 +1,4 @@
+import {codexApps, openApp} from './apps.mjs';
 import {run} from './exec.mjs';
 import {expandHome} from './store.mjs';
 
@@ -42,7 +43,7 @@ export function claudeArgs({write, web, mcp = null}) {
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
     ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', '--no-session-persistence', '--tools', tools];
 }
-export const codexArgs = ({write, images = []}) => ['exec', '--json', '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), '-'];
+export const codexArgs = ({write, images = [], extra = []}) => ['exec', '--json', ...extra, '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), '-'];
 
 const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
 
@@ -70,6 +71,7 @@ export function createParser(kind, onActivity = () => {}) {
         const item = event.item ?? {};
         if (item.type === 'agent_message') { result.text = item.text ?? ''; onActivity(short(item.text)); }
         else if (item.type === 'command_execution') onActivity(`$ ${short(item.command)}`);
+        else if (item.type === 'mcp_tool_call') onActivity(`App: ${short(item.tool)}`);
         else if (item.type === 'file_change') onActivity(`Datei geändert: ${short((item.changes ?? []).map(c => c.path).join(', '))}`);
       }
       if (event.type === 'turn.completed') result.done = true;
@@ -82,10 +84,10 @@ export function createParser(kind, onActivity = () => {}) {
 export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, signal, onActivity}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
-  if (engine.kind === 'ollama') return runOllama({config, prompt, signal});
-  const parser = createParser(engine.kind, onActivity);
-  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp}) : codexArgs({write, images});
-  const done = await run(engine.kind, args, {cwd, env: engineEnv(id, config), input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
+  if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
+  const parser = createParser(engine.kind, onActivity), more = engine.kind === 'codex' && mcp?.list ? codexApps(mcp.list) : null; if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
+  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp}) : codexArgs({write, images, extra: more?.args});
+  const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env}, input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};
   if (done.reason === 'timeout') return {ok: false, error: 'Zeitlimit von 45 Minuten erreicht', usage};
@@ -110,4 +112,30 @@ async function runOllama({config, prompt, signal}) {
     }
     return text.trim() ? {ok: true, text} : {ok: false, error: 'Leere Antwort'};
   } catch (error) { return signal?.aborted ? {ok: false, stopped: true} : {ok: false, error: `Ollama: ${error.message}`}; }
+}
+
+/** Ollama kennt kein MCP. Darum reicht RED Loop die erlaubten Werkzeuge weiter und führt nur diese aus. */
+async function ollamaWithApps({config, prompt, signal, onActivity, list}) {
+  const model = config.ollamaModel || (await probe('ollama', config)).models?.[0]; if (!model) return {ok: false, error: 'Ollama läuft nicht oder hat kein Modell'};
+  const lines = [], tools = new Map(), all = AbortSignal.any([AbortSignal.timeout(STEP_TIMEOUT), ...(signal ? [signal] : [])]);
+  try {
+    for (const {key, app, tools: allowed} of list) {
+      try { const line = await openApp(app, {timeout: STEP_TIMEOUT}); lines.push(line); for (const t of line.tools) if (allowed.includes(t.name)) tools.set(`${key}__${t.name}`.replace(/[^\w-]/g, '_').slice(-64), {line, t}); }
+      catch (error) { onActivity?.(`${app.name} ist nicht erreichbar: ${error.message}`); }
+    }
+    if (!tools.size) return runOllama({config, prompt, signal});
+    const messages = [{role: 'user', content: prompt}], offer = [...tools].map(([name, {t}]) => ({type: 'function', function: {name, description: String(t.description ?? '').slice(0, 500), parameters: t.inputSchema ?? {type: 'object', properties: {}}}}));
+    for (let round = 0; round < 12; round++) {
+      const response = await fetch(`${OLLAMA}/api/chat`, {method: 'POST', redirect: 'error', signal: all, headers: {'content-type': 'application/json'}, body: JSON.stringify({model, messages, stream: false, options: {num_ctx: 16_384}, ...(round < 11 ? {tools: offer} : {})})}), data = await response.json().catch(() => ({}));
+      if (response.status === 400 && /tools/i.test(data.error ?? '')) { onActivity?.(`${model} kann keine Apps benutzen. Mit qwen3 oder llama3.1 geht es`); return runOllama({config, prompt, signal}); }
+      if (!response.ok) return {ok: false, error: `Ollama antwortet mit ${response.status}`}; const answer = data.message ?? {}, calls = answer.tool_calls ?? [];
+      if (!calls.length) return answer.content?.trim() ? {ok: true, text: answer.content} : {ok: false, error: 'Leere Antwort'}; messages.push(answer);
+      for (const call of calls.slice(0, 8)) {
+        const name = call.function?.name, hit = tools.get(name); let text;
+        if (!hit) text = 'Dieses Werkzeug gibt es nicht'; else { onActivity?.(`App: ${hit.t.name}`); let timer; try { const r = await Promise.race([hit.line.ask('tools/call', {name: hit.t.name, arguments: call.function.arguments ?? {}}), new Promise((_, no) => { timer = setTimeout(() => no(new Error('Keine Antwort')), 60_000); }), new Promise((_, no) => all.addEventListener('abort', () => no(new Error('Gestoppt')), {once: true}))]); text = (r.isError ? 'FEHLER: ' : '') + ((r.content ?? []).filter(c => c.type === 'text').map(c => c.text).join('\n') || 'Erledigt'); } catch (error) { text = `FEHLER: ${error.message}`; } finally { clearTimeout(timer); } }
+        if (signal?.aborted) return {ok: false, stopped: true}; messages.push({role: 'tool', tool_name: name, content: text.slice(0, 12_000)});
+      }
+    }
+    return {ok: false, error: 'Ollama kam mit den Apps zu keinem Ende'};
+  } catch (error) { return signal?.aborted ? {ok: false, stopped: true} : {ok: false, error: `Ollama: ${error.message}`}; } finally { await Promise.all(lines.map(l => l.end().catch(() => {}))); }
 }

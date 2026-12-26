@@ -33,7 +33,7 @@ const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/ja
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
 
-const MEDIA = {mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', pdf: 'application/pdf'};
+const MEDIA = {txt: 'text/plain; charset=utf-8', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', pdf: 'application/pdf'};
 export function createServer({hub, telegram, port, github = new GitHub(hub.config), push: phone = new Push(hub.store, {log: (level, text) => hub.log(level, text)})}) {
   let homeCode = null, homeLast = null; const passkeys = new Passkeys(hub.config.passkeys);
   const hostName = host => host.replace(/:\d+$/, '').toLowerCase(), device = agent => /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Mac/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : 'Browser';
@@ -115,7 +115,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/schedules/:id': ({id}) => hub.removeSchedule(id),
     'GET /api/skills': async ({url}) => ({list: (await hub.skillList(url.searchParams.has('neu'))).map(({id, name, does, from, project, folder}) => ({id, name, does: does.slice(0, 300), from, project, own: path.dirname(folder) === hub.skillHome(), marks: hub.skillMarks()[name] ?? null}))}),
     'POST /api/skills/match': async ({body}) => ({list: pickSkills(await hub.skillList(), {text: String(body.text ?? '').slice(0, 20_000), kind: body.kind, project: hub.state.projects.find(p => p.id === body.project) ?? null, marks: hub.skillMarks(), without: Array.isArray(body.without) ? body.without : []})}),
-    'GET /api/apps': () => ({list: hub.publicApps()}),
+    'GET /api/apps': () => ({list: hub.publicApps(), helper: path.join(path.dirname(UI), 'mac-apps.mjs')}),
     'POST /api/apps': ({body}) => hub.saveApp(null, body),
     'PUT /api/apps/:id': ({id, body}) => hub.saveApp(id, body),
     'DELETE /api/apps/:id': ({id}) => hub.removeApp(id),
@@ -138,7 +138,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/boards/:id': ({id}) => hub.removeBoard(id),
     'POST /api/templates': ({body}) => hub.saveTemplate(body),
     'DELETE /api/templates/:id': ({id}) => hub.removeTemplate(id),
-    'GET /api/local': () => hub.localView(),
+    'GET /api/local': () => ({...hub.localView(), bench: hub.benchView()}),
+    'POST /api/local/bench': ({body}) => body.stop ? hub.benchStop?.() : hub.startBench(),
+    'POST /api/local/model': ({body}) => hub.pickModel(String(body.model)),
+    'POST /api/sandbox/test': () => hub.testSandbox(),
     'PUT /api/local': async ({body}) => {
       const l = config.local; for (const key of ['enabled', 'auto']) if (typeof body[key] === 'boolean') l[key] = body[key]; if ([1, 2, 3, 5, 10].includes(body.open)) l.open = body.open;
       if (Array.isArray(body.projects)) l.projects = hub.state.projects.map(p => p.id).filter(p => body.projects.includes(p)); hub.restUntil = 0; await hub.store.saveConfig(); hub.tick(); hub.emit('change'); return hub.localView();
@@ -179,6 +182,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/resume': ({id}) => hub.resume(id),
     'POST /api/tasks/:id/change': ({id, body}) => hub.change(id, body.text, body.remember === true),
     'POST /api/tasks/:id/accept': ({id, body}) => hub.acceptGoal(id, body.items),
+    'POST /api/tasks/:id/testflight': ({id, body, host, origin}) => { confirmed(`testflight:${id}`, body.proof, {host, origin}); return hub.release(id); },
     'POST /api/tasks/:id/pr': async ({id, body, host, origin}) => { confirmed(`pr:${id}`, body.proof, {host, origin}); return {url: await hub.pullRequest(id)}; },
     'POST /api/tasks/:id/approve': ({id, body, host, origin}) => { confirmed(`frei:${id}:${body.commit}`, body.proof, {host, origin}); return hub.approve(id, body.commit, {force: body.force === true}); },
     'POST /api/tasks/:id/discard': ({id, body}) => hub.discard(id, {why: String(body.why ?? '').slice(0, 1000), remember: body.remember === true}),

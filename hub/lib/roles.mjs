@@ -1,5 +1,4 @@
-// Die Rollen aus dem Plan. `role` = braucht eine KI, `builtin` = macht der Server selbst,
-// `planned` = noch nicht gebaut und wird in der Oberfläche auch so angezeigt.
+// Die Rollen aus dem Plan. `role` = braucht eine KI, `builtin` = macht der Server selbst.
 export const ROLES = {
   assistant: {label: 'Assistent',        group: 'Leitung',     engine: 'ollama',     does: 'Beantwortet Fragen im Chat, ändert nichts'},
   planner:   {label: 'Planer',           group: 'Leitung',     engine: 'claude-max', does: 'Teilt den Auftrag in Schritte auf', auto: true},
@@ -12,6 +11,7 @@ export const ROLES = {
   boss:      {label: 'Chef',             group: 'Leitung',     engine: 'auto',       does: 'Gibt der lokalen KI Aufgaben und kontrolliert ihren Code', auto: true},
   coder:     {label: 'Lokaler Programmierer', group: 'Entwicklung', engine: 'ollama', does: 'Schreibt Entwürfe, die der Chef kontrolliert'},
   research:  {label: 'Recherche',        group: 'Kreativität', engine: 'claude-pro', does: 'Beantwortet Fragen, ändert nichts'},
+  artist:    {label: 'Grafiker',         group: 'Kreativität', engine: 'claude-max', does: 'Zeichnet Icons, Titelbilder und Hintergründe'},
   debater:   {label: 'Gegenstimme',      group: 'Leitung',     engine: 'codex',      does: 'Hält in einer Beratung dagegen', optional: true},
   judge:     {label: 'Schiedsrichter',   group: 'Leitung',     engine: 'claude-max', does: 'Entscheidet nach einer Beratung'},
 };
@@ -21,7 +21,7 @@ export const BUILTIN = [
   {id: 'files',    label: 'Dateimanager',      group: 'Verwaltung',  does: 'Zeigt Projektdateien, nur lesend'},
   {id: 'system',   label: 'Systemüberwachung', group: 'Verwaltung',  does: 'Misst CPU und RAM, hält den Mac wach'},
   {id: 'telegram', label: 'Telegram-Manager',  group: 'Verwaltung',  does: 'Meldet Ergebnisse, nimmt Freigaben an'},
-  {id: 'image',    label: 'Bilder',            group: 'Kreativität', does: 'Noch nicht gebaut', planned: true},
+  {id: 'walker',   label: 'App-Tester',        group: 'Entwicklung', does: 'Klickt Web-Apps selbst durch und fotografiert sie'},
   {id: 'video',    label: 'Videos',            group: 'Kreativität', does: 'Startet den Herstellungs-Befehl des Projekts'},
 ];
 export const KINDS = {
@@ -32,6 +32,10 @@ export const KINDS = {
   goal:     {label: 'Grosses Ziel', steps: ['setup', 'split', 'report']},
   local:    {label: 'Lokal bauen', steps: ['setup', 'brief', 'local', 'accept', 'test', 'shot', 'report']},
   video:    {label: 'Video', steps: ['setup', 'plan', 'develop', 'test', 'make', 'report']},
+  image:    {label: 'Bilder zeichnen', steps: ['setup', 'draw', 'report']},
+  walk:     {label: 'App durchklicken', steps: ['setup', 'walk', 'look', 'report']},
+  store:    {label: 'App Store vorbereiten', steps: ['setup', 'snap', 'storetext', 'storepics', 'report']},
+  release:  {label: 'TestFlight', steps: ['setup', 'publish', 'report'], hidden: true},
   update:   {label: 'Pakete aktualisieren', steps: ['setup', 'update', 'test', 'report']},
   learn:    {label: 'Projekt kennenlernen', steps: ['setup', 'learn', 'report']},
   undo:     {label: 'Rückgängig machen', steps: ['setup', 'undo', 'test', 'report'], hidden: true},
@@ -49,7 +53,11 @@ export const SKILLS = [
   {kind: 'goal', name: 'Neuer Bereich', does: 'Der Planer macht daraus kleine Aufträge', text: 'Baue diesen neuen Bereich in die App. Teile die Arbeit so auf, dass jeder Teil für sich getestet werden kann.\n\nBereich: '},
   {kind: 'local', name: 'Kleine Funktion lokal', does: 'Spart Kontingent: Ollama schreibt, Claude oder Codex prüft', text: 'Baue diese kleine Funktion mit Test.\n\nFunktion: '},
   {kind: 'debate', name: 'Entscheidung treffen', does: 'Eine KI schlägt vor, eine hält dagegen, eine entscheidet', text: 'Beratet, was hier besser ist, und entscheidet euch.\n\nFrage: '},
-  {kind: 'research', name: 'App-Store-Texte', does: 'Name, Untertitel, Beschreibung, Neuigkeiten', text: 'Schreibe die Texte für den App Store auf Deutsch und Englisch: Name (30 Zeichen), Untertitel (30), Werbetext (170), Beschreibung, Stichwörter (100) und Neuigkeiten der letzten Änderungen. Behaupte nur, was die App wirklich kann.'},
+  {kind: 'image', name: 'App-Icon', does: 'Drei Vorschläge, 1024 x 1024', text: 'Zeichne ein App-Icon, das zu den Farben dieser App passt.\n\nWas es zeigen soll: '},
+  {kind: 'image', name: 'Titelbild', does: 'Für Webseite oder Beitrag, 1600 x 900', text: 'Zeichne ein Titelbild, 1600 x 900, passend zum Stil dieser App.\n\nThema: '},
+  {kind: 'image', name: 'Hintergrund', does: 'Ruhig, für iPhone oder Computer', text: 'Zeichne einen ruhigen Hintergrund, auf dem Text gut lesbar bleibt.\n\nGerät und Stimmung: '},
+  {kind: 'walk', name: 'Vor dem Veröffentlichen', does: 'Klickt alles durch und schaut streng hin', text: 'Wir wollen diese App bald veröffentlichen. Achte auf alles, was neue Nutzer verwirrt oder unfertig aussieht.'},
+  {kind: 'store', name: 'App-Store-Auftritt', does: 'Texte und Bilder auf Deutsch und Englisch', text: 'Bereite den Auftritt im App Store vor. Ton: freundlich und klar.'},
   {kind: 'research', name: 'Projekt erklären', does: 'Aufbau und wichtigste Dateien', text: 'Erkläre den Aufbau dieses Projekts: wichtigste Teile, wie sie zusammenhängen, wo man anfängt.'},
   {kind: 'research', name: 'Sicherheit prüfen', does: 'Risiken finden, nach Schwere geordnet', text: 'Suche Sicherheitsrisiken in diesem Projekt. Ordne sie nach Schwere und nenne Datei, Zeile und Lösung.'},
   {kind: 'research', name: 'Nächste Schritte', does: 'Die drei lohnendsten Verbesserungen', text: 'Nenne die drei Verbesserungen mit dem grössten Nutzen für dieses Projekt, je mit Begründung und Aufwand.'},
@@ -65,5 +73,7 @@ export const STEPS = {
   make: {label: 'Herstellen', builtin: 'video'},
   opinion: {label: 'Vorschlag', role: 'research'}, counter: {label: 'Gegenrede', role: 'debater'}, decide: {label: 'Entscheiden', role: 'judge'},
   learn: {label: 'Kennenlernen', role: 'planner'}, undo: {label: 'Zurücknehmen', builtin: 'github'},
+  walk: {label: 'Durchklicken', builtin: 'walker'}, look: {label: 'Bilder ansehen', role: 'uicheck'}, draw: {label: 'Zeichnen', role: 'artist'},
+  snap: {label: 'Fotografieren', builtin: 'walker'}, storetext: {label: 'Texte schreiben', role: 'research'}, storepics: {label: 'Bilder rahmen', builtin: 'walker'}, publish: {label: 'Zu Apple senden', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

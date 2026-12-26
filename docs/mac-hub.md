@@ -53,7 +53,7 @@ Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
 4. «Starten» führt eine Karte aus, «Alles starten» alle in der richtigen Reihenfolge. Das Ergebnis geht an die nächste Karte weiter.
 
 - **Skills:** Passende kommen von selbst dazu, mit × weglassen oder als Karte anhängen.
-- **Apps:** als Karte an die KI hängen. Benutzen kann sie im Moment nur Claude.
+- **Apps:** als Karte an die KI hängen. Claude und Codex benutzen sie immer, Ollama nur beim Fragen und Prüfen.
 - **Wenn-Karte:** prüft das Ergebnis der KI davor: geschafft, Tests bestanden, ein Wort im Bericht, oder eine KI entscheidet eine Ja-Nein-Frage. Nur der passende Zweig läuft, der andere steht auf «Nicht nötig».
 - **Auslöser:** startet die verbundenen KIs zu einer Uhrzeit, nach einem neuen Commit oder nach einer Freigabe im gleichen Ordner. Er ist aus, bis du ihn einschaltest. Ist der letzte Lauf noch offen, wird ausgelassen. Verpasste Zeiten werden nur am selben Tag nachgeholt.
 - **Mehrere Tafeln:** oben links wechseln. Hat eine Tafel ein Projekt, brauchen ihre KIs keine Ordner-Karte.
@@ -77,7 +77,19 @@ node --experimental-strip-types server/home-server.ts approve-device CODE
 
 RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste), keine Inhalte. Die Anmeldung gehört aber zu deinem Konto und könnte technisch mehr. Sie läuft nach 30 Tagen ab.
 
+## Bilder, App-Prüfung und App Store
+
+Alles sind normale Arten von Aufträgen. Sie ändern das Projekt nicht. Für PNG-Bilder und das Durchklicken braucht es Google Chrome auf dem Rechner. RED Loop startet ihn unsichtbar und mit leerem Profil.
+
+- **Bilder zeichnen:** Icons, Titelbilder und Hintergründe als SVG und PNG. Claude zeichnet Formen. Fotos und gemalte Bilder kann es so nicht machen.
+- **App durchklicken:** startet die Web-App, drückt jeden sichtbaren Knopf und meldet tote, verdeckte und kaputte. Danach sieht RED UI die Bilder von Computer und Handy an. «Als Auftrag geben» macht aus den Funden einen Auftrag. Knöpfe wie «Löschen», «Senden» oder «Kaufen» lässt es aus, Texte tippt es nicht ein. iPhone-Apps gehen nicht.
+- **App Store vorbereiten:** Texte auf Deutsch und Englisch, mit gezählten Längen, dazu gerahmte Bilder in 1290 x 2796.
+- **TestFlight:** Knopf an freigegebenen Aufträgen. Baut genau diesen Stand und lädt ihn mit deinem Apple-Konto aus Xcode hoch. Läuft ohne Sandbox, weil Xcode den Schlüsselbund braucht. Nie von selbst.
+- **Fertige Verbindungen:** Kalender, Erinnerungen und Notizen vom Mac, dazu Figma und Notion. Die Mac-Apps kann RED Loop lesen und ergänzen, aber nichts darin löschen. Schreiben musst du unter «Werkzeuge» erst erlauben.
+
 ## Lokale KI
+
+- **Bestes Modell finden** (Agenten): Jedes geladene Modell löst drei kleine Aufgaben. RED Loop führt den Code eingesperrt aus und zählt, was stimmt.
 
 - **Tag und Nacht** (Agenten): Ollama liest Datei für Datei und meldet Fehler, Sicherheit und fehlende Tests. Auf Wunsch behebt sie Funde selbst. Der Mac braucht dafür dauernd Strom.
 - **Lokal bauen, Chef prüft:** Claude oder Codex (wer mehr frei hat) teilt den Auftrag auf. Die lokale KI schreibt Entwürfe in einen Ordner ausserhalb des Projekts. Der Chef kontrolliert jeden Teil. Erst dann kommt er an seine Stelle. Gelingt es nicht, macht der Chef den Teil selbst fertig.
@@ -88,7 +100,7 @@ RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste), ke
 - **Videos und andere Dateien** (Projekte, «Herstellungs-Befehl»): Die KI bereitet das Projekt vor, danach läuft dein Befehl. Er legt die fertige Datei in `$RED_LOOP_OUT`. RED Loop spielt sie im Auftrag ab. Für RED-Atlas dort den Befehl eintragen, der ein Video rendert.
 - **Pakete aktualisieren** (Projekte): läuft auf eigenem Branch, testet und wartet auf dich.
 - **Absturzberichte** (Projekte): eine `.ips`-Datei von Apple wählen oder auf dem Mac suchen. Daraus wird ein Auftrag mit der genauen Stelle, ohne Geräte-Kennung.
-- **Sandbox** (Einstellungen, nur Mac): Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Internet lässt sich dort zusätzlich einschränken.
+- **Sandbox** (Einstellungen, nur Mac): «Sandbox ausprobieren» macht fünf echte Proben und schaltet sie nur ein, wenn alles dicht ist. Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Internet lässt sich dort zusätzlich einschränken.
 - **Morgenbericht:** nach dem Nachtlauf im Dashboard und über Telegram.
 
 - **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
@@ -176,4 +188,6 @@ Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschu
 
 **Noch nicht auf einem Mac geprüft:** Startdatei, Sandbox mit Internet-Sperre, Schlüsselbund, echtes Face ID und Touch ID, Wachhalten, RAM-Anzeige, automatischer Start, Mitteilungen, Diktat, Xcode und Simulator (nur mit nachgestellten Programmen), getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram, GitHub-Anmeldung, Pull Request über `gh`, Tailscale und RED-Atlas** sind nicht mit den echten Diensten geprüft.
 
-**Noch nicht gebaut:** Bildgenerierung, Browsersteuerung, Apps für Codex und Ollama, Fernsteuerung über BABAT RED.
+**Noch nicht gebaut:** gemalte Bilder und Fotos, Fernsteuerung über BABAT RED.
+
+**Mit echtem Claude geprüft:** Icon zeichnen, App durchklicken und App-Store-Auftritt an einer kleinen Test-App. **Nie echt gelaufen:** Apps mit Codex und Ollama, Kalender, Erinnerungen, Notizen, Figma, Notion, TestFlight, Sandbox-Selbsttest, iPhone-App, Mitteilungen und Widget auf einem echten iPhone.

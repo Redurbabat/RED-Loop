@@ -23,16 +23,21 @@ export function cleanApp(b, old = null) {
   return app;
 }
 
-/** Spricht MCP: verbinden und die Werkzeuge auflisten. Es wird nie ein Werkzeug benutzt. */
-export async function listTools(app, {timeout = 25_000} = {}) {
+/** Verbinden und die Werkzeuge auflisten. Es wird keines benutzt. */
+export async function listTools(app, options) {
+  const line = await openApp(app, options);
+  try { return line.tools.map(t => ({name: t.name, label: String(t.title ?? t.annotations?.title ?? t.name).slice(0, 100), does: String(t.description ?? '').replace(/\s+/g, ' ').slice(0, 200), reads: t.annotations?.readOnlyHint === true})); } finally { await line.end(); }
+}
+/** Offene Verbindung, für KIs ohne eigenes MCP. `timeout` gilt für die ganze Verbindung. */
+export async function openApp(app, {timeout = 25_000} = {}) {
   const line = app.type === 'url' ? overHttp(app, AbortSignal.timeout(timeout)) : overStdio(app, timeout);
   try {
     const hello = await line.ask('initialize', {protocolVersion: VERSION, capabilities: {}, clientInfo: {name: 'red-loop', version: '1'}}); line.version = hello.protocolVersion;
     await line.tell('notifications/initialized');
     const tools = []; let cursor;
     if (hello.capabilities?.tools) do { const page = await line.ask('tools/list', cursor ? {cursor} : {}); tools.push(...(page.tools ?? [])); cursor = page.nextCursor; } while (cursor && tools.length < 500);
-    return tools.filter(t => NAME.test(t?.name)).slice(0, 500).map(t => ({name: t.name, label: String(t.title ?? t.annotations?.title ?? t.name).slice(0, 100), does: String(t.description ?? '').replace(/\s+/g, ' ').slice(0, 200), reads: t.annotations?.readOnlyHint === true}));
-  } finally { await line.end(); }
+    line.tools = tools.filter(t => NAME.test(t?.name)).slice(0, 500); return line;
+  } catch (error) { await line.end(); throw error; }
 }
 const unwrap = m => { if (m.error) throw new Error(`Die App meldet: ${String(m.error.message ?? 'Fehler').slice(0, 200)}`); return m.result ?? {}; };
 
@@ -75,14 +80,25 @@ function overStdio(app, timeout) {
     end: async () => { clearTimeout(timer); child.stdin.end(); stop('SIGTERM'); setTimeout(() => stop('SIGKILL'), 1500).unref(); }};
 }
 
+/** Dieselben Apps für Codex. Schlüssel gehen als Umgebungsvariable hinein, denn Befehlszeilen kann jedes Programm lesen. */
+export function codexApps(list) {
+  const args = [], env = {}, skipped = [], put = (key, name, value) => args.push('-c', `mcp_servers.${key}.${name}=${JSON.stringify(value)}`);
+  for (const [i, {key, app, tools}] of list.entries()) {
+    if (app.type === 'url') { put(key, 'url', app.url); if (app.token) { env[`RED_LOOP_APP_${i}`] = app.token; put(key, 'bearer_token_env_var', `RED_LOOP_APP_${i}`); } }
+    else { const own = Object.entries(app.env ?? {}); if (own.some(([k, v]) => /^(PATH|HOME|CODEX_|OPENAI_|DYLD_|LD_)/.test(k) || k in env && env[k] !== v)) { skipped.push(app.name); continue; } const {command, args: rest} = splitCommand(app.command); Object.assign(env, Object.fromEntries(own)); put(key, 'command', command); put(key, 'args', rest); if (own.length) put(key, 'env_vars', own.map(([k]) => k)); }
+    // Erlaubt hat der Besitzer jedes Werkzeug schon einzeln. Ohne Fenster könnte Codex sonst niemanden fragen.
+    put(key, 'enabled_tools', tools); put(key, 'default_tools_approval_mode', 'approve');
+  }
+  return {args, env, skipped};
+}
 /** Konfiguration für Claude Code. Benutzt werden dürfen nur Werkzeuge, die einzeln erlaubt sind. */
 export function appAccess(apps, readOnly = false) {
-  const servers = {}, tools = [];
+  const servers = {}, tools = [], list = [];
   for (const app of apps) {
     const allowed = (app.tools ?? []).filter(t => !readOnly || app.reads?.includes(t)); if (!allowed.length) continue;
     const key = `${app.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'app'}-${app.id.slice(0, 4)}`;
     servers[key] = app.type === 'url' ? {type: 'http', url: app.url, ...(app.token ? {headers: {Authorization: `Bearer ${app.token}`}} : {})} : {type: 'stdio', ...splitCommand(app.command), env: app.env ?? {}};
-    tools.push(...allowed.map(t => `mcp__${key}__${t}`));
+    list.push({key, app, tools: allowed}); tools.push(...allowed.map(t => `mcp__${key}__${t}`));
   }
-  return tools.length ? {config: {mcpServers: servers}, tools} : null;
+  return tools.length ? {config: {mcpServers: servers}, tools, list} : null;
 }

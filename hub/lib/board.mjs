@@ -6,7 +6,7 @@ export const PARTS = {ai: 'KI', folder: 'Ordner', skill: 'Skill', app: 'App', no
 export const TESTS = {klappt: 'Auftrag geschafft', tests: 'Tests bestanden', text: 'Bericht enthält', frage: 'Eine KI entscheidet'};
 export const EVENTS = {zeit: 'Zu einer Uhrzeit', commit: 'Nach einem neuen Commit', freigabe: 'Nach einer Freigabe'};
 export const COLORS = ['rot', 'gelb', 'gruen', 'blau', 'violett'];
-const LIVE = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], TEAM = ['build', 'design', 'research', 'video', 'debate'];
+const LIVE = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], TEAM = ['build', 'design', 'research', 'video', 'debate', 'image', 'walk'], ONLY = ['research', 'debate', 'image', 'walk'];
 const id = v => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v), text = (v, max) => typeof v === 'string' ? v.slice(0, max) : '', pickOf = (v, list, other) => list.includes(v) ? v : other;
 const clock = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v ?? '') ? v : '08:00';
 /** An jeder Linie hängt mindestens eine KI. Bereiche verbinden sich nicht. */
@@ -64,7 +64,7 @@ export function planBoard(board, {start = null, projects, skills, apps, tasks, e
   const folder = folders(board, projects), base = new Map();
   for (const n of all) {
     const near = into(board, n).map(x => x.node), before = parents(board, n), ais = [...new Set(before.map(b => b.ai))], project = folder.get(n), same = ais.filter(a => folder.get(a) === project);
-    base.set(n, same.find(a => !['research', 'debate'].includes(a.kind)) ?? same.map(a => base.get(a)).find(Boolean) ?? null);
+    base.set(n, same.find(a => !ONLY.includes(a.kind)) ?? same.map(a => base.get(a)).find(Boolean) ?? null);
     if (!wanted.has(n)) continue;
     if (!n.text.trim()) throw new Error(`Bei einer Karte mit ${ENGINES[n.engine].label} fehlt der Auftrag`);
     if (!project) throw new Error(`${name(n)}: Verbinde die KI mit einem Ordner. Nur dort darf sie arbeiten`);
@@ -78,7 +78,7 @@ export function planBoard(board, {start = null, projects, skills, apps, tasks, e
     const images = near.filter(b => b.type === 'image' && b.ref).map(b => b.ref); if (images.length > 5) throw new Error(`${name(n)}: Höchstens 5 Bilder pro KI`);
     const words = [n.text.trim(), notes.length && `INFOS DAZU:\n${notes.join('\n\n')}`].filter(Boolean).join('\n\n'), full = [words, ...files].join('\n\n'), used = near.filter(b => b.type === 'app').map(b => apps.find(a => a.id === b.ref)).filter(Boolean);
     if (full.length > 20_000) throw new Error(`${name(n)}: Auftrag, Notizen und Dateien sind zusammen zu lang (${full.length} von 20 000 Zeichen)`);
-    if (used.length && ENGINES[n.engine].kind !== 'claude') throw new Error(`${name(n)}: Apps gehen im Moment nur mit Claude`);
+    if (used.length && ENGINES[n.engine].readOnly && !ONLY.includes(n.kind)) throw new Error(`${name(n)}: ${ENGINES[n.engine].label} kann Apps nur beim Fragen und Prüfen benutzen, nicht beim Bauen`);
     const auto = n.auto ? pick({text: words, kind: n.kind, project, without: [...n.without, ...fixed.map(s => s.id)], max: Math.max(0, 3 - fixed.length)}) : [];
     plans.push({node: n, text: full, kind: n.kind, project: project.id, engine: n.engine, base: base.get(n), inputs: ais, gates: before.filter(b => b.when).map(b => ({ai: b.ai, when: {id: b.when.id, test: b.when.test, text: b.when.text.trim()}, side: b.side})), images, skills: [...fixed.map(({id, name}) => ({id, name})), ...auto], apps: used.map(a => a.id)});
   }

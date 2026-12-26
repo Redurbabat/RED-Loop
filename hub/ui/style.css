@@ -168,3 +168,6 @@ code{font:max(13px,.9em) var(--mono);background:var(--soft);border-radius:5px;pa
 #composer{grid-template-columns:minmax(0,1fr)}#phone .stack,#safety .stack{grid-template-columns:minmax(0,1fr)}#phone{display:grid;gap:var(--s3)}#phone .command{min-width:0}
 @media(max-height:860px) and (min-width:1181px){#composer{grid-template-columns:minmax(0,1fr) auto}}
 #phone{margin:var(--s5) 0}#phone .check-setup{margin:0}
+.made-list{display:grid;gap:var(--s3);grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))}.made-list .shot{width:100%;height:220px;object-fit:contain;background:var(--field)}
+.items li>button,.items li>.row{flex-shrink:0}.items li>div:first-child{min-width:0}
+[data-id=bench] th .tag{display:block;margin:2px 0 0;padding:0;background:none}[data-id=bench] td{white-space:nowrap}

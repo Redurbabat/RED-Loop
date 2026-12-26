@@ -29,8 +29,8 @@ export const flow = {
     try {
       for (const p of plans) {
         // Kann die KI selbst nichts ändern, schreibt sie Entwürfe und Claude oder Codex kontrolliert.
-        const reads = ['research', 'debate'].includes(p.kind), local = ENGINES[p.engine].readOnly && !reads, e = p.engine, other = this.otherVendor(e), check = other && this.engines[other].ready ? {reviewer: other} : {};
-        const engines = local ? {coder: e} : p.kind === 'debate' ? {research: e} : {planner: e, designer: e, developer: e, fixer: e, research: e, ...check}, inputs = p.inputs.map(n => n.task).filter(Boolean);
+        const reads = ['research', 'debate', 'image', 'walk'].includes(p.kind), local = ENGINES[p.engine].readOnly && !reads, e = p.engine, other = this.otherVendor(e), check = other && this.engines[other].ready ? {reviewer: other} : {};
+        const engines = local ? {coder: e} : p.kind === 'debate' ? {research: e} : p.kind === 'image' ? {artist: e} : p.kind === 'walk' ? {uicheck: e} : {planner: e, designer: e, developer: e, fixer: e, research: e, ...check}, inputs = p.inputs.map(n => n.task).filter(Boolean);
         const task = await this.addTask({text: p.text, project: p.project, kind: local ? 'local' : p.kind, engines, skills: p.skills, apps: p.apps, images: p.images, after: p.base?.task ?? null, inputs, extra: {...extra, board: board.id, noSplit: true, gates: p.gates.map(({ai, when, side}) => ({task: ai.task, when, side}))}}); p.node.task = task.id; ids.push(task.id);
       }
     } finally { this.state.paused = paused; }
