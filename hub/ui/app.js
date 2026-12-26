@@ -4,6 +4,7 @@ import {createWave, play} from './live.js';
 import {createBoard} from './board.js';
 import {createLand, createNet, workHours} from './admin.js';
 import {createConnect, createLocal} from './connect.js';
+import {createSafety, prove} from './safety.js';
 
 const $ = s => document.querySelector(s);
 /** Baut Elemente nur aus Text. KI-Ausgaben und Dateien landen so nie als HTML auf der Seite. */
@@ -12,7 +13,7 @@ const h = (tag, props = {}, ...children) => {
   for (const [k, v] of Object.entries(props)) if (v !== null && v !== undefined && v !== false) k.startsWith('on') ? el.addEventListener(k.slice(2), v) : k in el && !k.includes('-') ? el[k] = v : el.setAttribute(k, v);
   el.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false)); return el;
 };
-const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt'};
+const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', frage: 'Frage an dich'};
 const clock = time => new Date(time).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'});
 let boot, state, logs = [], robot, wave, mode = 'ask', chatKey = '', moods = null, openTask = null, chosen = null, detailKey = '', toastTimer;
 
@@ -31,13 +32,19 @@ const act = fn => async event => {
   if (button) button.disabled = true;
   try { await fn(form); } catch (error) { toast(error.message); } finally { if (button) button.disabled = false; }
 };
-function confirmed(text, yes) {
-  const box = $('#confirm'); box.querySelector('p').textContent = text; box.querySelector('[value=yes]').textContent = yes; box.returnValue = 'no';
+/** Fragt mit einem Feld nach. Gibt null zurück, wenn abgebrochen wurde. */
+async function asked(text, yes, {label, type = 'text', required = false, value = '', placeholder = '', check, show} = {}) {
+  const input = label && (type === 'long' ? h('textarea', {rows: 3, maxLength: 1000, value, placeholder}) : h('input', {type, value, placeholder, autocomplete: 'off', spellcheck: false, autocapitalize: 'none'})), tick = check && h('input', {type: 'checkbox'}), go = $('#confirm [value=yes]'), test = () => { go.disabled = required && !input.value.trim(); };
+  if (input) { input.addEventListener('input', test); test(); if (type !== 'long') input.onkeydown = e => { if (e.key === 'Enter' && !go.disabled) { e.preventDefault(); go.click(); } }; }
+  const done = await confirmed(text, yes, [input && h('label', {}, label, input), tick && h('label', {className: 'check'}, tick, h('span', {}, check)), show && h('pre', {tabIndex: 0, className: 'wrap'}, show)].filter(Boolean)); go.disabled = false; return done ? {text: input?.value.trim() ?? '', check: Boolean(tick?.checked)} : null;
+}
+function confirmed(text, yes, extra = []) {
+  const box = $('#confirm'); box.querySelector('.extra').replaceChildren(...extra); box.querySelector('p').textContent = text; box.querySelector('[value=yes]').textContent = yes; box.returnValue = 'no';
   return new Promise(done => { box.addEventListener('close', () => done(box.returnValue === 'yes'), {once: true}); box.showModal(); });
 }
 for (const b of document.querySelectorAll('#confirm button')) b.onclick = () => $('#confirm').close(b.value);
 const projectName = id => state.projects.find(p => p.id === id)?.name ?? 'Entferntes Projekt';
-const focusTask = () => state.tasks.find(t => t.id === state.current?.id) ?? state.tasks.filter(t => ['freigabe', 'limit', 'pausiert', 'fehler'].includes(t.status)).sort((a, b) => (b.status === 'freigabe') - (a.status === 'freigabe') || b.updated - a.updated)[0];
+const focusTask = () => state.tasks.find(t => t.id === state.current?.id) ?? state.tasks.filter(t => ['freigabe', 'frage', 'limit', 'pausiert', 'fehler'].includes(t.status)).sort((a, b) => ['frage', 'freigabe'].includes(b.status) - ['frage', 'freigabe'].includes(a.status) || b.updated - a.updated)[0];
 const percent = t => t.status === 'fertig' || t.status === 'freigabe' ? 100 : Math.round(100 * t.step / t.steps.length);
 
 function render() {
@@ -45,32 +52,32 @@ function render() {
   const select = $('#composer').project, wanted = select.value || localStorage.getItem('project');
   const names = state.projects.map(p => p.id + p.name).join(); if (select.dataset.names !== names) { select.dataset.names = names; select.replaceChildren(...(state.projects.length ? state.projects.map(p => h('option', {value: p.id}, p.name)) : [h('option', {value: ''}, 'Kein Projekt')])); renderTree(); if (state.projects.some(p => p.id === wanted)) select.value = wanted; }
 
-  const rank = {laeuft: 0, freigabe: 1, fehler: 2, limit: 3, pausiert: 3, wartet: 4, gestoppt: 5, fertig: 6};
+  const rank = {laeuft: 0, frage: 1, freigabe: 1, fehler: 2, limit: 3, pausiert: 3, wartet: 4, gestoppt: 5, fertig: 6};
   const sorted = [...tasks].sort((a, b) => rank[a.status] - rank[b.status] || (a.status === 'wartet' ? b.high - a.high || a.created - b.created : b.updated - a.updated));
   keepFocus($('#tasks'), sorted.length ? sorted.map(t => h('li', {}, h('button', {'data-key': t.id, onclick: () => showTask(t.id)}, h('strong', {}, t.title), h('span', {className: 'tag', 'data-s': t.status}, statusText(t)), h('span', {className: 'tag'}, `${projectName(t.project)}${t.variant ? `, Lösung von ${t.variant}` : ''}`)))) : [h('li', {className: 'hint'}, 'Noch keine Aufträge.')]);
 
   const t = focusTask(), active = current && t, mood = t?.status ?? 'frei';
-  $('.stage').dataset.s = mood; robot.set(state.paused && !active ? 'pausiert' : mood);
+  $('.stage').dataset.s = mood; robot.set(state.paused && !active ? 'pausiert' : mood === 'frage' ? 'freigabe' : mood);
   $('#now-title').textContent = t ? t.title : state.paused ? 'Alles pausiert' : 'Bereit';
   $('#now-text').textContent = !t ? state.paused ? 'Neue Aufträge warten, bis du fortsetzt.' : 'Stell links eine Frage oder gib einen Auftrag.' : active ? `${t.stepLabel ?? 'Abschluss'}${state.paused ? ', danach Pause' : ''}${state.running.length > 1 ? `. Gleichzeitig: ${state.running.slice(1).map(x => projectName(tasks.find(y => y.id === x.id)?.project)).join(', ')}` : ''}` : statusText(t);
   const p = t ? percent(t) : 0; $('#progress').hidden = !t; $('#progress').style.setProperty('--p', p / 100); $('#progress').setAttribute('aria-valuenow', p);
   keepFocus($('#controls'), [
     state.paused ? h('button', {'data-key': 'go', className: 'primary', onclick: act(() => api('POST', 'pause', {paused: false}))}, 'Fortsetzen') : (active || tasks.some(x => x.status === 'wartet')) && h('button', {'data-key': 'pause', onclick: act(() => api('POST', 'pause', {paused: true}))}, 'Pause'),
     active && h('button', {'data-key': 'stop', onclick: act(() => api('POST', `tasks/${t.id}/stop`, {}))}, 'Stopp'),
-    t && !active && h('button', {'data-key': 'open', className: state.paused ? '' : 'primary', onclick: () => showTask(t.id)}, t.status === 'freigabe' ? 'Ansehen und freigeben' : 'Ansehen')].filter(Boolean));
+    t && !active && h('button', {'data-key': 'open', className: state.paused ? '' : 'primary', onclick: () => showTask(t.id)}, t.status === 'freigabe' ? 'Ansehen und freigeben' : t.status === 'frage' ? 'Antworten' : 'Ansehen')].filter(Boolean));
 
   const fresh = !tasks.length, anyReady = engines.some(e => e.ready);
   $('#setup').hidden = !fresh || state.paused; $('#now-title').hidden = $('#now-text').hidden = fresh && !state.paused;
   if (fresh) keepFocus($('#setup'), [[anyReady, 'KI anmelden', anyReady ? `${engines.filter(e => e.ready).map(e => e.label).join(', ')} bereit` : 'Claude Code oder Codex installieren und anmelden', 'Nochmals prüfen', act(() => api('POST', 'engines/refresh', {}))],
     [state.projects.length > 0, 'Projekt hinzufügen', state.projects.length ? state.projects.map(x => x.name).join(', ') : 'Ein Ordner mit Git auf diesem Rechner', 'Hinzufügen', () => { location.hash = 'projekte'; }],
     [false, 'Ersten Auftrag geben', 'Oder mit einer Vorlage beginnen', 'Vorlagen', openLibrary]].map(([done, title, text, label, go], i, all) => { const now = !done && all.slice(0, i).every(x => x[0]); return h('li', {'data-s': done ? 'done' : now ? 'now' : null}, h('i', {}, done ? '✓' : String(i + 1)), h('div', {}, h('strong', {}, title), h('p', {}, text)), now && h('button', {'data-key': `setup${i}`, className: 'primary', onclick: go}, label)); }));
-  const sign = active ? 'RED LOOP arbeitet' : state.paused || mood === 'pausiert' ? 'RED LOOP Pause' : mood === 'freigabe' ? 'Freigabe nötig' : mood === 'limit' ? 'Limit erreicht' : 'RED LOOP online';
+  const sign = active ? 'RED LOOP arbeitet' : state.paused || mood === 'pausiert' ? 'RED LOOP Pause' : mood === 'freigabe' ? 'Freigabe nötig' : mood === 'frage' ? 'Frage an dich' : mood === 'limit' ? 'Limit erreicht' : 'RED LOOP online';
   $('#neon').textContent = sign; $('#neon').dataset.c = ['RED LOOP Pause', 'Limit erreicht'].includes(sign) ? 'warn' : '';
-  if (active && $('#kind').dataset.task !== t.id) { $('#kind').value = t.kind; $('#kind').dataset.task = t.id; }
+  if (active && $('#kind').dataset.task !== t.id && !boot.kinds[t.kind].hidden) { $('#kind').value = t.kind; $('#kind').dataset.task = t.id; }
   renderNetwork(active ? t : null); renderChat(); renderMetrics();
   $('#engines').replaceChildren(...engines.map(e => { const limit = e.blockedUntil > Date.now(), use = e.usage?.utilization; return h('li', {}, e.label, h('span', {'data-s': limit || e.ready === false || use >= .8 ? 'bad' : e.ready ? 'ok' : null}, limit ? `bis ${clock(e.blockedUntil)}` : typeof use === 'number' ? `${Math.round(use * 100)} %` : e.note)); }));
   // Töne nur bei echten Wechseln, nie beim ersten Laden.
-  const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) play(x.status); moods = seen;
+  const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) play(x.status === 'frage' ? 'freigabe' : x.status); moods = seen;
   renderAgents(); renderProjects(); renderInbox(); board?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin();
   if (openTask) { const x = tasks.find(y => y.id === openTask); if (x && detailKey !== `${x.status}${x.updated}`) showTask(openTask, true); }
   document.title = active ? `${p} % · RED Loop` : tasks.some(x => x.status === 'freigabe') ? 'Freigabe nötig · RED Loop' : 'RED Loop';
@@ -78,8 +85,8 @@ function render() {
 const statusText = t => t.status === 'wartet' && t.wait ? t.wait : t.status === 'limit' && t.resumeAt ? `Limit erreicht, weiter um ${clock(t.resumeAt)}` : t.status === 'laeuft' ? `Läuft: ${t.stepLabel ?? 'Abschluss'}` : LABEL[t.status];
 /** Am Handy das Wichtigste zuerst: was auf eine Entscheidung wartet. */
 function renderInbox() {
-  const list = state.tasks.filter(t => ['freigabe', 'fehler'].includes(t.status)).sort((a, b) => (b.status === 'freigabe') - (a.status === 'freigabe') || b.updated - a.updated); $('#inbox').hidden = !list.length; if (!list.length) return;
-  keepFocus($('#inbox'), [h('h2', {}, `Wartet auf dich (${list.length})`), h('ul', {}, list.slice(0, 5).map(t => h('li', {}, h('div', {}, h('strong', {}, t.title), h('p', {className: 'tag', 'data-s': t.status}, `${projectName(t.project)}, ${t.status === 'fehler' ? 'Fehler' : t.proposal !== undefined || t.tested === true || ['goal', 'research'].includes(t.kind) ? 'bereit' : 'nicht getestet'}`)), h('button', {'data-key': `in${t.id}`, className: t.status === 'freigabe' ? 'primary' : '', onclick: () => showTask(t.id)}, 'Ansehen')))), list.length > 5 && h('p', {className: 'hint'}, `und ${list.length - 5} weitere in der Liste`)].filter(Boolean));
+  const list = state.tasks.filter(t => ['freigabe', 'frage', 'fehler'].includes(t.status)).sort((a, b) => (a.status === 'fehler') - (b.status === 'fehler') || b.updated - a.updated); $('#inbox').hidden = !list.length; if (!list.length) return;
+  keepFocus($('#inbox'), [h('h2', {}, `Wartet auf dich (${list.length})`), h('ul', {}, list.slice(0, 5).map(t => h('li', {}, h('div', {}, h('strong', {}, t.title), h('p', {className: 'tag', 'data-s': t.status}, `${projectName(t.project)}, ${t.status === 'fehler' ? 'Fehler' : t.status === 'frage' ? 'hat eine Frage' : t.proposal !== undefined || t.tested === true || ['goal', 'research'].includes(t.kind) ? 'bereit' : 'nicht getestet'}`)), h('button', {'data-key': `in${t.id}`, className: t.status === 'fehler' ? '' : 'primary', onclick: () => showTask(t.id)}, t.status === 'frage' ? 'Antworten' : 'Ansehen')))), list.length > 5 && h('p', {className: 'hint'}, `und ${list.length - 5} weitere in der Liste`)].filter(Boolean));
 }
 /** Ersetzt den Inhalt und behält den Tastatur-Fokus auf demselben Knopf. */
 function keepFocus(box, children) { const key = box.contains(document.activeElement) && document.activeElement.dataset.key; box.replaceChildren(...children); if (key) box.querySelector(`[data-key="${key}"]`)?.focus(); }
@@ -91,7 +98,7 @@ function renderMetrics() {
   $('#metrics').replaceChildren(...[['KI bereit', `${ready}/${state.engines.length}`, !ready], ['Offen', open], ['CPU', system ? `${system.cpu}%` : '–', system?.cpu > 90], ['RAM', system ? `${system.ram}%` : '–', system?.ram > 90]].map(([name, v, hot]) => h('div', {}, h('dt', {}, name), h('dd', {'data-hot': hot ? '' : null}, String(v)))));
 }
 
-const LEAD = {local: 'boss', video: 'video', update: 'tester', build: 'developer', design: 'designer', research: 'research', goal: 'planner', check: 'tester'};
+const LEAD = {local: 'boss', video: 'video', update: 'tester', build: 'developer', design: 'designer', research: 'research', goal: 'planner', check: 'tester', debate: 'judge', learn: 'planner'};
 /** Zeigt, wer bei dieser Aufgabe führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. */
 function renderNetwork(task) {
   const kind = $('#kind').value, live = task?.kind === kind ? task : null, build = ['build', 'design', 'local', 'video', 'update'].includes(kind), plans = boot.kinds[kind].steps.includes('plan'), all = [...Object.entries(boot.roles).filter(([id]) => id !== 'planner').map(([id, r]) => ({id, ...r})), ...boot.builtin];
@@ -102,7 +109,7 @@ function renderNetwork(task) {
     if (at.includes(live.step)) return 'now'; const past = at.filter(i => i < live.step); return past.length ? past.every(i => live.skipped.includes(live.steps[i])) ? 'skip' : 'done' : null;
   };
   const node = (id, label, role, note) => { const n = progress(id); return h('button', {'data-key': id, 'data-r': role, 'data-n': n, title: boot.roles[id]?.does ?? boot.builtin.find(b => b.id === id)?.does ?? '', onclick: () => { location.hash = 'agenten'; }}, h('span', {}, h('b', {}, id === 'master' ? '00' : number(id)), label), (n || note) && h('small', {}, n === 'now' ? 'arbeitet' : n === 'done' ? 'erledigt' : n === 'skip' ? 'übersprungen' : note) ); };
-  const lead = all.find(a => a.id === LEAD[kind]) ?? {id: 'planner', label: 'Planer'}, rest = all.filter(a => a !== lead), engine = id => boot.settings.roles[id] === 'auto' ? 'Claude oder Codex' : boot.engines[boot.settings.roles[id]]?.label ?? 'Aus';
+  const lead = all.find(a => a.id === LEAD[kind]) ?? {id: 'planner', label: 'Planer'}, rest = all.filter(a => a !== lead), engine = id => boot.settings.roles[id] === 'auto' ? 'automatisch' : boot.engines[boot.settings.roles[id]]?.label ?? 'Aus';
   const support = rest.filter(a => inUse(a.id)), standby = rest.filter(a => !inUse(a.id));
   $('#topology').dataset.k = kind;
   keepFocus($('#topology'), [h('div', {className: 'trunk'}, node('master', 'RED MASTER', 'master', 'verteilt die Arbeit'), node(lead.id, lead.label, 'lead', boot.roles[lead.id] ? `führt, ${engine(lead.id)}` : 'führt, ohne KI')),
@@ -110,15 +117,22 @@ function renderNetwork(task) {
     h('div', {className: 'standby'}, standby.map(a => node(a.id, a.label, 'standby', a.planned ? 'geplant' : ''))), h('div', {className: 'standby-short'}, h('button', {'data-key': 'rest', 'data-r': 'standby', onclick: () => { location.hash = 'agenten'; }}, `${standby.length} weitere in Bereitschaft`))]);
   if ($('#skills').dataset.k !== kind) { $('#skills').dataset.k = kind; $('#skills').replaceChildren(...boot.skills.filter(s => s.kind === kind).slice(0, 3).map(s => h('button', {title: s.does, onclick: () => useSkill(s)}, s.name)), h('button', {onclick: openLibrary}, 'Alle Vorlagen')); }
 }
-const HINT = {build: 'Was soll gemacht werden?', design: 'Was soll anders aussehen?', research: 'Was soll herausgefunden werden?', goal: 'Was ist das grosse Ziel?', local: 'Welche kleine Funktion soll Ollama schreiben?', video: 'Worum geht es im Video?', update: 'Kein Text nötig: Pakete aktualisieren und testen', check: 'Kein Text nötig: Die Tests des Projekts laufen ohne KI'};
-const NOTEXT = ['check', 'update'];
+const HINT = {build: 'Was soll gemacht werden?', design: 'Was soll anders aussehen?', research: 'Was soll herausgefunden werden?', goal: 'Was ist das grosse Ziel?', debate: 'Welche Entscheidung steht an?', learn: 'Kein Text nötig: Eine KI liest das Projekt und merkt sich, wie es aufgebaut ist', local: 'Welche kleine Funktion soll Ollama schreiben?', video: 'Worum geht es im Video?', update: 'Kein Text nötig: Pakete aktualisieren und testen', check: 'Kein Text nötig: Die Tests des Projekts laufen ohne KI'};
+const NOTEXT = ['check', 'update', 'learn'];
 let attached = [];
 function setMode(next) {
   mode = next; const task = mode === 'task', kind = $('#kind').value || 'build', box = $('#composer').text;
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
   $('#attach').hidden = !task || NOTEXT.includes(kind); $('#more').hidden = !task; if (!task) openOptions(false); $('#send').textContent = task ? 'Starten' : 'Senden';
   box.placeholder = task ? HINT[kind] : 'Frage eingeben'; box.maxLength = task ? 20000 : 4000; box.required = !(task && NOTEXT.includes(kind));
-  $('#composer').compare.closest('label').hidden = !['build', 'design'].includes(kind); renderAttached();
+  $('#composer').compare.closest('label').hidden = !['build', 'design'].includes(kind); renderAttached(); showEstimate();
+}
+/** Was ähnliche Aufträge gebraucht haben. Ohne genug Erfahrung steht nichts da, statt etwas zu raten. */
+let estimateKey = 0; const share = x => x < .01 ? 'unter 1 %' : `${Math.round(x * 100)} %`;
+async function showEstimate() {
+  const box = $('#estimate'), kind = $('#kind').value, project = $('#composer').project.value, key = ++estimateKey; if (mode !== 'task' || !project || kind === 'check') { box.hidden = true; return; }
+  const e = await api('GET', `estimate?kind=${kind}&project=${project}`).catch(() => null); if (key !== estimateKey) return; const parts = e ? [e.ms && `Dauert etwa ${took(e.ms).replace(/ \d+ s$/, '')}`, e.share !== null && e.share !== undefined && `braucht etwa ${share(e.share)} Kontingent`, e.free !== null && `${e.ms ? '' : `${e.engine}: `}${share(e.free)} frei`].filter(Boolean) : [];
+  box.hidden = !parts.length; box.dataset.hot = e?.tight ? '1' : ''; box.textContent = parts.length ? `${parts.join(', ')}${e.tight ? '. Das wird knapp' : ''}.` : '';
 }
 function openOptions(on) { $('#task-options').hidden = !on; $('#more').setAttribute('aria-expanded', String(on)); }
 function renderAttached() { $('#attached').hidden = !attached.length || mode !== 'task'; $('#attached').replaceChildren(...attached.map(name => h('li', {}, h('img', {src: `/api/uploads/${name}`, alt: 'Angehängtes Bild'}), h('button', {type: 'button', 'aria-label': 'Bild entfernen', onclick: () => { attached = attached.filter(x => x !== name); renderAttached(); }}, '×')))); }
@@ -186,7 +200,7 @@ function renderAgents() {
 }
 function roleSelect(a) {
   const value = boot.settings.roles[a.id], options = Object.entries(boot.engines).filter(([, e]) => !(a.writes && e.readOnly)).map(([id, e]) => [id, e.label + (state.engines.find(x => x.id === id).ready === false ? ' (nicht bereit)' : '')]);
-  if (a.optional) options.push(['aus', 'Aus']); if (a.auto) options.unshift(['auto', 'Wer mehr frei hat']);
+  if (a.optional) options.push(['aus', 'Aus']); if (a.auto) options.unshift(['auto', a.id === 'boss' ? 'Wer mehr frei hat' : 'Wer es am besten kann']);
   return h('select', {'aria-label': `KI für ${a.label}`, onchange: async e => { try { boot.settings = await api('PUT', 'settings', {roles: {[a.id]: e.target.value}}); toast(`${a.label} gespeichert`); } catch (error) { toast(error.message); e.target.value = value; } }}, options.map(([v, text]) => h('option', {value: v, selected: v === value}, text)));
 }
 
@@ -226,16 +240,22 @@ async function showProject(id) {
       block('Herstellen und aktualisieren', 'Der erste Befehl stellt Videos oder andere Dateien her und legt sie in $RED_LOOP_OUT. Der zweite aktualisiert Pakete, bei Node geht es ohne.', field('make', 'Herstellungs-Befehl', 'python render.py --out "$RED_LOOP_OUT"'), field('update', 'Befehl für Updates', 'npm update')),
       h('div', {className: 'row'}, h('button', {className: 'primary'}, 'Speichern'), h('button', {type: 'button', onclick: act(async () => { const {added} = await api('POST', `projects/${id}/issues`, {}); toast(added === 1 ? '1 Issue übernommen' : added ? `${added} Issues übernommen` : 'Keine neuen Issues mit dem Label «red-loop»'); })}, 'GitHub-Issues laden'),
         h('button', {type: 'button', onclick: act(async () => { if (await confirmed(`${p.name} aus RED Loop entfernen? Der Ordner auf dem Rechner bleibt unverändert.`, 'Entfernen')) await api('DELETE', `projects/${id}`); })}, 'Entfernen'))),
-    crashBlock(id, block),
+    knowBlock(p, block), crashBlock(id, block),
     block('Wiederkehrende Aufträge', null, h('ul', {id: 'plans', className: 'plain'}),
       h('details', {}, h('summary', {}, 'Neuer Zeitplan'), h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', 'schedules', {project: id, text: f.text.value, kind: f.kind.value, time: f.time.value, days: [...f.querySelectorAll('[name=day]:checked')].map(x => Number(x.value))}); f.reset(); toast('Zeitplan gespeichert'); })},
-        h('label', {}, 'Art', h('select', {name: 'kind', onchange: e => { e.target.form.text.required = !NOTEXT.includes(e.target.value); }}, Object.entries(boot.kinds).map(([k, v]) => h('option', {value: k, selected: k === 'research'}, v.label)))),
+        h('label', {}, 'Art', h('select', {name: 'kind', onchange: e => { e.target.form.text.required = !NOTEXT.includes(e.target.value); }}, Object.entries(boot.kinds).filter(([, v]) => !v.hidden).map(([k, v]) => h('option', {value: k, selected: k === 'research'}, v.label)))),
         h('label', {}, 'Auftrag', h('textarea', {name: 'text', rows: 2, required: true, maxLength: 5000, placeholder: 'Suche Sicherheitsrisiken und nenne Datei, Zeile und Lösung.'})),
         h('fieldset', {className: 'days'}, h('legend', {}, 'Tage'), DAYS.map(([d, name]) => h('label', {className: 'check'}, h('input', {type: 'checkbox', name: 'day', value: String(d), checked: d === 1}), h('span', {}, name)))),
         h('label', {}, 'Zeit', h('input', {type: 'time', name: 'time', required: true, value: '08:00'})), h('div', {className: 'row'}, h('button', {}, 'Zeitplan speichern'))))), files);
   renderPlans(); browse(id, '', files);
   const s = await api('GET', `projects/${id}/status`).catch(e => ({error: e.message}));
   git.replaceChildren(s.error ?? `${s.branch}, ${s.changed ? `${s.changed} ${s.changed === 1 ? 'offene Änderung' : 'offene Änderungen'}` : 'keine offenen Änderungen'}${s.ahead ? `, ${s.ahead} nicht gepusht` : ''}${s.behind ? `, ${s.behind} neu auf GitHub` : ''}. `, s.github ? h('a', {href: s.github, target: '_blank', rel: 'noreferrer'}, 'Auf GitHub öffnen') : '');
+}
+/** Was die KIs über das Projekt wissen und was du ihnen zurückgemeldet hast. */
+function knowBlock(p, block) {
+  const id = p.id, text = h('textarea', {rows: 7, maxLength: 14000, value: p.knowledge ?? '', 'aria-label': 'Wissen über dieses Projekt'}), learn = act(async () => { await api('POST', 'tasks', {project: id, kind: 'learn'}); toast('Eine KI liest das Projekt. Das Ergebnis steht danach hier'); });
+  return h('div', {className: 'stack'}, block('Wissen', p.learnt ? `Gelernt ${ago(p.learnt.at)}. Es geht bei jedem Auftrag mit und erspart den KIs das Suchen.` : 'Eine KI liest das Projekt einmal gründlich. Danach kennt jede KI den Aufbau, ohne jedes Mal neu zu suchen.', ...(p.knowledge ? [h('details', {}, h('summary', {}, 'Ansehen und ändern'), h('div', {className: 'stack'}, text, h('div', {className: 'row'}, h('button', {onclick: act(async () => { await api('PUT', `projects/${id}`, {knowledge: text.value}); toast('Gespeichert'); })}, 'Speichern'))))] : []), h('div', {className: 'row'}, h('button', {onclick: learn}, p.knowledge ? 'Neu lernen' : 'Projekt kennenlernen'))),
+    block('Rückmeldungen', 'Aus deinen Änderungswünschen und Absagen lernen die KIs. Die letzten zehn gehen bei jedem Auftrag mit.', p.lessons?.length ? h('ul', {className: 'plain lessons'}, [...p.lessons].reverse().slice(0, 30).map(l => h('li', {}, h('div', {}, h('p', {}, l.text), h('p', {className: 'hint'}, `${l.title}, ${ago(l.at)}`)), h('div', {className: 'row'}, h('button', {onclick: act(async () => { await api('POST', `projects/${id}/lesson`, {id: l.id, keep: true}); toast('Gilt jetzt als feste Regel'); showProject(id); })}, 'Als Regel'), h('button', {onclick: act(async () => { await api('POST', `projects/${id}/lesson`, {id: l.id}); showProject(id); })}, 'Vergessen'))))) : h('p', {className: 'hint'}, 'Noch keine.')));
 }
 /** Absturzberichte: vom Mac gesucht oder als Datei gewählt, mit einem Klick ein Auftrag. */
 function crashBlock(id, block) {
@@ -295,13 +315,16 @@ async function showTask(id, refresh = false) {
   if (openTask !== id) return;
   const box = $('#detail'), draft = refresh ? box.querySelector('#wish')?.value : '', twin = t.group && state.tasks.find(x => x.group === t.group && x.id !== id), live = {...t, ...known}, go = (path, body = {}) => act(() => api('POST', `tasks/${id}/${path}`, body)), files = splitDiff(t.diff), history = t.history ?? [];
   if (t.status === 'freigabe' && !comments.has(id)) comments.set(id, []); const notes = t.status === 'freigabe' && !t.proposal ? comments.get(id) : null;
-  const reports = [['Plan', t.out.plan], ['RED UI', t.out.uicheck], ['Gestaltung', t.out.design], ['Analyse', t.out.analyse], ['Codeprüfung', t.out.review], ['Testausgabe', t.out.test]].filter(([, text]) => text), sum = key => files.reduce((n, f) => n + f[key], 0);
-  const facts = [['Projekt', projectName(t.project)], ['Lösung von', t.variant], ['KI-Regeln', state.projects.find(p => p.id === t.project)?.rules ? 'Mit Gedächtnis' : null], ['Tests', ['research', 'goal'].includes(t.kind) ? null : t.testLine], ['Änderungen', files.length ? `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}, +${sum('plus')} −${sum('minus')}` : null], ['Skills', t.skills?.map(s => s.name).join(', ')], ['Apps', t.apps?.map(a => state.apps.find(x => x.id === a)?.name).filter(Boolean).join(', ')], ['Arbeitszeit', history.length ? took(history.reduce((n, x) => n + x.ms, 0)) : null]].filter(([, v]) => v);
+  const reports = [['Plan', t.out.plan], ['Vorschlag', t.out.opinion], ['Gegenrede', t.out.counter], ['RED UI', t.out.uicheck], ['Gestaltung', t.out.design], ['Analyse', t.out.analyse], ['Codeprüfung', t.out.review], ['Testausgabe', t.out.test]].filter(([, text]) => text), sum = key => files.reduce((n, f) => n + f[key], 0);
+  const facts = [['Projekt', projectName(t.project)], ['Lösung von', t.variant], ['KI-Regeln', state.projects.find(p => p.id === t.project)?.rules ? 'Mit Gedächtnis' : null], ['Tests', ['research', 'goal', 'debate', 'learn'].includes(t.kind) ? null : t.testLine], ['Änderungen', files.length ? `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}, +${sum('plus')} −${sum('minus')}` : null], ['Skills', t.skills?.map(s => s.name).join(', ')], ['Apps', t.apps?.map(a => state.apps.find(x => x.id === a)?.name).filter(Boolean).join(', ')], ['Arbeitszeit', history.length ? took(history.reduce((n, x) => n + x.ms, 0)) : null]].filter(([, v]) => v);
   const views = {
+    Frage: t.status === 'frage' && (() => [h('p', {className: 'hint'}, 'Bevor es losgeht, will der Planer etwas wissen. Danach läuft der Auftrag von selbst weiter.'), h('ol', {className: 'asks'}, t.questions.map(q => h('li', {}, q))), h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', `tasks/${id}/answer`, {text: f.text.value}); box.close(); })}, h('label', {}, 'Deine Antwort', h('textarea', {id: 'wish', name: 'text', rows: 3, required: true, maxLength: 5000, value: draft ?? ''})), h('div', {className: 'row'}, h('button', {className: 'primary'}, 'Antworten'), h('button', {type: 'button', onclick: act(async () => { await api('POST', `tasks/${id}/answer`, {text: ''}); box.close(); })}, 'Entscheide selbst')))]),
     Vorschlag: t.proposal && t.status === 'freigabe' && (() => [h('p', {className: 'hint'}, 'Prüfe die Teile, ändere den Text oder nimm Häkchen weg. Danach laufen sie der Reihe nach, jeder baut auf dem vorherigen auf. Jeder Teil wartet am Schluss auf deine Freigabe.'),
       h('ol', {id: 'parts', className: 'parts'}, t.proposal.map((x, i) => h('li', {}, h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: true}), h('span', {}, `Teil ${i + 1}, ${boot.kinds[x.kind].label}`)), h('textarea', {rows: Math.min(8, x.text.split('\n').length + Math.ceil(x.text.length / 100)), maxLength: 4000, 'data-kind': x.kind, 'aria-label': `Teil ${i + 1}`, value: x.text}))))]),
     Ergebnis: () => [
       twin && h('p', {}, `Den gleichen Auftrag hat auch ${twin.variant} gelöst (${statusText(twin)}). `, h('button', {onclick: () => showTask(twin.id)}, 'Andere Lösung ansehen')),
+      t.secrets?.length > 0 && t.status === 'freigabe' && h('section', {className: 'warnbox'}, h('h2', {}, 'Vermutlich steht hier ein Schlüssel oder Passwort'), h('ul', {}, t.secrets.slice(0, 8).map(s => h('li', {}, `${s.kind} in ${s.file}${s.line ? `, Zeile ${s.line}` : ''}`))), h('p', {}, 'Lass ihn entfernen und mach ihn danach beim Anbieter ungültig. Er steckt sonst im Verlauf auf GitHub.')),
+      t.undone && h('p', {className: 'hint'}, `Zurückgenommen ${ago(t.undone)}. Der Branch ${t.branch} liegt noch auf diesem Rechner.`), t.undoTask && h('p', {}, 'Wird zurückgenommen. ', h('button', {onclick: () => showTask(t.undoTask)}, 'Auftrag ansehen')),
       t.error && t.status !== 'limit' && h('p', {className: 'problem'}, t.error),
       t.text !== t.title && h('section', {}, h('h2', {}, 'Auftrag'), h('p', {className: 'text'}, t.text)),
       t.notes.length > 0 && h('section', {}, h('h2', {}, 'Hinweise'), h('ul', {className: 'notes'}, t.notes.map(n => h('li', {}, n)))),
@@ -311,7 +334,9 @@ async function showTask(id, refresh = false) {
       (t.out.research || t.out.develop) && h('section', {}, h('h2', {}, t.out.research ? 'Antwort' : 'Was gemacht wurde'), rich(t.out.research ?? t.out.develop)),
       t.link && h('p', {}, h('a', {href: t.pr ?? t.link, target: '_blank', rel: 'noreferrer'}, t.pr ? 'Pull Request auf GitHub ansehen' : 'Branch auf GitHub ansehen')),
       t.kind === 'goal' && t.status === 'fertig' && h('p', {className: 'hint'}, 'Die Teile stehen als eigene Aufträge in der Liste.'),
-      t.status === 'fertig' && !t.link && CHANGES.includes(t.kind) && h('p', {className: 'hint'}, `Der Branch ${t.branch} liegt im Projekt bereit.`),
+      t.status === 'fertig' && !t.link && !t.undone && CHANGES.includes(t.kind) && h('p', {className: 'hint'}, `Der Branch ${t.branch} liegt im Projekt bereit.`),
+      t.status === 'fertig' && t.commit && !t.undone && ['build', 'design', 'local'].includes(t.kind) && h('div', {className: 'row rate'}, h('p', {className: 'hint'}, 'War das genau richtig? Dann können andere Aufträge davon lernen.'), h('button', {'data-key': 'skill', onclick: act(async () => { toast('Eine KI schreibt den Entwurf. Das dauert etwa eine Minute'); const {text} = await api('POST', `tasks/${id}/skill`, {}); editSkill(text); })}, 'Skill daraus machen')),
+      ['research', 'debate'].includes(t.kind) && t.status === 'fertig' && h('div', {className: 'row rate'}, h('p', {className: 'hint'}, t.good === undefined ? 'Hat das geholfen?' : t.good ? 'Du fandest das hilfreich.' : 'Das hat dir nicht geholfen.'), ...[[true, 'Ja'], [false, 'Nein']].map(([good, text]) => h('button', {'data-key': `gut${good}`, 'aria-pressed': String(t.good === good), onclick: act(async () => { await api('POST', `tasks/${id}/rate`, {good}); await showTask(id, true); })}, text))),
       t.status === 'freigabe' && h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', `tasks/${id}/change`, {text: f.text.value, remember: f.remember?.checked}); box.close(); })}, h('label', {}, t.proposal ? 'Anders aufteilen lassen' : 'Etwas ändern lassen', h('textarea', {id: 'wish', name: 'text', rows: 2, required: true, maxLength: 5000, value: draft ?? ''})), !t.proposal && h('label', {className: 'check'}, h('input', {type: 'checkbox', name: 'remember'}), h('span', {}, 'Für dieses Projekt immer merken')), h('div', {className: 'row'}, h('button', {}, 'Änderung verlangen')))],
     Änderungen: files.length && (() => [t.diffCut && h('p', {className: 'problem'}, 'Sehr grosse Änderung, hier nur der Anfang.'), notes && h('div', {className: 'row comment-bar'}, h('p', {className: 'hint grow'}, notes.length ? `${notes.length} ${notes.length === 1 ? 'Kommentar' : 'Kommentare'} bereit` : 'Klick auf eine Zeilennummer, um etwas dazu zu schreiben.'), notes.length > 0 && h('button', {className: 'primary', onclick: act(async () => { await api('POST', `tasks/${id}/change`, {text: notes.map(x => `${x.path}, Zeile ${x.n}: \`${x.code.slice(1).trim().slice(0, 200)}\`\n${x.text}`).join('\n\n')}); comments.delete(id); box.close(); })}, 'Kommentare senden')), diffView(files, notes, () => { const at = body.scrollTop; select('Änderungen'); body.scrollTop = at; })]),
     Entwürfe: t.jobs?.length && (() => [h('p', {className: 'hint'}, 'Die lokale KI schreibt hier hinein. Erst nach der Kontrolle kommt eine Datei ins Projekt.'), ...t.jobs.map(j => { const d = t.drafts.find(x => x.file === j.file); return h('details', {}, h('summary', {className: 'job'}, h('span', {className: 'path'}, j.file), h('em', {'data-s': j.state}, JOB[j.state])), h('p', {className: 'text'}, j.task), j.problem && h('p', {className: 'problem'}, j.problem), d?.text && h('pre', {tabIndex: 0}, d.text)); })]),
@@ -327,14 +352,22 @@ async function showTask(id, refresh = false) {
     h('div', {className: 'head'}, h('div', {}, h('span', {className: 'badge', 'data-s': t.status}, statusText(live)), h('h1', {id: 'detail-title'}, t.title)), h('button', {'data-key': 'close', onclick: () => box.close()}, 'Schliessen')),
     h('dl', {className: 'facts'}, facts.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))), tabs, body,
     h('div', {className: 'row end foot'}, ...[
-      t.status !== 'laeuft' && h('button', {'data-key': 'delete', onclick: act(async () => { const lost = !['fertig', 'wartet'].includes(t.status) && CHANGES.includes(t.kind); if (await confirmed(lost ? 'Auftrag und alle seine Änderungen löschen? Das lässt sich nicht rückgängig machen.' : 'Diesen Auftrag aus der Liste löschen?', 'Löschen')) { await api('DELETE', `tasks/${id}`); box.close(); } })}, 'Löschen'),
-      ['laeuft', 'wartet', 'limit', 'pausiert'].includes(t.status) && h('button', {'data-key': 'stop', onclick: go('stop')}, 'Stopp'),
+      t.status !== 'laeuft' && h('button', {'data-key': 'delete', onclick: act(async () => { if (t.status === 'freigabe' && !t.proposal && CHANGES.concat('undo').includes(t.kind)) { const no = await asked('Auftrag und alle seine Änderungen verwerfen? Das lässt sich nicht rückgängig machen.', 'Verwerfen', {label: 'Was hat nicht gepasst? Daraus lernen die KIs (freiwillig)', type: 'long', check: 'Als feste Regel für dieses Projekt'}); if (no) { await api('POST', `tasks/${id}/discard`, {why: no.text, remember: no.check}); box.close(); } return; } const lost = !['fertig', 'wartet'].includes(t.status) && CHANGES.includes(t.kind); if (await confirmed(lost ? 'Auftrag und alle seine Änderungen löschen? Das lässt sich nicht rückgängig machen.' : 'Diesen Auftrag aus der Liste löschen?', 'Löschen')) { await api('DELETE', `tasks/${id}`); box.close(); } })}, t.status === 'freigabe' && !t.proposal ? 'Verwerfen' : 'Löschen'),
+      ['laeuft', 'wartet', 'limit', 'pausiert', 'frage'].includes(t.status) && h('button', {'data-key': 'stop', onclick: go('stop')}, 'Stopp'),
       ['gestoppt', 'fehler', 'limit', 'pausiert'].includes(t.status) && h('button', {'data-key': 'go', className: 'primary', onclick: go('resume')}, t.status === 'fehler' ? 'Nochmals versuchen' : 'Fortsetzen'),
-      t.status === 'fertig' && t.link && !t.pr && h('button', {'data-key': 'pr', className: 'primary', onclick: act(async () => { if (await confirmed('Auf GitHub einen Pull Request für diesen Branch eröffnen? Andere mit Zugang zum Projekt sehen ihn.', 'Eröffnen')) { await api('POST', `tasks/${id}/pr`, {}); toast('Pull Request ist eröffnet'); showTask(id, true); } })}, 'Pull Request eröffnen'),
+      t.status === 'fertig' && t.commit && !t.undone && !t.undoTask && t.kind !== 'undo' && h('button', {'data-key': 'undo', onclick: act(async () => { if (!await confirmed('Diese Freigabe zurücknehmen? Ist die Arbeit noch nicht übernommen, verschwindet nur der Branch auf GitHub. Sonst entsteht ein neuer Auftrag, der sie wieder entfernt und auf deine Freigabe wartet.', 'Zurücknehmen')) return; const r = await api('POST', `tasks/${id}/undo`, {}); toast(r.id ? 'Auftrag zum Zurücknehmen angelegt' : 'Zurückgenommen'); showTask(r.id ?? id, true); })}, 'Rückgängig'),
+      ['research', 'debate'].includes(t.kind) && t.status === 'fertig' && h('button', {'data-key': 'use', onclick: () => { box.close(); location.hash = 'uebersicht'; $('#composer').project.value = t.project; $('#kind').value = 'build'; setMode('task'); const f = $('#composer').text; f.value = `${t.title}\n\nSetze das um:\n${t.out.research}`.slice(0, 20000); f.focus(); f.setSelectionRange(0, 0); f.scrollTop = 0; render(); }}, 'Als Auftrag geben'),
+      t.proposal && t.wasKind && t.status === 'freigabe' && h('button', {'data-key': 'whole', onclick: act(async () => { await api('POST', `tasks/${id}/whole`, {}); box.close(); toast('Wird in einem Stück gebaut'); })}, 'Doch in einem Stück'),
+      t.status === 'fertig' && t.link && !t.pr && h('button', {'data-key': 'pr', className: 'primary', onclick: act(async () => { if (await confirmed('Auf GitHub einen Pull Request für diesen Branch eröffnen? Andere mit Zugang zum Projekt sehen ihn.', 'Eröffnen')) { await api('POST', `tasks/${id}/pr`, {proof: await prove(api, boot, `pr:${id}`)}); toast('Pull Request ist eröffnet'); showTask(id, true); } })}, 'Pull Request eröffnen'),
       t.proposal && t.status === 'freigabe' && h('button', {'data-key': 'accept', className: 'primary', onclick: act(async () => { if (!$('#parts')) select('Vorschlag'); await api('POST', `tasks/${id}/accept`, {items: [...$('#parts').children].filter(li => li.querySelector('input').checked).map(li => { const x = li.querySelector('textarea'); return {text: x.value, kind: x.dataset.kind}; })}); box.close(); toast('Aufträge angelegt'); })}, 'Aufträge anlegen'),
-      t.status === 'freigabe' && !t.proposal && h('button', {'data-key': 'ok', className: 'primary', onclick: act(async () => { if (t.tested !== true && !await confirmed('Diese Änderungen sind nicht getestet. Trotzdem freigeben?', 'Freigeben')) return; await api('POST', `tasks/${id}/approve`, {commit: t.commit}); comments.delete(id); toast('Freigegeben'); if (twin && !['fertig', 'laeuft'].includes(twin.status) && await confirmed(`Die Lösung von ${twin.variant} löschen? Du brauchst sie nicht mehr.`, 'Löschen')) await api('DELETE', `tasks/${twin.id}`); })}, 'Freigeben')].filter(Boolean)));
+      t.status === 'freigabe' && !t.proposal && h('button', {'data-key': 'ok', className: 'primary', onclick: act(async () => { if (t.tested !== true && !await confirmed('Diese Änderungen sind nicht getestet. Trotzdem freigeben?', 'Freigeben')) return; const send = async force => api('POST', `tasks/${id}/approve`, {commit: t.commit, force, proof: await prove(api, boot, `frei:${id}:${t.commit}`)}); if (t.secrets?.length && !await confirmed('In den Änderungen steht vermutlich ein Schlüssel oder Passwort. Nach dem Hochladen muss man ihn als bekannt ansehen. Wirklich hochladen?', 'Trotzdem hochladen')) return; await send(Boolean(t.secrets?.length)); comments.delete(id); toast('Freigegeben'); if (twin && !['fertig', 'laeuft'].includes(twin.status) && await confirmed(`Die Lösung von ${twin.variant} löschen? Du brauchst sie nicht mehr.`, 'Löschen')) await api('DELETE', `tasks/${twin.id}`); })}, 'Freigeben')].filter(Boolean)));
   select(tab);
   if (!box.open) box.showModal(); else if (focused) box.querySelector(`[data-key="${focused}"]`)?.focus();
+}
+/** Skill lesen, ändern und erst dann speichern. */
+function editSkill(text, done) {
+  const box = $('#viewer'); $('#detail').open && $('#detail').close();
+  box.replaceChildren(h('div', {className: 'head'}, h('h1', {}, 'Skill'), h('button', {onclick: () => box.close()}, 'Schliessen')), h('form', {className: 'stack', onsubmit: act(async f => { const {name} = await api('POST', 'skills', {text: f.text.value}); box.close(); toast(`${name} gespeichert. Passende Aufträge benutzen ihn jetzt`); done?.(); })}, h('label', {}, 'Oben Name und Beschreibung, darunter die Anleitung. Lies ihn durch, bevor du ihn speicherst.', h('textarea', {name: 'text', rows: 18, required: true, maxLength: 60000, className: 'mono', spellcheck: false, value: text})), h('div', {className: 'row end'}, h('button', {className: 'primary'}, 'Speichern')))); box.showModal();
 }
 $('#detail').addEventListener('close', () => { openTask = null; });
 
@@ -342,7 +375,7 @@ function fillSettings() {
   const f = $('#settings').elements, s = boot.settings;
   f.nightEnabled.checked = s.night.enabled; f.start.value = s.night.start; f.end.value = s.night.end; f.importIssues.checked = s.night.importIssues; f.chatId.value = s.telegram.chatId; f.botToken.value = '';
   for (const k of ['claudeProDir', 'ollamaModel', 'maxFixes', 'remoteHost']) f[k].value = s[k]; f.theme.value = localStorage.getItem('theme') || 'dark';
-  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
+  f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.questions.checked = s.questions; f.autoSplit.checked = s.autoSplit; f.netMode.value = s.net.mode; f.netHosts.value = s.net.hosts.join('\n'); $('#net-hosts').hidden = s.net.mode !== 'liste'; f.keychain.checked = s.keychain; safety.show(); f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
   $('#mac').hidden = !s.mac; if (s.mac) api('GET', 'autostart').then(({on}) => { $('#autostart').checked = on; }, () => {}); loadBackups();
   $('#telegram-state').textContent = s.telegram.ready ? 'Eingerichtet. Du bekommst Berichte und kannst im Chat freigeben.' : 'Nicht eingerichtet. Berichte erscheinen nur hier.';
   $('#telegram-test').disabled = $('#telegram-off').disabled = !s.telegram.ready;
@@ -355,9 +388,11 @@ $('#sound').onclick = () => { const on = localStorage.getItem('sound') !== 'on';
 sound(localStorage.getItem('sound') === 'on');
 $('#settings').onsubmit = act(async form => {
   const f = form.elements; localStorage.setItem('theme', f.theme.value); theme(f.theme.value);
-  boot.settings = await api('PUT', 'settings', {night: {enabled: f.nightEnabled.checked, start: f.start.value, end: f.end.value, importIssues: f.importIssues.checked}, telegram: {chatId: f.chatId.value, botToken: f.botToken.value.trim()}, claudeProDir: f.claudeProDir.value, ollamaModel: f.ollamaModel.value, maxFixes: Number(f.maxFixes.value), parallel: Number(f.parallel.value), fallback: f.fallback.checked, desktop: f.desktop.checked, sandbox: f.sandbox.checked, weekly: {enabled: f.weekly.checked, day: Number(f.weeklyDay.value), time: f.weeklyTime.value}, remoteHost: f.remoteHost.value.trim()});
+  boot.settings = await api('PUT', 'settings', {night: {enabled: f.nightEnabled.checked, start: f.start.value, end: f.end.value, importIssues: f.importIssues.checked}, telegram: {chatId: f.chatId.value, botToken: f.botToken.value.trim()}, claudeProDir: f.claudeProDir.value, ollamaModel: f.ollamaModel.value, maxFixes: Number(f.maxFixes.value), parallel: Number(f.parallel.value), fallback: f.fallback.checked, desktop: f.desktop.checked, sandbox: f.sandbox.checked, questions: f.questions.checked, autoSplit: f.autoSplit.checked, keychain: f.keychain.checked, net: {mode: f.netMode.value, hosts: f.netHosts.value.split('\n')}, weekly: {enabled: f.weekly.checked, day: Number(f.weeklyDay.value), time: f.weeklyTime.value}, remoteHost: f.remoteHost.value.trim()});
   fillSettings(); render(); toast('Gespeichert');
 });
+$('#settings').elements.netMode.onchange = e => { $('#net-hosts').hidden = e.target.value !== 'liste'; };
+document.addEventListener('sicherungen', () => loadBackups());
 $('#autostart').onchange = async e => { const box = e.target; box.disabled = true; try { box.checked = (await api('POST', 'autostart', {on: box.checked})).on; toast(box.checked ? 'RED Loop startet jetzt mit dem Mac' : 'Automatischer Start ist aus'); } catch (error) { box.checked = !box.checked; toast(error.message); } finally { box.disabled = false; } };
 async function runCheck() {
   $('#check-note').textContent = 'Wird geprüft'; let list; try { ({list} = await api('GET', 'check')); } catch (error) { $('#check-note').textContent = 'Prüfung fehlgeschlagen'; throw error; }
@@ -365,7 +400,7 @@ async function runCheck() {
   $('#check-list').replaceChildren(...[...must, ...bad.filter(x => !x.need), ...list.filter(x => x.ok)].map(x => h('li', {'data-s': x.ok ? 'ok' : x.need ? 'bad' : 'opt'}, h('div', {}, h('strong', {}, x.label), h('span', {}, x.note)), x.fix && h('p', {className: 'hint'}, x.fix), x.command && h('div', {className: 'command'}, h('code', {}, x.command), h('button', {'aria-label': `Befehl für ${x.label} kopieren`, onclick: act(async () => { await navigator.clipboard.writeText(x.command); toast('Befehl kopiert. Im Terminal einfügen'); })}, 'Kopieren')))));
 }
 $('#check').onclick = act(runCheck);
-function showBackups(list) { $('#backups').replaceChildren(...(list.length ? list.slice(0, 15).map(name => h('li', {}, h('span', {}, name.endsWith('-vorher') ? `${new Date(`${name.slice(0, 10)}T12:00`).toLocaleDateString('de-CH')}, vor dem Zurückholen` : new Date(`${name}T12:00`).toLocaleDateString('de-CH')), h('button', {onclick: act(async () => { if (!await confirmed('Diesen Stand zurückholen? Der jetzige wird vorher gesichert. Danach ist alles pausiert.', 'Zurückholen')) return; boot.settings = (await api('POST', 'backups/restore', {name})).settings; fillSettings(); toast('Stand zurückgeholt, alles ist pausiert'); })}, 'Zurückholen'))) : [h('li', {className: 'hint'}, 'Noch keine Sicherung.')])); }
+function showBackups(list) { $('#backups').replaceChildren(...(list.length ? list.slice(0, 15).map(name => h('li', {}, h('span', {}, /\D$/.test(name) ? `${new Date(`${name.slice(0, 10)}T12:00`).toLocaleDateString('de-CH')}, ${name.endsWith('-redhome') ? 'von Red Home' : 'vor dem Zurückholen'}` : new Date(`${name}T12:00`).toLocaleDateString('de-CH')), h('button', {onclick: act(async () => { if (!await confirmed('Diesen Stand zurückholen? Der jetzige wird vorher gesichert. Danach ist alles pausiert.', 'Zurückholen')) return; boot.settings = (await api('POST', 'backups/restore', {name})).settings; fillSettings(); toast('Stand zurückgeholt, alles ist pausiert'); })}, 'Zurückholen'))) : [h('li', {className: 'hint'}, 'Noch keine Sicherung.')])); }
 const loadBackups = () => api('GET', 'backups').then(x => showBackups(x.list), () => {});
 $('#backup').onclick = act(async () => { showBackups((await api('POST', 'backups', {})).list); toast('Gesichert'); });
 $('#telegram-test').onclick = act(async () => { await api('POST', 'telegram/test', {}); toast('Testnachricht gesendet'); });
@@ -380,7 +415,7 @@ $('#composer').text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !
 for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => { setMode(b.dataset.mode); $('#composer').text.focus(); };
 const showTab = name => { for (const b of document.querySelectorAll('[data-tab]')) { b.setAttribute('aria-pressed', String(b.dataset.tab === name)); $(`#${b.dataset.tab}`).hidden = b.dataset.tab !== name; } };
 for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => showTab(b.dataset.tab);
-$('#kind').onchange = () => { setMode(mode); render(); };
+$('#kind').onchange = () => { setMode(mode); render(); }; $('#composer').project.onchange = () => showEstimate();
 $('#attach').onclick = () => $('#files').click(); $('#files').onchange = images; $('#more').onclick = () => openOptions($('#task-options').hidden);
 $('#mic').hidden = !Speech; $('#mic').onclick = () => { try { dictate(); } catch { toast('Das Diktat geht in diesem Browser nicht'); } };
 $('#composer').text.onpaste = e => { const list = [...e.clipboardData.files].filter(f => f.type.startsWith('image/')); if (list.length) { e.preventDefault(); addImages(list).catch(error => toast(error.message)); } };
@@ -401,6 +436,12 @@ function renderQuota() {
   })));
 }
 
+/** Zeugnis: wie oft du die Arbeit einer KI gleich gut fandest. */
+function renderGrades(list) {
+  const box = $('#grades'), kinds = Object.keys(boot.kinds).filter(k => list.some(r => r.kinds[k])); box.hidden = !list.length; if (!list.length) return;
+  box.replaceChildren(h('div', {}, h('h2', {}, 'KI-Zeugnis'), h('p', {className: 'hint'}, 'Gleich freigegeben zählt voll, nach Änderungswünschen weniger, verworfen gar nicht. In Klammern die Zahl der Aufträge. Unter Agenten kannst du «Wer es am besten kann» wählen.')), h('div', {className: 'data', tabIndex: 0}, h('table', {}, h('thead', {}, h('tr', {}, ['KI', 'Note', 'Gleich gut', 'Mit Änderung', 'Verworfen', ...kinds.map(k => boot.kinds[k].label)].map(x => h('th', {scope: 'col'}, x)))), h('tbody', {}, list.map(r => h('tr', {}, h('th', {scope: 'row'}, r.label), h('td', {}, h('b', {}, `${r.score} %`)), ...[r.yes - 0, r.redo, r.no].map(n => h('td', {}, String(n))), ...kinds.map(k => h('td', {}, r.kinds[k] ? `${r.kinds[k].score} % (${r.kinds[k].n})` : '–'))))))));
+}
+
 /** Auswertung: lädt neu, solange sie offen ist, und zeichnet nur bei neuen Daten. */
 let drawStats, statsKey = '', days = Number(localStorage.getItem('days')) || 30;
 async function loadStats(force = false) {
@@ -409,13 +450,13 @@ async function loadStats(force = false) {
   for (const b of $('#range').children) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days));
   let data; try { data = await api('GET', 'stats'); } catch (error) { if (force) toast(error.message); return; }
   showLand(data.steps); const key = JSON.stringify(data); if (!force && key === statsKey) return; statsKey = key;
-  drawStats ??= createStats($('#stats'), {role: id => boot.roles[id]?.label ?? boot.builtin.find(b => b.id === id)?.label ?? id}); drawStats(data, {days, project: pick.value}); renderQuota(); $('#reports').replaceChildren(...(state.reports.length ? [h('h2', {}, 'Wochenberichte'), ...[...state.reports].reverse().map((x, i) => h('details', {open: !i}, h('summary', {}, new Date(x.at).toLocaleDateString('de-CH', {day: 'numeric', month: 'long', year: 'numeric'})), h('p', {className: 'text'}, x.text.split('\n').slice(2).join('\n'))))] : []));
+  drawStats ??= createStats($('#stats'), {role: id => boot.roles[id]?.label ?? boot.builtin.find(b => b.id === id)?.label ?? id}); drawStats(data, {days, project: pick.value}); renderGrades(data.grades); renderQuota(); $('#reports').replaceChildren(...(state.reports.length ? [h('h2', {}, 'Wochenberichte'), ...[...state.reports].reverse().map((x, i) => h('details', {open: !i}, h('summary', {}, new Date(x.at).toLocaleDateString('de-CH', {day: 'numeric', month: 'long', year: 'numeric'})), h('p', {className: 'text'}, x.text.split('\n').slice(2).join('\n'))))] : []));
 }
 $('#range').onclick = e => { if (e.target.dataset.days) { days = Number(e.target.dataset.days); localStorage.setItem('days', days); loadStats(true); } };
 $('#stats-project').onchange = () => loadStats(true); setInterval(() => { if (!document.hidden && !$('#stats').matches(':hover,:focus-within')) loadStats(); }, 20_000);
 
 /** Das Dashboard: alles Wichtige auf einen Blick, dazu Netz und Landschaft in 3D. */
-let board, net, land, connect, local, landscape = null, admin = null, homeInfo = null;
+let board, net, land, connect, local, safety, landscape = null, admin = null, homeInfo = null;
 const uptime = s => s >= 86_400 ? `${Math.floor(s / 86_400)} ${Math.floor(s / 86_400) === 1 ? 'Tag' : 'Tage'}` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.max(1, Math.round(s / 60))} min`;
 /** Ein Bogen für Prozent, sonst eine Zahl. */
 function gauge(label, value, note, {share, hot, go} = {}) {
@@ -481,10 +522,10 @@ const link = (text, bad) => { $('#link').textContent = text; bad ? $('#link').da
 async function start() {
   try { boot = await api('GET', 'boot'); } catch (error) { boot = null; if (error.status !== 401) toast(error.message); link('Nicht verbunden', error.status !== 401); route(); return; }
   ({state, logs} = boot); robot ??= createRobot($('#robot')); wave ??= createWave($('#wave'), $('#rate'));
-  $('#kind').replaceChildren(...Object.entries(boot.kinds).map(([id, k]) => h('option', {value: id}, k.label)));
+  $('#kind').replaceChildren(...Object.entries(boot.kinds).filter(([, k]) => !k.hidden).map(([id, k]) => h('option', {value: id}, k.label)));
   if (!board) {
-    const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, now: () => ({state, boot})};
-    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx);
+    const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
+    board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx);
     net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape});
   }
   renderSystem(boot.system); render(); setMode(mode); route();

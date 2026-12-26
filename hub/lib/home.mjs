@@ -16,3 +16,22 @@ export async function homeStatus({url, token}) {
   const {data: d} = await call(url, '/home/dashboard', {token}), share = (a, b) => number(a) !== null && b > 0 ? Math.round(100 * a / b) : null;
   return {cpu: number(d.cpu?.percent) === null ? null : Math.round(d.cpu.percent), ram: share(d.memory?.usedBytes, d.memory?.totalBytes), disk: share(d.storage?.totalBytes - d.storage?.availableBytes, d.storage?.totalBytes), free: number(d.storage?.availableBytes), temperature: number(d.temperatureC), uptime: number(d.uptimeSeconds), devices: number(d.devices?.authorizedSessions), services: Object.fromEntries(Object.entries(d.services ?? {}).slice(0, 12).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 30)]))};
 }
+
+/** Sicherung auf Red Home: ein Platz pro Wochentag, vor dem Senden verschlüsselt. Der Server sieht nur Zeichensalat. */
+const PIECE = 1024 * 1024, spot = day => `red-loop-sicherung-${day}`;
+async function area(home) { const {data} = await call(home.url, '/konto/ich', {token: home.token}); const id = data.bereiche?.[0]?.id; if (typeof id !== 'string') throw new Error('Auf Red Home gibt es noch keinen Bereich. Bitte Redion dort einmal öffnen'); return id; }
+export async function saveToHome(home, data, day = new Date().getDay()) {
+  const bereich = await area(home), dateiId = spot(day), teile = Math.ceil(data.length / PIECE), post = (route, body) => call(home.url, route, {method: 'POST', token: home.token, body: {bereich, ...body}});
+  await post('/datei/melden', {datei: {id: dateiId, name: `RED Loop Sicherung ${day}`, groesse: data.length, typ: 'application/octet-stream', seite: dateiId, teile, verschluesselt: true}});
+  for (let nr = 0; nr < teile; nr++) await post('/datei/stueck', {dateiId, nr, base64: data.subarray(nr * PIECE, (nr + 1) * PIECE).toString('base64')});
+}
+export async function listOnHome(home) {
+  const bereich = await area(home), found = []; let seit = '';
+  for (let i = 0; i < 50; i++) { const {data} = await call(home.url, '/datei/stand', {method: 'POST', token: home.token, body: {bereich, seit, grenze: 200}}); for (const d of data.dateien ?? []) if (/^red-loop-sicherung-\d$/.test(d.id) && !d.geloescht) found.push({day: Number(d.id.at(-1)), size: Number(d.groesse), parts: Number(d.teile), at: Date.parse(d.geaendert) || null}); if (!data.mehr || !data.marke || data.marke === seit) break; seit = data.marke; }
+  return [...new Map(found.map(f => [f.day, f])).values()].sort((a, b) => b.at - a.at);
+}
+export async function readFromHome(home, day) {
+  const item = (await listOnHome(home)).find(x => x.day === day); if (!item || item.parts > 200) throw new Error('Diese Sicherung gibt es auf Red Home nicht');
+  const bereich = await area(home), parts = []; for (let nr = 0; nr < item.parts; nr++) { const {data} = await call(home.url, '/datei/runter', {method: 'POST', token: home.token, body: {bereich, dateiId: spot(day), nr}}); parts.push(Buffer.from(String(data.base64 ?? ''), 'base64')); }
+  return Buffer.concat(parts);
+}

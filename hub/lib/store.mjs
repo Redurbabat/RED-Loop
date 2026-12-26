@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {ROLES} from './roles.mjs';
+import {keychain, openConfig, sealConfig} from './vault.mjs';
 
 export const expandHome = value => value?.startsWith('~/') ? path.join(homedir(), value.slice(2)) : value;
 
@@ -12,7 +13,7 @@ const defaults = () => ({
   night: {enabled: true, start: '22:00', end: '06:00', importIssues: false},
   roles: Object.fromEntries(Object.entries(ROLES).map(([id, r]) => [id, r.engine])),
   claudeProDir: '~/.claude-pro', ollamaModel: '', maxFixes: 3, remoteHost: '',
-  parallel: 2, fallback: false, autoSkills: true, sandbox: false, skillFolders: [], apps: [], reposDir: '~/Developer', mcp: {enabled: false, write: false, token: ''}, homeServer: {url: '', token: ''}, local: {enabled: false, projects: null, auto: false, open: 3}, desktop: true, weekly: {enabled: true, day: 0, time: '18:00'},
+  parallel: 2, fallback: false, autoSkills: true, sandbox: false, skillFolders: [], apps: [], reposDir: '~/Developer', mcp: {enabled: false, write: false, token: ''}, homeServer: {url: '', token: ''}, local: {enabled: false, projects: null, auto: false, open: 3}, net: {mode: 'offen', hosts: []}, questions: true, autoSplit: true, keychain: false, passkeys: [], backupKey: '', homeBackup: false, shortcutKey: '', push: {publicKey: '', privateKey: '', devices: []}, desktop: true, weekly: {enabled: true, day: 0, time: '18:00'},
 });
 
 async function readJson(file, fallback) {
@@ -24,36 +25,45 @@ async function readJson(file, fallback) {
   }
 }
 
-export async function openStore(home) {
+export async function openStore(home, {ring = keychain} = {}) {
   await mkdir(home, {recursive: true, mode: 0o700});
   await chmod(home, 0o700);
   const files = {config: path.join(home, 'config.json'), state: path.join(home, 'state.json'), stats: path.join(home, 'stats.json'), board: path.join(home, 'board.json'), local: path.join(home, 'local.json')};
-  const base = defaults(), saved = await readJson(files.config, {});
-  const config = {...base, ...saved, telegram: {...base.telegram, ...saved.telegram}, night: {...base.night, ...saved.night}, weekly: {...base.weekly, ...saved.weekly}, roles: {...base.roles, ...saved.roles}, mcp: {...base.mcp, ...saved.mcp}, homeServer: {...base.homeServer, ...saved.homeServer}, local: {...base.local, ...saved.local}};
-  const state = await readJson(files.state, {projects: [], tasks: [], paused: false}), stats = {steps: [], ends: [], system: [], ...await readJson(files.stats, {})};
+  const base = defaults(), raw = await readJson(files.config, {}); let key = null;
+  if (raw.vault) { key = await ring.read(); if (!key) throw new Error('Der Mac-Schlüsselbund gibt den Schlüssel von RED Loop nicht frei. Bitte am Mac anmelden, den Zugriff erlauben und neu starten.'); }
+  const saved = openConfig(raw, key);
+  const config = {...base, ...saved, telegram: {...base.telegram, ...saved.telegram}, night: {...base.night, ...saved.night}, weekly: {...base.weekly, ...saved.weekly}, roles: {...base.roles, ...saved.roles}, mcp: {...base.mcp, ...saved.mcp}, homeServer: {...base.homeServer, ...saved.homeServer}, local: {...base.local, ...saved.local}, net: {...base.net, ...saved.net}, push: {...base.push, ...saved.push}};
+  const state = await readJson(files.state, {projects: [], tasks: [], paused: false}), stats = {steps: [], ends: [], system: [], marks: [], ...await readJson(files.stats, {})};
   const board = {rev: 0, nodes: [], edges: [], saved: [], ...await readJson(files.board, {})}, local = await readJson(files.local, {});
-  let chain = Promise.resolve();
+  let chain = Promise.resolve(); const sealed = () => key ? sealConfig(config, key) : config;
   const write = (file, value) => {
     const text = JSON.stringify(value, null, 1);
     const run = async () => { await writeFile(`${file}.tmp`, text, {mode: 0o600}); await rename(`${file}.tmp`, file); };
     return chain = chain.then(run, run);
   };
-  const store = {home, config, state, stats, board, local, saveBoard: () => write(files.board, board), saveLocal: () => write(files.local, local), saveStats: () => write(files.stats, stats), saveConfig: () => write(files.config, config), saveState: () => write(files.state, state)};
-  const vault = path.join(home, 'backups'), day = /^\d{4}-\d\d-\d\d(-vorher)?$/;
+  const store = {home, config, state, stats, board, local, saveBoard: () => write(files.board, board), saveLocal: () => write(files.local, local), saveStats: () => write(files.stats, stats), saveConfig: () => write(files.config, sealed()), saveState: () => write(files.state, state)};
+  const vault = path.join(home, 'backups'), day = /^\d{4}-\d\d-\d\d(-vorher|-redhome)?$/;
   store.listBackups = async () => (await readdir(vault).catch(() => [])).filter(n => day.test(n)).sort().reverse();
   /** Eine Kopie pro Tag, die letzten 14 bleiben. Sie liegt auf demselben Rechner und schützt nicht vor einem Defekt. */
   store.backup = async name => {
     if (!day.test(name)) throw new Error('Unbekannte Sicherung');
     const folder = path.join(vault, name), part = `${folder}.tmp`; await chain.catch(() => {});
     await rm(part, {recursive: true, force: true}); await mkdir(part, {recursive: true, mode: 0o700});
-    for (const [key, value] of Object.entries({config, state, stats, board})) await writeFile(path.join(part, `${key}.json`), JSON.stringify(value), {mode: 0o600});
+    for (const [key, value] of Object.entries({config: sealed(), state, stats, board})) await writeFile(path.join(part, `${key}.json`), JSON.stringify(value), {mode: 0o600});
     await rm(folder, {recursive: true, force: true}); await rename(part, folder);
-    for (const old of (await store.listBackups()).filter(n => !n.endsWith('-vorher')).slice(14)) await rm(path.join(vault, old), {recursive: true, force: true});
+    for (const old of (await store.listBackups()).filter(n => /\d$/.test(n)).slice(14)) await rm(path.join(vault, old), {recursive: true, force: true});
   };
+  store.putBackup = async (name, data) => { if (!day.test(name)) throw new Error('Unbekannte Sicherung'); const folder = path.join(vault, name); await mkdir(folder, {recursive: true, mode: 0o700}); for (const k of ['config', 'state', 'stats', 'board']) if (data[k]) await writeFile(path.join(folder, `${k}.json`), JSON.stringify(k === 'config' && key ? sealConfig(data[k], key) : data[k]), {mode: 0o600}); };
   store.readBackup = async name => {
     if (!day.test(name)) throw new Error('Unbekannte Sicherung');
     const read = async key => JSON.parse(await readFile(path.join(vault, name, `${key}.json`), 'utf8'));
-    return {config: await read('config'), state: await read('state'), stats: await read('stats'), board: await read('board').catch(error => { if (error.code === 'ENOENT') return null; throw error; })};
+    const old = await read('config'); if (old.vault && !key && !(key = await ring.read())) throw new Error('Diese Sicherung braucht den Schlüssel aus dem Mac-Schlüsselbund');
+    return {config: openConfig(old, key), state: await read('state'), stats: await read('stats'), board: await read('board').catch(error => { if (error.code === 'ENOENT') return null; throw error; })};
+  };
+  /** Ein: erst schreiben, zurücklesen und vergleichen, dann umstellen. So geht nie ein Zugang verloren. Alte Sicherungen bleiben, wie sie sind. */
+  store.useKeychain = async on => {
+    if (on && !key) { const fresh = await ring.read() ?? randomBytes(32); await ring.write(fresh); const back = await ring.read(); if (!back?.equals(fresh)) throw new Error('Der Schlüsselbund gibt den Schlüssel nicht zurück. Es bleibt alles, wie es war'); key = fresh; }
+    if (!on) key = null; config.keychain = on; await store.saveConfig();
   };
   await store.saveConfig();
   return store;

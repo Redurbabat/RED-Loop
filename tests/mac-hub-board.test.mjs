@@ -16,25 +16,7 @@ import {parseCrash} from '../hub/lib/crash.mjs';
 import {profile} from '../hub/lib/sandbox.mjs';
 import {homeUrl} from '../hub/lib/home.mjs';
 import {claudeArgs} from '../hub/lib/engines.mjs';
-
-const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
-function app(dir, name, files = {'a.js': 'export const a = 1;\n'}) {
-  const root = path.join(dir, name); execFileSync('git', ['init', '-q', '-b', 'main', root]);
-  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false']]) sh(root, 'config', k, v);
-  for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(root, f)), {recursive: true}); writeFileSync(path.join(root, f), text); } sh(root, 'add', '-A'); sh(root, 'commit', '-qm', 'Start'); return root;
-}
-const skill = (root, name, does, body = 'Regel eins') => { mkdirSync(path.join(root, name), {recursive: true}); writeFileSync(path.join(root, name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${does}\n---\n\n${body}\n`); };
-async function setup(t, engine, {files, config = {}, skills = []} = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'red-board-')); t.after(() => rmSync(dir, {recursive: true, force: true, maxRetries: 5}));
-  const roots = path.join(dir, 'skills'); mkdirSync(roots); for (const s of skills) skill(roots, ...s);
-  const root = app(dir, 'app', files), store = await openStore(path.join(dir, 'home')); Object.assign(store.config, config);
-  const hub = new Hub(store, {engine, skillRoots: [['Test', roots]], probeEngine: async () => ({ready: true, note: 'Bereit'})}); await hub.refreshEngines();
-  return {dir, root, store, hub, p: await hub.addProject({path: root})};
-}
-const until = async (check, what = 'Bedingung') => { for (let i = 0; i < 1000; i++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`${what} nicht erreicht`); };
-const settle = async (hub, id, ...states) => { await until(() => states.includes(hub.task(id).status) && !hub.running.has(id), String(states)).catch(e => { throw new Error(`${e.message} (ist ${hub.task(id).status}: ${hub.task(id).error})`); }); return hub.task(id); };
-let n = 100; const good = async (id, {write, cwd, prompt}) => { if (write) writeFileSync(path.join(cwd, 'a.js'), `export const a = ${n++};\n`); return {ok: true, text: /BEFUND/.test(prompt) ? 'BEFUND: OK' : `Bericht ${id}`}; };
-const node = (id, type, extra) => ({id: id.repeat(8), type, x: 0, y: 0, ...extra}), edge = (a, b) => ({from: a.repeat(8), to: b.repeat(8)});
+import {app, edge, good, node, settle, setup, sh, skill, until} from './mac-hub-helfer.mjs';
 
 test('Skills: Kopf lesen, finden und passend wählen, fremde Projekte bleiben draussen', async t => {
   assert.deepEqual(readHead('---\nname: "x"\ndescription: >\n  eins\n  zwei\nother: 1\n---\nInhalt'), {name: 'x', does: 'eins zwei', body: 'Inhalt'}); assert.equal(readHead('ohne Kopf'), null);

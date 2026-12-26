@@ -51,7 +51,7 @@ const NEAR = [['handy', 'mobile', 'mobil', 'iphone', 'smartphone', 'touch', 'res
 const widen = list => [...new Set(list.flatMap(w => [w, ...(NEAR.find(g => g.some(x => alike(x, w))) ?? [])]))];
 
 /** Wählt die passenden Skills ohne KI: seltene gemeinsame Wörter zählen mehr als häufige. */
-export function pickSkills(skills, {text = '', kind = 'build', project = null, without = [], max = 3}) {
+export function pickSkills(skills, {text = '', kind = 'build', project = null, without = [], max = 3, marks = {}}) {
   const usable = skills.filter(s => !s.project || s.project === project?.id), asked = words(text.replace(/\S*(?:\/|\w\.\w|\w\()\S*/g, ' ')), home = project ? fold(project.name).replace(/[^a-z0-9]/g, '') : '';
   const terms = usable.map(s => ({name: words(s.name.replace(/[-_]/g, ' ')), does: words(s.does)}));
   const rare = w => { const n = terms.filter(t => t.name.concat(t.does).some(x => alike(x, w))).length; return n ? Math.log(1 + Math.max(20, usable.length) / n) : 0; };
@@ -70,6 +70,8 @@ export function pickSkills(skills, {text = '', kind = 'build', project = null, w
     if (asked.includes(fold(s.name))) score += 2;
     if (own || s.project) score *= 1.5;
     if (kind === 'design' && (fold(s.name) === 'red-ui' || (own && /design|ui/.test(s.name)))) { score += 9; hits += 2; }
+    // Skills, die oft nicht passten, brauchen mehr Treffer.
+    score *= marks[s.name]?.factor ?? 1;
     return {id: s.id, name: s.name, score, hits, foreign};
   }).filter(x => !x.foreign && !without.includes(x.id) && x.hits >= 2 && x.score >= 4.5).sort((a, b) => b.score - a.score).filter((x, i, all) => x.score >= all[0].score * .45).slice(0, max).map(({id, name}) => ({id, name}));
 }

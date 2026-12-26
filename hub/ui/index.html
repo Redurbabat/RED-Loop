@@ -50,6 +50,7 @@
         <div class="modes" role="group" aria-label="Was soll passieren?"><button type="button" data-mode="ask" aria-pressed="true">Frage</button><button type="button" data-mode="task" aria-pressed="false">Auftrag</button><select name="project" aria-label="Projekt"></select></div>
         <textarea name="text" rows="2" required aria-label="Frage oder Auftrag"></textarea>
         <ul id="attached" class="attached" hidden></ul>
+        <p id="estimate" class="hint" role="status" hidden></p>
         <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="check" title="Claude und Codex lösen denselben Auftrag. Das braucht etwa doppelt so viel Kontingent."><input type="checkbox" name="compare"><span>Zwei Lösungen vergleichen</span></label></div>
         <div class="row end tools"><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
       </form>
@@ -108,6 +109,7 @@
   <div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div>
   <section id="quota"></section>
   <div id="stats"></div>
+  <section id="grades" class="chart" hidden></section>
   <section id="reports"></section>
 </main>
 
@@ -163,6 +165,8 @@
       <label>Korrekturen pro Auftrag, höchstens<input name="maxFixes" type="number" min="0" max="10" required></label>
       <label>Aufträge gleichzeitig, je einer pro Projekt<select name="parallel"><option value="1">1, schont Rechner und Kontingent</option><option value="2">2</option><option value="3">3</option></select></label>
       <label class="check"><input type="checkbox" name="fallback"><span>Bei einem Limit von Claude auf Codex ausweichen und umgekehrt</span></label>
+      <label class="check"><input type="checkbox" name="questions"><span>Bei unklaren Aufträgen zuerst nachfragen, nachts nie</span></label>
+      <label class="check"><input type="checkbox" name="autoSplit"><span>Zu grosse Aufträge in kleine Teile aufteilen</span></label>
     </fieldset>
     <fieldset><legend>Wochenbericht</legend>
       <label class="check"><input type="checkbox" name="weekly"><span>Jede Woche eine Zusammenfassung erstellen</span></label>
@@ -172,6 +176,10 @@
     <fieldset id="mac"><legend>Mac</legend>
       <label class="check"><input type="checkbox" name="sandbox"><span>Tests in einer Sandbox ausführen</span></label>
       <p class="hint">Befehle aus Projekten schreiben dann nur in ihren Arbeitsordner und sehen keine Schlüssel. Findet ein Projekt danach etwas nicht, schalte es hier aus.</p>
+      <label>Internet für Befehle aus Projekten<select name="netMode"><option value="offen">Offen</option><option value="liste">Nur Paket-Server und erlaubte Seiten</option><option value="zu">Ganz gesperrt</option></select></label>
+      <label id="net-hosts">Zusätzlich erlaubte Seiten, eine pro Zeile<textarea name="netHosts" rows="2" spellcheck="false" autocapitalize="none" placeholder="api.beispiel.ch"></textarea></label>
+      <p class="hint">Gilt nur zusammen mit der Sandbox. Gesperrte Seiten stehen im Protokoll auf der Übersicht.</p>
+      <label class="check"><input type="checkbox" name="keychain"><span>Zugänge im Mac-Schlüsselbund schützen</span></label>
       <label class="check"><input type="checkbox" name="desktop"><span>Mitteilungen auf dem Mac zeigen</span></label>
       <label class="check"><input type="checkbox" id="autostart"><span>Mit dem Mac starten, auch nach einem Absturz</span></label>
       <p class="hint">Wirkt sofort. Liegt RED Loop unter Dokumente oder Schreibtisch, kann macOS den Start blockieren. Besser ist ein Ordner wie Developer.</p>
@@ -186,6 +194,7 @@
     <button class="primary">Speichern</button>
   </form>
   <section class="check-setup"><div class="head"><div><h2>Sicherung</h2><p class="hint">Jeden Tag eine Kopie von Aufträgen, Auswertung und Einstellungen, 14 Tage lang. Sie liegt auf diesem Rechner.</p></div><button id="backup">Jetzt sichern</button></div><ul id="backups" class="plain"></ul></section>
+  <div id="safety"></div>
 </main>
 
 <dialog id="detail" aria-labelledby="detail-title"></dialog>
@@ -193,7 +202,7 @@
 <dialog id="library" aria-labelledby="library-title"></dialog>
 <dialog id="palette" aria-label="Suchen"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Aktion, Auftrag oder Projekt suchen" placeholder="Aktion, Auftrag oder Projekt suchen" autocomplete="off" spellcheck="false"><ul id="palette-list" role="listbox" aria-label="Treffer"></ul></dialog>
 <dialog id="viewer" aria-label="Datei"></dialog>
-<dialog id="confirm" class="small"><p></p><div class="row end"><button value="no">Abbrechen</button><button value="yes" class="primary"></button></div></dialog>
+<dialog id="confirm" class="small"><p></p><div class="extra stack"></div><div class="row end"><button value="no">Abbrechen</button><button value="yes" class="primary"></button></div></dialog>
 <div id="toast" role="alert"></div>
 </body>
 </html>

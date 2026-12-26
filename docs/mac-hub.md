@@ -77,7 +77,7 @@ RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste), ke
 - **Videos und andere Dateien** (Projekte, «Herstellungs-Befehl»): Die KI bereitet das Projekt vor, danach läuft dein Befehl. Er legt die fertige Datei in `$RED_LOOP_OUT`. RED Loop spielt sie im Auftrag ab. Für RED-Atlas dort den Befehl eintragen, der ein Video rendert.
 - **Pakete aktualisieren** (Projekte): läuft auf eigenem Branch, testet und wartet auf dich.
 - **Absturzberichte** (Projekte): eine `.ips`-Datei von Apple wählen oder auf dem Mac suchen. Daraus wird ein Auftrag mit der genauen Stelle, ohne Geräte-Kennung.
-- **Sandbox** (Einstellungen, nur Mac): Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Netz bleibt offen.
+- **Sandbox** (Einstellungen, nur Mac): Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Internet lässt sich dort zusätzlich einschränken.
 - **Morgenbericht:** nach dem Nachtlauf im Dashboard und über Telegram.
 
 - **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
@@ -95,6 +95,18 @@ RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste), ke
 - **Bilder von iPhone-Apps:** Xcode-Schema und Geräte eintragen. RED Loop baut die App einmal und fotografiert sie vorher und nachher auf jedem Simulator. Es klickt sich nicht durch die App, dafür eignen sich UI-Tests im Testbefehl.
 - **Pull Request:** Knopf am freigegebenen Auftrag. Braucht `gh`.
 - **Wochenbericht:** unter Auswertung und über Telegram.
+
+## Lernen und Mitdenken
+
+- **Aus Rückmeldungen lernen:** Änderungswünsche und der Grund beim Verwerfen gehen als Rückmeldung ins Projekt. Die letzten zehn bekommt jede KI mit. Unter Projekte lassen sie sich zur festen Regel machen oder vergessen.
+- **KI-Zeugnis** (Dashboard): wie oft du die Arbeit einer KI gleich freigegeben, geändert oder verworfen hast, je Auftragsart. Unter Agenten wählt «Wer es am besten kann» danach aus.
+- **Schätzung vor dem Start:** Dauer und Kontingent ähnlicher Aufträge. Erst ab drei Vergleichen, sonst steht nichts da.
+- **Rückfragen:** Ist ein Auftrag unklar, fragt der Planer höchstens dreimal nach und wartet. Nachts entscheidet er selbst.
+- **Grosse Aufträge teilen:** Der Planer schlägt Teile vor. «Doch in einem Stück» baut alles zusammen.
+- **Projekt kennenlernen** (Projekte): Eine KI liest das Projekt einmal und schreibt eine Übersicht, die du ändern kannst.
+- **Zwei KIs beraten:** Vorschlag, Gegenrede, dann entscheidet eine dritte. Mit nur einer bereiten KI übernimmt diese alle Seiten.
+- **Skills:** unter Verbindungen steht, wie oft ein Skill zu einer direkten Freigabe geführt hat. Schwache werden seltener gewählt. Aus einem fertigen Auftrag entsteht mit «Skill daraus machen» ein Entwurf, der erst nach deinem Speichern gilt.
+- **Rückgängig:** nimmt eine Freigabe zurück. Ist sie schon im Hauptzweig, entsteht ein Gegen-Auftrag, der wieder auf deine Freigabe wartet.
 
 ## So läuft ein Auftrag
 
@@ -135,12 +147,17 @@ Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone
 - **Tests laufen ohne Sandbox, bis du sie einschaltest.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
 - API-Schlüssel aus der Umgebung werden nicht an die KI-Programme weitergegeben. So laufen die Abos und keine Abrechnung pro Token.
 - Bei einem Limit wird gewartet. Auf Wunsch springt der andere Anbieter ein (Claude oder Codex), nie ein zweites Konto beim selben Anbieter.
-- Aufträge, Zugangsschlüssel und Bot-Schlüssel liegen unverschlüsselt in `~/.red-loop`, nur für dein Benutzerkonto lesbar.
+- Aufträge, Zugangsschlüssel und Bot-Schlüssel liegen in `~/.red-loop`, nur für dein Benutzerkonto lesbar. Mit «Zugänge im Mac-Schlüsselbund schützen» sind die Schlüssel verschlüsselt, Aufträge nicht.
+- **Suche nach Schlüsseln:** Vor jeder Freigabe wird die ganze Änderung nach Passwörtern und Zugangsschlüsseln durchsucht. Ein Fund hält das Hochladen an, bis du es ausdrücklich bestätigst. Die Suche kennt übliche Muster, nicht jedes Passwort.
+- **Internet für Befehle:** offen, nur Paket-Server und erlaubte Seiten, oder zu. Nur zusammen mit der Sandbox. Namensauflösung (DNS) bleibt auch bei «zu» möglich.
+- **Face ID und Touch ID:** Einrichten unter `http://localhost:7878` oder unter dem Tailscale-Namen, nicht unter `127.0.0.1`. Danach braucht jede Freigabe und jeder Pull Request eine Bestätigung, auch auf dem Mac. Jede Adresse braucht ein eigenes Gerät. Entfernen geht mit dem Zugangsschlüssel aus dem Terminal.
+- **Protokoll:** wer wann was freigegeben, verworfen oder umgestellt hat. Jede Zeile hängt an der vorherigen, darum fällt eine spätere Änderung auf. Wer Zugriff auf den Mac hat, könnte die ganze Datei neu schreiben.
+- **Sicherung auf Red Home:** täglich, verschlüsselt, ein Platz pro Wochentag. Den Wiederherstellungs-Schlüssel gut aufbewahren: Ist der Mac weg, geht ohne ihn nichts. In Redion erscheinen die Sicherungen als verschlüsselte Dateien.
 
 ## Stand der Prüfung
 
-Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu Durchläufe mit echtem Claude Code: Auftrag im Browser, Whiteboard mit Test-App, Entwürfe mit Kontrolle und Claude als Nutzer des MCP-Servers. Red Home ist gegen den echten Servercode geprüft, auf demselben Rechner.
+Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu Durchläufe mit echtem Claude Code: Auftrag im Browser, Whiteboard mit Test-App, Entwürfe mit Kontrolle und Claude als Nutzer des MCP-Servers. Red Home und die Sicherung dorthin sind gegen den echten Servercode geprüft, auf demselben Rechner. Face ID und Touch ID sind mit einem nachgestellten Gerät in Chromium geprüft.
 
-**Noch nicht auf einem Mac geprüft:** Startdatei, Sandbox, Wachhalten, RAM-Anzeige, automatischer Start, Mitteilungen, Diktat, Xcode und Simulator (nur mit nachgestellten Programmen), getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram, GitHub-Anmeldung, Pull Request über `gh`, Tailscale und RED-Atlas** sind nicht mit den echten Diensten geprüft.
+**Noch nicht auf einem Mac geprüft:** Startdatei, Sandbox mit Internet-Sperre, Schlüsselbund, echtes Face ID und Touch ID, Wachhalten, RAM-Anzeige, automatischer Start, Mitteilungen, Diktat, Xcode und Simulator (nur mit nachgestellten Programmen), getrennte Anmeldung für Claude Pro. **Codex, Ollama, Telegram, GitHub-Anmeldung, Pull Request über `gh`, Tailscale und RED-Atlas** sind nicht mit den echten Diensten geprüft.
 
 **Noch nicht gebaut:** Bildgenerierung, Browsersteuerung, Apps für Codex und Ollama, Fernsteuerung über BABAT RED.

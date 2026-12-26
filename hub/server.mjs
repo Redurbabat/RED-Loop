@@ -21,16 +21,22 @@ import {browse, findRepos, readImage} from './lib/files.mjs';
 import {diffOf, repoStatus} from './lib/git.mjs';
 import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
+import {actor} from './lib/smart.mjs';
+import {cleanHosts} from './lib/gate.mjs';
+import {Passkeys} from './lib/passkey.mjs';
 import {autostartOn, checkSetup, notifyDesktop, setAutostart} from './lib/mac.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const fail = (status, message) => Object.assign(new Error(message), {status});
 
 const MEDIA = {mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', pdf: 'application/pdf'};
 export function createServer({hub, telegram, port, github = new GitHub(hub.config)}) {
-  let homeCode = null, homeLast = null;
+  let homeCode = null, homeLast = null; const passkeys = new Passkeys(hub.config.passkeys);
+  const hostName = host => host.replace(/:\d+$/, '').toLowerCase(), device = agent => /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Mac/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : 'Browser';
+  /** Ist Face ID oder Touch ID eingerichtet, geht ohne Bestätigung nichts nach aussen. */
+  const confirmed = (purpose, proof, {host, origin}) => { if (!passkeys.list.length) return; if (!passkeys.host(hostName(host)).length) throw fail(403, 'Unter dieser Adresse ist Face ID oder Touch ID nicht eingerichtet. Bitte in den Einstellungen nachholen'); if (!proof) throw fail(403, 'Bitte mit Face ID oder Touch ID bestätigen'); const key = passkeys.check(proof, purpose, {host: hostName(host), origin}); actor.getStore().by += `, bestätigt mit ${key.name}`; hub.store.saveConfig(); };
   const {config} = hub, session = createHmac('sha256', config.token).update('red-loop-session').digest('hex');
   const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
   const streams = new Set();
@@ -46,7 +52,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
   }, 2500); meter.unref();
 
-  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, fallback: config.fallback, autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), desktop: config.desktop, weekly: config.weekly, mac: process.platform === 'darwin', remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
+  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, fallback: config.fallback, autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, mac: process.platform === 'darwin', remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
     const time = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (b.night) { if (!time(b.night.start) || !time(b.night.end) || b.night.start === b.night.end) throw fail(400, 'Bitte gültige, verschiedene Uhrzeiten eingeben'); }
@@ -60,12 +66,15 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (b.weekly && !(time(b.weekly.time) && Number.isInteger(b.weekly.day) && b.weekly.day >= 0 && b.weekly.day <= 6)) throw fail(400, 'Bitte Tag und Uhrzeit für den Wochenbericht prüfen');
     if (b.skillFolders !== undefined && !(Array.isArray(b.skillFolders) && b.skillFolders.length <= 10 && b.skillFolders.every(f => typeof f === 'string' && path.isAbsolute(expandHome(f))))) throw fail(400, 'Skill-Ordner bitte mit ganzem Pfad angeben');
     if (b.reposDir !== undefined && !(typeof b.reposDir === 'string' && path.isAbsolute(expandHome(b.reposDir.trim())))) throw fail(400, 'Ordner für GitHub bitte mit ganzem Pfad angeben');
+    const hosts = b.net && cleanHosts(b.net.hosts); if (b.net && !['offen', 'liste', 'zu'].includes(b.net.mode)) throw fail(400, 'Unbekannte Wahl fürs Internet');
+    if (typeof b.keychain === 'boolean' && b.keychain !== config.keychain) { if (b.keychain && process.platform !== 'darwin') throw fail(400, 'Den Schlüsselbund gibt es nur auf dem Mac'); await hub.store.useKeychain(b.keychain); }
+    if (b.net) config.net = {mode: b.net.mode, hosts};
     if (b.skillFolders) { config.skillFolders = b.skillFolders.map(expandHome); hub.skillCache = null; } if (b.reposDir) config.reposDir = b.reposDir.trim();
     if (b.night) Object.assign(config.night, {enabled: Boolean(b.night.enabled), start: b.night.start, end: b.night.end, importIssues: Boolean(b.night.importIssues)});
     if (b.roles) Object.assign(config.roles, b.roles);
     for (const key of ['claudeProDir', 'ollamaModel', 'remoteHost']) if (typeof b[key] === 'string') config[key] = b[key].trim().slice(0, 300);
     if (b.maxFixes !== undefined) config.maxFixes = b.maxFixes; if (b.parallel !== undefined) config.parallel = b.parallel;
-    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox']) if (typeof b[key] === 'boolean') config[key] = b[key];
+    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit']) if (typeof b[key] === 'boolean') config[key] = b[key];
     if (b.weekly) config.weekly = {enabled: Boolean(b.weekly.enabled), day: b.weekly.day, time: b.weekly.time};
     if (b.telegram) {
       if (typeof b.telegram.chatId === 'string') config.telegram.chatId = b.telegram.chatId.trim();
@@ -73,12 +82,23 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       if (b.telegram.remove) config.telegram.botToken = '';
       telegram.restart();
     }
-    await hub.store.saveConfig(); hub.refreshEngines(); hub.tick(); return settings();
+    await hub.store.saveConfig(); await hub.protocol(`Einstellungen geändert: ${Object.keys(b).slice(0, 20).join(', ')}`); hub.refreshEngines(); hub.tick(); return settings();
   }
 
   const routes = {
     'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: ROLES, builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES}),
-    'GET /api/stats': () => hub.store.stats,
+    'GET /api/stats': () => ({...hub.store.stats, marks: undefined, grades: hub.grades()}),
+    'GET /api/estimate': ({url}) => { const kind = url.searchParams.get('kind'), project = url.searchParams.get('project'); if (!Object.hasOwn(KINDS, kind ?? '')) throw fail(400, 'Unbekannte Art'); return hub.estimate({kind, project}); },
+    'GET /api/protocol': () => hub.audit.read(),
+    'POST /api/skills': ({body}) => hub.saveSkill(body.text),
+    'POST /api/skills/remove': ({body}) => hub.removeSkill(String(body.name)),
+    'GET /api/passkeys': ({host}) => ({host: hostName(host), list: config.passkeys.map(({id, name, host: h, at}) => ({id, name, host: h, at})), here: passkeys.host(hostName(host)).map(k => k.id), link: !config.passkeys.length && hostName(host) === '127.0.0.1' ? `http://localhost:${port || server.address().port}/#token=${config.token}` : null}),
+    'POST /api/passkeys/challenge': ({body, host}) => ({challenge: passkeys.challenge(String(body.purpose).slice(0, 80), hostName(host)), host: hostName(host), ids: passkeys.host(hostName(host)).map(k => k.id)}),
+    'POST /api/passkeys': async ({body, host, origin}) => { if (config.passkeys.length && !same(String(body.token ?? ''), config.token)) throw fail(403, 'Für ein weiteres Gerät braucht es den Zugangsschlüssel aus dem Terminal-Fenster'); const key = passkeys.add(body, {host: hostName(host), origin}); await hub.store.saveConfig(); await hub.protocol(`Gerät für Freigaben hinzugefügt: ${key.name}`); },
+    'POST /api/passkeys/remove': async ({body}) => { if (!same(String(body.token ?? ''), config.token)) throw fail(403, 'Zum Entfernen braucht es den Zugangsschlüssel aus dem Terminal-Fenster'); const at = config.passkeys.findIndex(k => k.id === body.id); if (at < 0) throw fail(404, 'Gerät nicht gefunden'); const [key] = config.passkeys.splice(at, 1); await hub.store.saveConfig(); await hub.protocol(`Gerät für Freigaben entfernt: ${key.name}`); },
+    'GET /api/home/backups': async () => ({on: config.homeBackup, last: hub.state.homeSaved ?? null, list: await hub.homeList()}),
+    'POST /api/home/backups': async ({body}) => { if (body.on === false) { config.homeBackup = false; await hub.store.saveConfig(); return {on: false}; } const fresh = !config.backupKey; if (fresh) config.backupKey = randomBytes(32).toString('hex'); await hub.homeSave(); config.homeBackup = true; await hub.store.saveConfig(); await hub.protocol('Sicherung auf Red Home'); return {on: true, last: hub.state.homeSaved, key: fresh || body.show === true ? config.backupKey.match(/.{8}/g).join('-') : null}; },
+    'POST /api/home/backups/load': ({body}) => hub.homeLoad(body.day, body.key),
     'PUT /api/settings': ({body}) => saveSettings(body),
     'POST /api/chat': ({body}) => { hub.chat(body.text, body.project).catch(error => hub.log('error', error.message)); },
     'DELETE /api/chat': () => hub.clearChat(),
@@ -89,10 +109,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/backups': async () => ({list: await hub.store.listBackups()}),
     'POST /api/backups': async () => { const d = new Date(), name = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; await hub.store.backup(name); return {list: await hub.store.listBackups()}; },
     'POST /api/backups/restore': async ({body}) => { await hub.restore(String(body.name)); telegram.restart(); return {settings: settings()}; },
-    'POST /api/schedules': ({body}) => hub.addSchedule(body),
+    'POST /api/schedules': ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); return hub.addSchedule(body); },
     'DELETE /api/schedules/:id': ({id}) => hub.removeSchedule(id),
-    'GET /api/skills': async ({url}) => ({list: (await hub.skillList(url.searchParams.has('neu'))).map(({id, name, does, from, project}) => ({id, name, does: does.slice(0, 300), from, project}))}),
-    'POST /api/skills/match': async ({body}) => ({list: pickSkills(await hub.skillList(), {text: String(body.text ?? '').slice(0, 20_000), kind: body.kind, project: hub.state.projects.find(p => p.id === body.project) ?? null, without: Array.isArray(body.without) ? body.without : []})}),
+    'GET /api/skills': async ({url}) => ({list: (await hub.skillList(url.searchParams.has('neu'))).map(({id, name, does, from, project, folder}) => ({id, name, does: does.slice(0, 300), from, project, own: path.dirname(folder) === hub.skillHome(), marks: hub.skillMarks()[name] ?? null}))}),
+    'POST /api/skills/match': async ({body}) => ({list: pickSkills(await hub.skillList(), {text: String(body.text ?? '').slice(0, 20_000), kind: body.kind, project: hub.state.projects.find(p => p.id === body.project) ?? null, marks: hub.skillMarks(), without: Array.isArray(body.without) ? body.without : []})}),
     'GET /api/apps': () => ({list: hub.publicApps()}),
     'POST /api/apps': ({body}) => hub.saveApp(null, body),
     'PUT /api/apps/:id': ({id, body}) => hub.saveApp(id, body),
@@ -126,7 +146,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/home': async () => { homeCode = homeLast = null; config.homeServer = {url: '', token: ''}; await hub.store.saveConfig(); },
     'GET /api/projects/:id/crashes': async ({id}) => ({list: await findCrashes(hub.project(id))}),
     'POST /api/projects/:id/crashes': async ({id, body}) => { hub.project(id); const crash = body.text ? parseCrash(String(body.text)) : body.crash; if (!crash?.frames?.length) throw fail(400, 'Das ist kein lesbarer Absturzbericht von Apple (.ips oder .crash)'); return {id: (await hub.addTask({project: id, kind: 'build', text: crashTask({...crash, app: String(crash.app), version: String(crash.version), system: String(crash.system), reason: String(crash.reason), frames: crash.frames.slice(0, 25)}).slice(0, 20_000)})).id}; },
-    'GET /api/admin': async () => { let size = 0; for (const f of ['config', 'state', 'stats', 'board', 'local']) size += (await stat(path.join(hub.store.home, `${f}.json`)).catch(() => ({size: 0}))).size; return {uptime: process.uptime() * 1000, memory: process.memoryUsage().rss, data: size, node: process.versions.node, backup: (await hub.store.listBackups()).find(n => !n.endsWith('-vorher')) ?? null, worktrees: (await readdir(path.join(hub.store.home, 'worktrees')).catch(() => [])).length, telegram: telegram.ready(), mcp: config.mcp.enabled, sandbox: config.sandbox && canSandbox(), problems: hub.logs.filter(l => ['error', 'warn'].includes(l.level)).slice(-30).reverse()}; },
+    'GET /api/admin': async () => { let size = 0; for (const f of ['config', 'state', 'stats', 'board', 'local']) size += (await stat(path.join(hub.store.home, `${f}.json`)).catch(() => ({size: 0}))).size; return {uptime: process.uptime() * 1000, memory: process.memoryUsage().rss, data: size, node: process.versions.node, backup: (await hub.store.listBackups()).find(n => /\d$/.test(n)) ?? null, worktrees: (await readdir(path.join(hub.store.home, 'worktrees')).catch(() => [])).length, telegram: telegram.ready(), mcp: config.mcp.enabled, sandbox: config.sandbox && canSandbox(), problems: hub.logs.filter(l => ['error', 'warn'].includes(l.level)).slice(-30).reverse()}; },
     'POST /api/pause': ({body}) => hub.pauseAll(Boolean(body.paused)),
     'POST /api/engines/refresh': () => hub.refreshEngines(),
     'POST /api/telegram/test': async () => { if (!await telegram.send('RED Loop ist verbunden.')) throw fail(400, 'Nachricht konnte nicht gesendet werden. Schlüssel und Chat-Nummer prüfen'); },
@@ -137,7 +157,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/projects/:id/status': ({id}) => repoStatus(hub.project(id).path),
     'GET /api/projects/:id/files': ({id, url}) => browse(hub.project(id).path, url.searchParams.get('path') ?? ''),
     'POST /api/projects/:id/issues': async ({id}) => ({added: await hub.importIssues(id)}),
-    'POST /api/tasks': async ({body}) => ({id: (await hub.addTask({text: body.text, project: body.project, kind: body.kind, night: body.night, high: body.high, images: body.images, compare: body.compare === true})).id}),
+    'POST /api/tasks': async ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); return {id: (await hub.addTask({text: body.text, project: body.project, kind: body.kind, night: body.night, high: body.high, images: body.images, compare: body.compare === true})).id}; },
     'GET /api/tasks/:id': async ({id}) => {
       const task = hub.task(id), {worktree, before, photos, ...rest} = task, names = list => (list ?? []).map(x => x.name);
       const diff = worktree && task.base ? await diffOf(worktree, task.base).catch(() => '') : '';
@@ -148,8 +168,15 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/resume': ({id}) => hub.resume(id),
     'POST /api/tasks/:id/change': ({id, body}) => hub.change(id, body.text, body.remember === true),
     'POST /api/tasks/:id/accept': ({id, body}) => hub.acceptGoal(id, body.items),
-    'POST /api/tasks/:id/pr': async ({id}) => ({url: await hub.pullRequest(id)}),
-    'POST /api/tasks/:id/approve': ({id, body}) => hub.approve(id, body.commit),
+    'POST /api/tasks/:id/pr': async ({id, body, host, origin}) => { confirmed(`pr:${id}`, body.proof, {host, origin}); return {url: await hub.pullRequest(id)}; },
+    'POST /api/tasks/:id/approve': ({id, body, host, origin}) => { confirmed(`frei:${id}:${body.commit}`, body.proof, {host, origin}); return hub.approve(id, body.commit, {force: body.force === true}); },
+    'POST /api/tasks/:id/discard': ({id, body}) => hub.discard(id, {why: String(body.why ?? '').slice(0, 1000), remember: body.remember === true}),
+    'POST /api/tasks/:id/answer': ({id, body}) => hub.answer(id, body.text),
+    'POST /api/tasks/:id/whole': ({id}) => hub.whole(id),
+    'POST /api/tasks/:id/undo': ({id}) => hub.undo(id),
+    'POST /api/tasks/:id/rate': ({id, body}) => hub.helped(id, body.good === true),
+    'POST /api/tasks/:id/skill': ({id}) => hub.draftSkill(id),
+    'POST /api/projects/:id/lesson': ({id, body}) => hub.dropLesson(id, body.id, body.keep === true),
     'DELETE /api/tasks/:id': ({id}) => hub.discard(id),
   };
   const match = (method, pathname) => {
@@ -178,7 +205,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       }
       if (method === 'GET' && ASSETS[url.pathname]) { const [file, type] = ASSETS[url.pathname]; return send(200, await readFile(path.join(UI, file)), type); }
       if (method === 'POST' && url.pathname === '/api/login') {
-        if (!same((await readBody(request)).token, config.token)) throw fail(401, 'Falscher Zugangsschlüssel');
+        const by = device(request.headers['user-agent'] ?? ''); if (!same((await readBody(request)).token, config.token)) { hub.protocol('Anmeldung mit falschem Schlüssel', null, {by}); throw fail(401, 'Falscher Zugangsschlüssel'); } hub.protocol('Angemeldet', null, {by});
         const secure = host.toLowerCase() === config.remoteHost?.toLowerCase() ? '; Secure' : '';
         return send(200, {}, 'application/json', {'set-cookie': `red_loop=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`});
       }
@@ -214,8 +241,9 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       }
       const [route, id] = match(method, url.pathname);
       if (!route) throw fail(404, 'Nicht gefunden');
-      send(200, await route({id, url, body: ['POST', 'PUT'].includes(method) ? await readBody(request, /board$|templates$|crashes$/.test(url.pathname) ? 6_000_000 : undefined) : {}}));
-    } catch (error) { if (!response.headersSent) send(error.status ?? 400, {error: error.message}); else response.destroy(); }
+      const body = ['POST', 'PUT'].includes(method) ? await readBody(request, /board$|templates$|crashes$/.test(url.pathname) ? 6_000_000 : undefined) : {};
+      send(200, await actor.run({by: device(request.headers['user-agent'] ?? '')}, () => route({id, url, body, host, origin: request.headers.origin})));
+    } catch (error) { if (!response.headersSent) send(error.status ?? 400, {error: error.message, ...(error.secrets ? {secrets: error.secrets} : {})}); else response.destroy(); }
   });
   server.on('close', () => { clearInterval(meter); clearTimeout(pending); for (const s of streams) s.end(); });
   return server;
@@ -225,7 +253,7 @@ async function main() {
   const port = Number(process.env.RED_LOOP_PORT || 7878), home = process.env.RED_LOOP_HOME || path.join(homedir(), '.red-loop');
   const store = await openStore(home), hub = new Hub(store);
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
-  const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => hub.approve(id, commit), onCommand: async text => {
+  const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error('Freigaben gehen nur im Dashboard, mit Face ID oder Touch ID'); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
     if (text === '/weiter') { await hub.pauseAll(false); return 'Es geht weiter.'; }
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
