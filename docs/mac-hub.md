@@ -102,7 +102,7 @@ Alles sind normale Arten von Aufträgen. Sie ändern das Projekt nicht. Für PNG
 - **Videos und andere Dateien** (Projekte, «Herstellungs-Befehl»): Die KI bereitet das Projekt vor, danach läuft dein Befehl. Er legt die fertige Datei in `$RED_LOOP_OUT`. RED Loop spielt sie im Auftrag ab. Für RED-Atlas dort den Befehl eintragen, der ein Video rendert.
 - **Pakete aktualisieren** (Projekte): läuft auf eigenem Branch, testet und wartet auf dich.
 - **Absturzberichte** (Projekte): eine `.ips`-Datei von Apple wählen oder auf dem Mac suchen. Daraus wird ein Auftrag mit der genauen Stelle, ohne Geräte-Kennung.
-- **Sandbox** (Einstellungen, nur Mac): «Sandbox ausprobieren» macht fünf echte Proben und schaltet sie nur ein, wenn alles dicht ist. Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Internet lässt sich dort zusätzlich einschränken.
+- **Sandbox** (Einstellungen, Mac und Windows): «Sandbox ausprobieren» macht fünf echte Proben und schaltet sie nur ein, wenn alles dicht ist. Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Internet lässt sich dort zusätzlich einschränken.
 - **Morgenbericht:** nach dem Nachtlauf im Dashboard und über Telegram.
 
 - **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
@@ -181,6 +181,17 @@ Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und
   die GitHub CLI Homebrew.
 - **Anmelden** öffnet auf dem Rechner ein Terminal-Fenster. Die Anmeldung selbst machst immer du.
 
+## Schutz
+
+- **Rechte pro Projekt** (Projekte): Code ändern, Befehle ausführen, Internet, verbundene Apps, GitHub. Ohne «Code ändern» gehen nur
+  Fragen und Prüfungen. Ohne GitHub bleibt Freigegebenes als Branch auf dem Rechner.
+- **Neue Pakete:** Vor den Tests prüft RED Loop jedes neue npm- und Python-Paket. Gibt es den Namen nicht, ist es jünger als 30 Tage,
+  wird es kaum benutzt, heisst es fast wie ein bekanntes oder führt es beim Installieren Befehle aus, wartet der Auftrag auf dein Ja.
+  Dafür fragt es nur den Namen bei npm oder PyPI ab. Auffälliges findet es, eine Garantie ist es nicht.
+- **Viele gelöschte Dateien:** Ab acht Dateien, oder ab drei, wenn es 15 % des Projekts sind, warnt RED Loop und fragt vor der Freigabe nach.
+- **Not-Stopp** hält alles sofort an, auch mitten in einem Schritt: auf der Übersicht, in der Suche, per Telegram mit `/stopp` und am
+  iPhone als Kurzbefehl (POST `/kurz/stopp`). Aufträge lassen sich danach fortsetzen.
+
 ## Bildvergleich
 
 Gibt es Bilder von vorher und nachher, misst RED Loop, wie viel Prozent anders sind, und umrahmt die geänderten Stellen rot.
@@ -211,7 +222,8 @@ Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `
 
 - **Gleich wie auf dem Mac:** Aufträge, Whiteboard, Dashboard, lokale KI, Bilder, Web-Apps durchklicken (mit Chrome oder Edge), Mitteilungen, automatischer Start, Wachhalten und verschlüsselte Zugänge (mit dem Windows-Konto).
 - **Bestätigen:** mit Windows Hello statt Touch ID.
-- **Gibt es unter Windows nicht:** Sandbox und Internet-Sperre für Tests, Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
+- **Sandbox unter Windows:** Testbefehle laufen auf der Stufe «Niedrig», wie Webseiten im Browser. Sie schreiben nur in ihren Arbeitsordner. Beim ersten Mal bekommen `~/.red-loop`, `.ssh`, `.claude`, `.codex`, `.aws` und die GitHub-Anmeldung eine Marke, die nur Programmen dieser Stufe das Lesen verbietet. Für dich ändert sich nichts. Das Internet sperrt sie nicht.
+- **Gibt es unter Windows nicht:** Internet-Sperre für Tests, Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
 
 ## Sicherheit
 

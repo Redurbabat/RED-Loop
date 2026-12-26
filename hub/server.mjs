@@ -24,6 +24,7 @@ import {diffOf, repoStatus} from './lib/git.mjs';
 import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
 import {actor} from './lib/smart.mjs';
+import {RIGHTS} from './lib/guard.mjs';
 import {cleanHosts} from './lib/gate.mjs';
 import {Passkeys} from './lib/passkey.mjs';
 import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} from './lib/mac.mjs';
@@ -90,7 +91,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   }
 
   const routes = {
-    'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: ROLES, builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES}),
+    'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: ROLES, builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
     'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, grades: hub.grades()}),
     'GET /api/estimate': ({url}) => { const kind = url.searchParams.get('kind'), project = url.searchParams.get('project'); if (!Object.hasOwn(KINDS, kind ?? '')) throw fail(400, 'Unbekannte Art'); return hub.estimate({kind, project}); },
     'GET /api/protocol': () => hub.audit.read(),
@@ -168,6 +169,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/phone/test': async () => { if (!phone.list().length) throw fail(400, 'Noch kein Gerät eingerichtet'); if (!await phone.send('RED Loop ist verbunden\nSo sehen deine Mitteilungen aus.')) throw fail(400, 'Die Mitteilung kam nicht durch. Der Grund steht im Protokoll auf der Übersicht'); },
     'DELETE /api/phone/:id': ({id}) => phone.remove(id),
     'POST /api/phone/key': async ({body}) => { config.shortcutKey = body.on === false ? '' : randomBytes(24).toString('hex'); await hub.store.saveConfig(); hub.protocol(config.shortcutKey ? 'Schlüssel für Kurzbefehle neu gemacht' : 'Zugang für Kurzbefehle ausgeschaltet'); },
+    'POST /api/notstopp': () => hub.stopAll(),
     'POST /api/pause': ({body}) => hub.pauseAll(Boolean(body.paused)),
     'POST /api/engines/refresh': () => hub.refreshEngines(),
     'POST /api/telegram/test': async () => { if (!await telegram.send('RED Loop ist verbunden.')) throw fail(400, 'Nachricht konnte nicht gesendet werden. Schlüssel und Chat-Nummer prüfen'); },
@@ -243,6 +245,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         const what = `${method} ${url.pathname.slice(6)}`; if (what === 'GET status') return send(200, brief(hub));
         if (what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
         if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }
+        if (what === 'POST stopp') { const {stopped} = await actor.run({by: 'Kurzbefehl'}, () => hub.stopAll()); return send(200, {text: stopped ? `Gestoppt. ${stopped === 1 ? 'Ein Auftrag wurde' : `${stopped} Aufträge wurden`} angehalten.` : 'Es lief nichts. Alles ist pausiert.'}); }
         throw fail(404, 'Nicht gefunden');
       }
       const cookie = request.headers.cookie?.match(/(?:^|;\s*)red_loop=([0-9a-f]+)/)?.[1] ?? '';
@@ -285,9 +288,10 @@ async function main() {
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
   const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error(`Freigaben gehen nur im Dashboard, mit ${BIO}`); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
+    if (text === '/stopp') { const {stopped} = await actor.run({by: 'Telegram'}, () => hub.stopAll()); return stopped ? `Gestoppt: ${stopped}. Alles ist pausiert.` : 'Es lief nichts. Alles ist pausiert.'; }
     if (text === '/weiter') { await hub.pauseAll(false); return 'Es geht weiter.'; }
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
-    return 'Befehle: /status, /pause, /weiter';
+    return 'Befehle: /status, /pause, /weiter, /stopp';
   }});
   const phone = new Push(store, {log: (level, text) => hub.log(level, text)});
   hub.notify = (text, options) => { if (store.config.desktop) notifyDesktop(text); if (store.config.push.devices.length) phone.send(text, options).catch(error => hub.log('warn', `Mitteilungen: ${error.message}`)); return telegram.send(text, options); };

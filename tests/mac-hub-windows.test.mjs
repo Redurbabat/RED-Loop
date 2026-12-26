@@ -60,3 +60,12 @@ test('Windows: Doppelklick-Datei und automatischer Start', {...only, skip: isWin
   const saved = await run(...powershell(`[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').'RED Loop'))`)), line = Buffer.from(saved.out.trim(), 'base64').toString(); assert.ok(line.length <= 260, String(line.length)); const two = spawn(line, {shell: true}); let said = ''; two.stdout.on('data', d => said += d); two.stderr.on('data', d => said += d); t.after(() => killTree(two, 'SIGKILL', true)); await until(() => up(port + 1), 'automatischer Start').catch(e => { const f = path.join(home, 'server.log'); throw new Error(`${e.message}\n${line}\n${said}\n${existsSync(f) ? readFileSync(f, 'utf16le') : 'kein Protokoll'}\n${readFileSync(path.join(home, 'start.ps1'), 'utf8')}`); });
   await winAutostart.set(false, {home}, run); assert.equal(await winAutostart.on(run), false); killTree(two, 'SIGKILL', true); killTree(one, 'SIGKILL', true);
 });
+
+test('Sandbox: schreibt nur im Arbeitsordner und liest keine Schlüssel', only, async t => {
+  const {winBox} = await import('../hub/lib/winbox.mjs'), dir = box(t), home = path.join(dir, 'home'), hubHome = path.join(home, '.red-loop'), cwd = path.join(hubHome, 'worktrees', 'a b'), outside = path.join(dir, 'draussen.txt'), secret = path.join(hubHome, 'config.json'), ssh = path.join(home, '.ssh');
+  mkdirSync(cwd, {recursive: true}); mkdirSync(ssh); writeFileSync(secret, 'geheim'); writeFileSync(path.join(ssh, 'id'), 'geheim');
+  const go = async command => { const b = await winBox({command, cwd, hubHome, home, env: {...process.env, AUSSEN: outside, GEHEIM: secret, SSH: path.join(ssh, 'id'), WERT: 'ü & "x"'}}); return run(b.file, b.args, {cwd, env: b.env, timeout: 90_000}); };
+  const a = await go('echo "$WERT" > da.txt && mkdir -p unter/ordner && echo x > unter/ordner/y && cat da.txt && node -e "console.log(6*7)"; exit 7'); assert.equal(a.code, 7, a.out); assert.match(a.out, /42/); assert.match(readFileSync(path.join(cwd, 'da.txt'), 'utf8'), /ü & "x"/);
+  assert.notEqual((await go('echo x > "$AUSSEN"')).code, 0); assert.equal(existsSync(outside), false); for (const v of ['GEHEIM', 'SSH']) { const r = await go(`cat "$${v}"`); assert.notEqual(r.code, 0); assert.doesNotMatch(r.out, /geheim/); } assert.equal(readFileSync(secret, 'utf8'), 'geheim');
+  assert.notEqual((await go('node -e "require(\'fs\').readFileSync(process.env.GEHEIM)"')).code, 0);
+});

@@ -13,4 +13,4 @@ export function profile({worktree, home = homedir(), hubHome, extra = [], closed
     // Gesperrt: nur dieser Rechner und lokale Verbindungen zwischen Programmen. Erlaubte Seiten gehen über den Türsteher.
     ...(closed ? ['(deny network*)', '(allow network* (local ip "localhost:*"))', '(allow network-outbound (remote ip "localhost:*"))', '(allow network* (local unix-socket))', '(allow network-outbound (remote unix-socket))'] : [])].join('\n');
 }
-export const canSandbox = () => process.platform === 'darwin';
+export const canSandbox = () => ['darwin', 'win32'].includes(process.platform);

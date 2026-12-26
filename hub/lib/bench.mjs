@@ -3,6 +3,8 @@ import {homedir, totalmem} from 'node:os';
 import path from 'node:path';
 import {run} from './exec.mjs';
 import {canSandbox, profile} from './sandbox.mjs';
+import {isWin} from './windows.mjs';
+import {winBox} from './winbox.mjs';
 
 /** Kleine Prüfungen wie im Alltag der lokalen KI. Jede wird wirklich ausgeführt, nicht nur gelesen. */
 const EXAMS = [
@@ -32,11 +34,11 @@ export const bench = {
 
   /** Probiert die Sandbox wirklich aus: Darf sie, was sie muss, und nichts, was sie nicht soll? */
   async testSandbox(exec = run, able = canSandbox()) {
-    if (!able) throw new Error('Die Sandbox gibt es nur auf dem Mac'); const folder = path.join(this.store.home, 'worktrees', 'probe'), outside = path.join(homedir(), `red-loop-probe-${process.pid}`); await mkdir(folder, {recursive: true}); const secret = path.join(this.store.home, 'probe-geheim'); await writeFile(secret, 'x', {mode: 0o600});
-    const inside = (command, closed = false) => exec('/usr/bin/sandbox-exec', ['-p', profile({closed, worktree: folder, hubHome: this.store.home}), '/bin/sh', '-c', command], {cwd: folder, timeout: 20_000, env: {...process.env, PROBE_OUT: outside, PROBE_SECRET: secret}}), list = [];
+    if (!able) throw new Error('Die Sandbox gibt es nur auf Mac und Windows'); const folder = path.join(this.store.home, 'worktrees', 'probe'), outside = path.join(homedir(), `red-loop-probe-${process.pid}`); await mkdir(folder, {recursive: true}); const secret = path.join(this.store.home, 'probe-geheim'); await writeFile(secret, 'x', {mode: 0o600});
+    const env = {...process.env, PROBE_OUT: outside, PROBE_SECRET: secret}, inside = async (command, closed = false) => { if (!isWin) return mac(command, closed); const box = await winBox({command, cwd: folder, hubHome: this.store.home, env}); return exec(box.file, box.args, {cwd: folder, timeout: 90_000, env: box.env}); }, mac = (command, closed) => exec('/usr/bin/sandbox-exec', ['-p', profile({closed, worktree: folder, hubHome: this.store.home}), '/bin/sh', '-c', command], {cwd: folder, timeout: 20_000, env}), list = [];
     try {
       const add = async (name, command, want, closed) => { const r = await inside(command, closed); list.push({name, ok: r.reason === null && (r.code === 0) === want}); };
-      await add('Im Projekt schreiben geht', 'echo x > probe.txt && cat probe.txt', true); await add('Node startet', `"${process.execPath}" -e 1`, true); await add('Ausserhalb schreiben ist gesperrt', 'echo x > "$PROBE_OUT"', false); await add('Deine Schlüssel sind unlesbar', 'cat "$PROBE_SECRET"', false); await add('Internet ist gesperrt, wenn du es willst', '/usr/bin/nc -z -G 3 1.1.1.1 443', false, true);
+      await add('Im Projekt schreiben geht', 'echo x > probe.txt && cat probe.txt', true); await add('Node startet', `"${process.execPath}" -e 1`, true); await add('Ausserhalb schreiben ist gesperrt', 'echo x > "$PROBE_OUT"', false); await add('Deine Schlüssel sind unlesbar', 'cat "$PROBE_SECRET"', false); if (!isWin) await add('Internet ist gesperrt, wenn du es willst', '/usr/bin/nc -z -G 3 1.1.1.1 443', false, true);
     } finally { await Promise.all([rm(folder, {recursive: true, force: true}), rm(outside, {force: true}), rm(secret, {force: true})]); }
     const ok = list.every(x => x.ok); if (ok && !this.config.sandbox) { this.config.sandbox = true; await this.store.saveConfig(); } if (!ok && this.config.sandbox) this.log('warn', 'Die Sandbox hat den Selbsttest nicht bestanden'); await this.protocol(ok ? 'Sandbox geprüft und eingeschaltet' : 'Sandbox geprüft, Test nicht bestanden'); return {ok, list, on: this.config.sandbox};
   },
