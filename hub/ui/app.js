@@ -10,6 +10,7 @@ import {byRank, createTasks, dueText, extraFields, readFields} from './tasks.js'
 import {createConnect, createLocal} from './connect.js';
 import {notePicker} from './house.js';
 import {createFresh} from './fresh.js';
+if (localStorage.getItem('sprache') === 'en') import('./english.js').then(m => m.startEnglish()).catch(error => toast(`Englisch lädt nicht: ${error.message}`));
 import {probeBlock} from './probe.js';
 import {createShield, guestMode} from './shield.js';
 import {comparePrompts, createDocs, forgeBlock, qualityBlock} from './quality.js';

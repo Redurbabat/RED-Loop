@@ -69,7 +69,7 @@ struct Home: View {
                 if !model.waiting.isEmpty { Section("Wartet auf Netz") { ForEach(model.waiting) { w in Text(w.text).lineLimit(2).swipeActions { Button("Löschen", role: .destructive) { model.drop(w) } } } } }
                 if !s.auftraege.isEmpty {
                     Section("Aufträge") { ForEach(s.auftraege) { o in
-                        NavigationLink(value: o.id) { VStack(alignment: .leading, spacing: 6) { Text(o.titel); Text("\(o.projekt) · \(o.status)").font(.subheadline).foregroundStyle(.secondary); if o.prozent > 0 && o.prozent < 100 { ProgressView(value: Double(o.prozent), total: 100).accessibilityLabel("Fortschritt") } }.padding(.vertical, 2) }
+                        NavigationLink(value: o.id) { VStack(alignment: .leading, spacing: 6) { Text(o.titel); Text("\(o.projekt) · \(o.status)").font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel)); if o.prozent > 0 && o.prozent < 100 { ProgressView(value: Double(o.prozent), total: 100).accessibilityLabel("Fortschritt") } }.padding(.vertical, 2) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if o.art == "freigabe" && s.darf == true { Button("Freigeben", systemImage: "checkmark") { quick(o.id) }.tint(.good) }
                             if o.art == "freigabe" && s.darf == true { Button("Verwerfen", systemImage: "trash", role: .destructive) { rejecting = o } }

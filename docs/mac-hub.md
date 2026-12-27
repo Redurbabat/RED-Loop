@@ -81,7 +81,40 @@ Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
 node --experimental-strip-types server/home-server.ts approve-device CODE
 ```
 
-RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste), keine Inhalte. Die Anmeldung gehört aber zu deinem Konto und könnte technisch mehr. Sie läuft nach 30 Tagen ab.
+RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste). Notizen liest und schreibt es erst, wenn du es unten einschaltest. Die Anmeldung gehört zu deinem Konto und könnte technisch mehr. Sie läuft nach 30 Tagen ab.
+
+### Notizen in Redion
+
+Braucht ein verbundenes Red Home. Lesen und Schreiben sind zwei Schalter, beide am Anfang aus.
+
+- **Wissen:** Im Projekt oder unter «Weitere Angaben» Notizen und Tabellen wählen. Die KI bekommt sie zum Auftrag dazu. Der Assistent sucht auch in allen gelesenen Notizen.
+- **Aufgabenliste:** Jede offene Aufgabe auf einer gewählten Seite wird einmal zu einem Auftrag. Ist er freigegeben, wird sie abgehakt.
+- **Zurückschreiben:** Auf der Seite «RED Loop» stehen der Stand, auf Wunsch jedes Ergebnis als Unterseite und der Morgenbericht.
+- **Ideen:** Eine KI liest gewählte Notizen und schlägt Aufträge vor. Angelegt wird nur, was du antippst.
+
+Gelesene Notizen liegen als Kopie in `~/.red-loop`, nur für dich lesbar. Was zu einem Auftrag gehört, sieht die KI, die ihn bearbeitet. Verschlüsselte Notizen bleiben zu.
+
+### Server über SSH
+
+Adresse eintragen, zum Beispiel `red@redhome`. RED Loop nutzt deinen vorhandenen SSH-Schlüssel und fragt nie nach einem Passwort. Den Server musst du vorher einmal selbst im Terminal bestätigt haben.
+
+- Dienste, Speicher und ausgefallene Systemdienste sehen. Fällt etwas zweimal hintereinander auf, kommt eine Mitteilung.
+- Protokoll lesen, «Was ist los?» fragt eine KI. Schlüssel und E-Mail-Adressen werden vorher entfernt, soweit das Muster bekannt ist.
+- Dienst neu starten oder aktualisieren, immer mit Bestätigung. Aktualisieren geht nur bei Diensten aus Docker Compose.
+
+### Home Assistant
+
+Adresse im Heimnetz und einen dauerhaften Zugangsschlüssel eintragen. Eine Lampe zeigt den Stand (Orange wartet auf dich, Blau läuft, Rot Fehler, Grün ruhig). Ausgeschaltet bleibt sie aus. Ein Strommesser zählt den Verbrauch pro Tag und wie viel davon auf Aufträge fiel. Gezählt wird nur, solange RED Loop läuft.
+
+### Erweiterungen
+
+Kleine Programme von dir oder anderen. Jede ist ein Ordner in `~/.red-loop/erweiterungen` mit einer `erweiterung.json`:
+
+```json
+{"name": "Zeilen zählen", "beschreibung": "Zählt Dateien und Zeilen", "von": "Du", "befehl": "node \"$RED_LOOP_EXT/zaehlen.mjs\"", "frage": "Welche Endung?"}
+```
+
+Sie läuft als Auftrag auf einer Kopie des Projekts und kann am Projekt nichts ändern. `RED_LOOP_TEXT` ist deine Eingabe, Dateien in `RED_LOOP_OUT` hängen am Bericht. Sie läuft erst nach deinem Ja. Ändert sich eine Datei, fragt RED Loop wieder. **Ohne Sandbox kann eine Erweiterung alles lesen, was du lesen kannst.**
 
 ## Bilder, App-Prüfung und App Store
 
@@ -176,6 +209,8 @@ Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fert
 - **Fehlerbericht:** unter Einstellungen. Namen, Pfade, Adressen und Schlüssel sind entfernt, gesendet wird nichts. Lies ihn trotzdem kurz durch.
 
 ## Aussehen und Rundgang
+
+**Sprache:** Unter Einstellungen, Aussehen auf «English» stellen. Übersetzt ist die Bedienung. Meldungen vom Programm und Antworten der KIs bleiben auf Deutsch.
 
 Unter «Einstellungen», «Aussehen» wählst du Hell oder Dunkel, eine von fünf Farben und die Schriftgrösse. «Kompakt» zeigt mehr auf einen Blick, «Hoher Kontrast» macht Linien und Schrift kräftiger, «Einfache Ansicht» blendet Whiteboard, Agenten, Netzwerk und Protokoll aus. Alles gilt sofort und nur auf diesem Gerät. Rot für Fehler bleibt in jeder Farbe rot.
 
@@ -341,6 +376,28 @@ Unter Projekte bei «App hart prüfen». Nichts davon braucht eine KI.
 - **Probelauf:** Zeigt Reihenfolge, Dauer und alles, was noch fehlt. Er startet nichts.
 - **Als Datei:** Speichert die Tafel ohne Bilder, Aufträge und Pfade. Beim Öffnen entsteht immer eine neue Tafel, und nichts läuft los.
 
+## Neue App, Lernen, Vorlagen-Pakete und Spiel
+
+- **Neue App:** Unter Projekte auf «Neue App». Ein Satz genügt. RED Loop legt Ordner und Git an und gibt den ersten Auftrag. Auf GitHub kommt nichts.
+- **Nach einem Bild bauen:** Ein Bild anhängen. Danach fotografiert RED Loop das Ergebnis in derselben Breite, misst Farben und Aufteilung und lässt eine KI beides vergleichen. Weicht es ab, wird nachgebessert. Braucht Chrome.
+- **Daraus lernen:** In jedem Auftrag mit Änderungen. Eine KI erklärt an deinem eigenen Code, was passiert ist, und stellt drei Fragen.
+- **Vorlagen-Pakete:** Fertige Vorlagen zu einem Thema, dazu eigene als Datei speichern und von anderen öffnen. Neue Pakete liegen in `hub/vorlagen`.
+- **Vier gewinnt:** In der Suche «Vier gewinnt». Du gegen eine KI, oder zwei KIs gegeneinander. Jeder Zug ist eine kleine Anfrage.
+
+## Auf einem Linux-Server
+
+RED Loop kann auch auf Red Home laufen, dann arbeitet es weiter, wenn dein Rechner aus ist. Auf dem Server, als normaler Benutzer:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Redurbabat/RED-Loop/main/hub/installer/server.sh
+```
+
+```bash
+bash server.sh
+```
+
+Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört auch dort nur auf den eigenen Rechner. Das Skript zeigt, wie du über SSH oder Tailscale darauf kommst. Der Befehl oben geht erst, wenn alles auf `main` ist. Entfernen: `bash server.sh --weg`. Mac- und iPhone-Teile gibt es auf Linux nicht, und **eine Sandbox für Tests auch nicht**.
+
 ## Update und Symbol neben der Uhr
 
 - **Update** (Einstellungen): «Nach Updates suchen» zeigt, was neu ist. «Jetzt aktualisieren» startet den neuen Stand zuerst probeweise in einem eigenen Ordner. Nur wenn das klappt, wird umgeschaltet und neu gestartet. Geänderte Dateien und eigene Commits werden nie überschrieben, und während ein Auftrag läuft, geht es nicht.
@@ -482,6 +539,7 @@ GitHub prüft bei jeder Änderung auf echten Rechnern: **Mac** (alle Tests, Inst
 Unter Einstellungen steht der **Sicherheitsbericht**. «Jetzt prüfen» sucht bekannte Lücken in Paketen (`npm audit`, `pnpm audit` oder `pip-audit`), strenge Lizenzen und Schlüssel im Code. Dafür gehen die Paketnamen an das öffentliche Verzeichnis, sonst nichts. Ist das Internet im Projekt gesperrt, fällt dieser Teil aus.
 
 - **Geräte:** Jedes Gerät hat seinen eigenen Zugang und lässt sich einzeln abmelden. Nach 45 Tagen ohne Besuch meldet RED Loop es selbst ab. Beim ersten Start nach dem Update müssen sich alle Geräte einmal neu anmelden.
+- **Team:** Beim Einladen wählst du: ansehen, Aufträge geben, oder Aufträge geben und freigeben. Aufträge anderer laufen auf deinem Rechner und mit deinen KI-Konten, und eine KI kann im Projekt alles lesen. Lade nur Leute ein, denen du vertraust. Einstellungen, Schlüssel, Verbindungen und Pull Requests bleiben bei dir.
 - **Gäste** sehen Aufträge, Tafeln und Auswertung, auch die Änderungen in einem Auftrag. Ändern können sie nichts, und Schlüssel, Einstellungen und Dateien sehen sie nicht. Der Link gilt einmal und einen Tag, der Zugang danach eine Woche.
 - **Zwei Freigaben:** Im Projekt einschaltbar. Dann müssen zwei verschiedene Geräte denselben Stand freigeben. Wer das Projekt ändern darf, kann diese Regel auch wieder ausschalten. Es steht dann im Protokoll.
 - **Schlüssel:** RED Loop merkt sich, wie alt jeder ist, und meldet ihn nach einem halben Jahr. Die eigenen erneuert es selbst, fremde erneuerst du beim Anbieter.
