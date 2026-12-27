@@ -209,7 +209,7 @@ export class Hub extends EventEmitter {
   tick() {
     const now = this.now().getTime();
     for (const task of this.state.tasks) if (task.status === 'limit' && task.resumeAt && task.resumeAt <= now) { task.status = 'wartet'; task.resumeAt = null; task.error = null; this.log('info', 'Limit ist zurückgesetzt, geht weiter', task); }
-    this.watchNight(); this.settle(); this.updateGo(); if (this.updateWanted || this.updating) return;
+    this.watchNight(); this.settle(); this.updateGo(); if (this.updateWanted || this.updating || this.restarting) return;
     // Die lokale KI hat eine eigene Spur: sie braucht lange und soll die anderen nicht aufhalten.
     for (const local of [false, true]) while (!this.state.paused) {
       const lane = [...this.running.values()].filter(r => (r.task.kind === 'local') === local); if (lane.length >= (local ? 1 : this.lanes())) break;

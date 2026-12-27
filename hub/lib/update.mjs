@@ -13,7 +13,7 @@ export const update = {
   updateRoot: ROOT,
   updateView() { const f = this.fresh; return {at: f?.at ?? null, ready: Boolean(f?.next), news: f?.news ?? [], stuck: f?.stuck ?? null, busy: this.updating === true}; },
   /** Für den Knopf oben: nur zeigen, wenn sich RED Loop selbst geändert hat, nicht bloss Webseite oder Tests. */
-  updateHint() { const f = this.fresh; return {now: this.standing ?? null, ready: Boolean(f?.next && f.app), wanted: this.updateWanted === true, busy: this.updating === true, error: this.updateError ?? null}; },
+  updateHint() { const f = this.fresh; return {now: this.standing ?? null, ready: Boolean(f?.next && f.app), wanted: this.updateWanted === true, busy: this.updating === true || this.restarting === true, error: this.updateError ?? null}; },
   async updateStand() { const r = await git(this.updateRoot, ['rev-parse', 'HEAD']); this.standing = r.ok ? r.text : null; this.emit('change'); },
   /** Sucht von selbst. Ohne Internet oder ohne Git bleibt es still. */
   async updateWatch() { if (this.updating || this.updateWanted) return; const before = JSON.stringify(this.updateHint()); await this.updateCheck().catch(() => {}); if (JSON.stringify(this.updateHint()) !== before) this.emit('change'); },
@@ -36,13 +36,14 @@ export const update = {
   /** Der neue Stand muss zuerst in einem eigenen Ordner starten können. Erst dann wird umgeschaltet. */
   async updateNow() {
     if (this.updating) throw new Error('Das Update läuft schon'); if (this.running.size) throw new Error('Zuerst die laufenden Aufträge fertig machen lassen oder stoppen'); if (!this.fresh?.next) throw new Error('Es gibt nichts Neues'); if (this.fresh.stuck) throw new Error(this.fresh.stuck);
-    this.updating = true; const {next} = this.fresh, root = this.updateRoot, trial = path.join(this.store.home, 'update'), clean = async () => { await git(root, ['worktree', 'remove', '--force', trial]); await rm(trial, {recursive: true, force: true}); await git(root, ['worktree', 'prune']); };
+    this.updating = true; this.restarting = false; const {next} = this.fresh, root = this.updateRoot, trial = path.join(this.store.home, 'update'), clean = async () => { await git(root, ['worktree', 'remove', '--force', trial]); await rm(trial, {recursive: true, force: true}); await git(root, ['worktree', 'prune']); };
     try {
       await clean(); if (!(await git(root, ['worktree', 'add', '--detach', '--quiet', trial, next])).ok) throw new Error('Der neue Stand liess sich nicht auspacken');
       const test = await run(process.execPath, [path.join(trial, 'hub', 'server.mjs')], {cwd: trial, timeout: 30_000, env: {...process.env, RED_LOOP_PROBE: '1', RED_LOOP_HOME: path.join(trial, '.probe')}});
       if (test.code !== 0 || !/RED Loop ist bereit/.test(test.out)) throw new Error('Der neue Stand startet nicht. Es bleibt alles beim Alten');
       if (this.running.size) throw new Error('Inzwischen läuft ein Auftrag. Bitte danach nochmals versuchen'); if (!(await git(root, ['merge', '--ff-only', '--quiet', next])).ok) throw new Error('Der Ordner liess sich nicht aktualisieren. Es bleibt alles beim Alten');
-      this.fresh = null; await this.protocol('RED Loop aktualisiert'); this.log('done', 'Aktualisiert, RED Loop startet neu'); setTimeout(() => this.restart(), 500); return {ok: true};
+      // Bis zum Neustart darf nichts mehr beginnen, sonst würde es gleich wieder abgebrochen.
+      this.restarting = true; this.fresh = null; await this.protocol('RED Loop aktualisiert'); this.log('done', 'Aktualisiert, RED Loop startet neu'); setTimeout(() => this.restart(), 500); return {ok: true};
     } finally { await clean().catch(() => {}); this.updating = false; }
   },
   async restart() {
