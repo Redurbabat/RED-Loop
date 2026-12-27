@@ -156,6 +156,25 @@ Der Mac muss eingeschaltet, am Strom und offen sein, das Terminal-Fenster auch. 
 
 Auf Wunsch übernimmt der Nachtlauf offene GitHub-Issues mit dem Label `red-loop` (braucht die GitHub CLI `gh`).
 
+## Aufträge ordnen
+
+Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fertig, Archiv.
+
+- **Reihenfolge:** wartende Aufträge am Griff ziehen, mit Maus, Finger oder Pfeiltasten. Wer von Hand weiter hinten steht, gilt nicht mehr als dringend.
+- **Mehrere freigeben:** Häkchen setzen, dann «freigeben». Das geht nur bei bestandenen Tests und ohne Warnung. Alles andere willst du einzeln ansehen.
+- **Suche:** findet Wörter in Titel, Text und Berichten, auch im Archiv.
+- **Weitere Angaben** beim neuen Auftrag, später unter «Ordnen»: Etiketten, Termin mit Erinnerung am Tag davor und am Tag selbst, Checkliste für die KI, Start nach einem anderen Auftrag, zweites Projekt. Beim zweiten Projekt entstehen zwei Aufträge nacheinander, der zweite bekommt Bericht und Änderungen des ersten.
+- **Eigene Vorlagen:** aus jedem Auftrag, sie stehen oben unter «Vorlagen».
+- **Archiv:** Fertiges wandert nach 30 Tagen dorthin, einstellbar. Gelöscht wird nichts.
+
+## Schnell und stabil
+
+- **Betroffene Tests zuerst:** Bei `node --test`, Vitest, Jest und pytest laufen zuerst die Tests, welche die Änderung betreffen. Sind sie rot, geht es sofort an die Korrektur. Sind sie grün, laufen danach immer alle. Für andere Programme steht im Projekt ein eigener Befehl mit `{dateien}`.
+- **Pakete teilen:** `npm ci` und Ähnliches laden einmal, danach wird kopiert, solange die Sperrdatei gleich bleibt. Projekte mit eigenen Einrichtungs-Skripten oder Unterprojekten richten sich immer ganz ein.
+- **Speicherplatz:** Unter 5 GB kommt eine Warnung, unter 1 GB warten neue Aufträge. Unter Einstellungen zeigt «Nachsehen», was weg kann. Offene Arbeit gehört nie dazu.
+- **Kaputte Dateien:** Nach einem Stromausfall holt RED Loop den letzten guten Stand aus der täglichen Sicherung, pausiert alles und lässt die kaputte Datei daneben liegen.
+- **Fehlerbericht:** unter Einstellungen. Namen, Pfade, Adressen und Schlüssel sind entfernt, gesendet wird nichts. Lies ihn trotzdem kurz durch.
+
 ## Telegram
 
 Bei `@BotFather` einen Bot anlegen, dem Bot eine Nachricht schreiben und Schlüssel sowie Chat-Nummer in den Einstellungen eintragen. Nur dieser Chat darf steuern: `/status`, `/pause`, `/weiter` und der Freigabe-Knopf. Keinen Gruppenchat eintragen, dort könnten alle freigeben. Berichte enthalten Auftrag, Zusammenfassung und Bildschirmfoto und laufen über Telegrams Server.

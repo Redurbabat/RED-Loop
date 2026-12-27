@@ -16,6 +16,7 @@
   <div class="brand"><img src="/icon.svg" alt="" width="30" height="30"><strong>RED Loop</strong></div>
   <nav aria-label="Bereiche">
     <a href="#uebersicht"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h6v7H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 12h6v5H3z"/></svg>Übersicht</a>
+    <a class="wide-only" href="#auftraege"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5h9M8 10h9M8 15h9M3 5l1 1 1.500-2M3 10l1 1 1.500-2M3 15l1 1 1.500-2"/></svg>Aufträge</a>
     <a href="#whiteboard"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 3h5v4h-5zM12.500 3h5v4h-5zM7.500 13h5v4h-5zM5 7v3h10V7M10 10v3"/></svg>Whiteboard</a>
     <a href="#projekte"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 4.500H8l1.500 2h8v9.500h-15z"/></svg>Projekte</a>
     <a href="#auswertung"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17h14M5 14V9M10 14V4M15 14V7"/></svg>Dashboard</a>
@@ -51,12 +52,12 @@
         <textarea name="text" rows="2" required aria-label="Frage oder Auftrag"></textarea>
         <ul id="attached" class="attached" hidden></ul>
         <p id="estimate" class="hint" role="status" hidden></p>
-        <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="check" title="Claude und Codex lösen denselben Auftrag. Das braucht etwa doppelt so viel Kontingent."><input type="checkbox" name="compare"><span>Zwei Lösungen vergleichen</span></label><label class="inline" id="where-box" hidden>Wo<select name="where"><option value="hier">Auf diesem Rechner</option></select></label></div>
+        <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="check" title="Claude und Codex lösen denselben Auftrag. Das braucht etwa doppelt so viel Kontingent."><input type="checkbox" name="compare"><span>Zwei Lösungen vergleichen</span></label><button type="button" id="extras">Weitere Angaben</button><label class="inline" id="where-box" hidden>Wo<select name="where"><option value="hier">Auf diesem Rechner</option></select></label></div>
         <div class="row end tools"><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="talk" class="tool" aria-label="Gespräch führen" title="Gespräch führen" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 10h1M5.500 7v6M8.500 4v12M11.500 6.500v7M14.500 8.500v3M17 10h.5"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
       </form>
     </div>
     <div class="panel directory">
-      <div class="bar tabs" role="group" aria-label="Liste wählen"><button data-tab="tasks" aria-pressed="true">Aufträge</button><button data-tab="tree" aria-pressed="false">Dateien</button></div>
+      <div class="bar tabs" role="group" aria-label="Liste wählen"><button data-tab="tasks" aria-pressed="true">Aufträge</button><button data-tab="tree" aria-pressed="false">Dateien</button><a class="all-tasks" href="#auftraege">Alle ordnen</a></div>
       <ul id="tasks" class="tasks"></ul>
       <div id="tree" class="tree" hidden></div>
     </div>
@@ -95,6 +96,8 @@
 
   <div class="switches"><button id="light" role="switch"><span>Hell</span><i></i><span>Dunkel</span></button><button id="sound" role="switch"><span>Stumm</span><i></i><span>Ton</span></button></div>
 </main>
+
+<main id="auftraege" class="page" hidden></main>
 
 <main id="auswertung" class="page" hidden>
   <div class="head"><h1>Dashboard</h1><span id="admin-state" class="lamp" role="status"></span><div class="row"><button id="dash-edit" aria-pressed="false">Anpassen</button><button id="tv-open">Grossansicht</button></div></div>
@@ -175,8 +178,10 @@
       <label>Aufträge gleichzeitig, je einer pro Projekt<select name="parallel"><option value="1">1, schont Rechner und Kontingent</option><option value="2">2</option><option value="3">3</option></select></label>
       <label class="check"><input type="checkbox" name="fallback"><span>Bei einem Limit von Claude auf Codex ausweichen und umgekehrt</span></label>
       <label class="check"><input type="checkbox" name="questions"><span>Bei unklaren Aufträgen zuerst nachfragen, nachts nie</span></label>
+      <label class="check"><input type="checkbox" name="sharePackages"><span>Pakete von npm, Yarn und Bun zwischen Aufträgen teilen, statt sie jedes Mal zu laden</span></label>
       <label class="check"><input type="checkbox" name="autoSplit"><span>Zu grosse Aufträge in kleine Teile aufteilen</span></label>
     </fieldset>
+    <fieldset><legend>Archiv</legend><label>Fertige Aufträge ins Archiv legen<select name="archiveDays"><option value="7">Nach 7 Tagen</option><option value="30">Nach 30 Tagen</option><option value="90">Nach 90 Tagen</option><option value="0">Nie von selbst</option></select></label><p class="hint">Dort bleiben sie auffindbar und lassen sich zurückholen.</p></fieldset>
     <fieldset><legend>Berichte</legend>
       <label class="check"><input type="checkbox" name="weekly"><span>Jede Woche eine Zusammenfassung erstellen</span></label>
       <div class="row"><label>Tag<select name="weeklyDay"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="0">Sonntag</option></select></label><label>Zeit<input type="time" name="weeklyTime" required></label></div>
@@ -208,6 +213,8 @@
     <button class="primary">Speichern</button>
   </form>
   <section class="check-setup"><div class="head"><div><h2>Sicherung</h2><p class="hint">Jeden Tag eine Kopie von Aufträgen, Auswertung und Einstellungen, 14 Tage lang. Sie liegt auf diesem Rechner.</p></div><button id="backup">Jetzt sichern</button></div><ul id="backups" class="plain"></ul></section>
+  <section class="check-setup stack"><div class="head"><div><h2>Speicherplatz</h2><p class="hint" id="clutter-note">Findet alte Arbeitsordner, Bilder und gemerkte Pakete, die niemand mehr braucht.</p></div><button id="clutter">Nachsehen</button></div><ul id="clutter-list" class="plain" hidden></ul></section>
+  <section class="check-setup"><div class="head"><div><h2>Fehler melden</h2><p class="hint">Sammelt Version, System und die letzten Meldungen. Namen, Pfade, Adressen und Schlüssel werden entfernt. Gesendet wird nichts.</p></div><button id="report">Bericht erstellen</button></div></section>
   <section class="check-setup stack"><div><h2>Zweiter Rechner</h2><p class="hint">Mac und Windows arbeiten zusammen: Stand in einem Dashboard, Aufträge dorthin schicken, iPhone-Bilder vom Mac.</p></div><div id="partner" class="stack"></div></section>
   <section class="check-setup stack"><h2>Update</h2><div id="about" class="stack"></div></section>
   <div id="phone"></div>
@@ -220,6 +227,7 @@
 <dialog id="guided" aria-labelledby="setup-title"></dialog>
 <dialog id="library" aria-labelledby="library-title"></dialog>
 <dialog id="palette" aria-label="Suchen"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Aktion, Auftrag oder Projekt suchen" placeholder="Aktion, Auftrag oder Projekt suchen" autocomplete="off" spellcheck="false"><ul id="palette-list" role="listbox" aria-label="Treffer"></ul></dialog>
+<dialog id="extra-box" aria-labelledby="extra-title"></dialog>
 <dialog id="viewer" aria-label="Datei"></dialog>
 <dialog id="confirm" class="small"><p></p><div class="extra stack"></div><div class="row end"><button value="no">Abbrechen</button><button value="yes" class="primary"></button></div></dialog>
 <div id="toast" role="alert"></div>
