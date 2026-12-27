@@ -38,6 +38,7 @@ import {listedRoles} from './lib/craft.mjs';
 import {cleanHosts} from './lib/gate.mjs';
 import {Passkeys} from './lib/passkey.mjs';
 import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} from './lib/mac.mjs';
+import {atlasCommand} from './lib/apps.mjs';
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
@@ -183,7 +184,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/schedules/:id': ({id}) => hub.binned('schedule', id, () => hub.removeSchedule(id)),
     'GET /api/skills': async ({url}) => ({list: (await hub.skillList(url.searchParams.has('neu'))).map(({id, name, does, from, project, folder}) => ({id, name, does: does.slice(0, 300), from, project, own: path.dirname(folder) === hub.skillHome(), marks: hub.skillMarks()[name] ?? null}))}),
     'POST /api/skills/match': async ({body}) => ({list: pickSkills(await hub.skillList(), {text: String(body.text ?? '').slice(0, 20_000), kind: body.kind, project: hub.state.projects.find(p => p.id === body.project) ?? null, marks: hub.skillMarks(), without: Array.isArray(body.without) ? body.without : []})}),
-    'GET /api/apps': () => ({list: hub.publicApps(), helper: path.join(path.dirname(UI), 'mac-apps.mjs')}),
+    'GET /api/apps': async () => ({list: hub.publicApps(), atlas: await atlasCommand(), helper: path.join(path.dirname(UI), 'mac-apps.mjs')}),
     'POST /api/apps': ({body}) => hub.saveApp(null, body),
     'PUT /api/apps/:id': ({id, body}) => hub.saveApp(id, body),
     'DELETE /api/apps/:id': ({id}) => hub.removeApp(id),

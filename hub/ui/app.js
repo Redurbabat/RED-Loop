@@ -113,7 +113,7 @@ function render() {
   if (openTask) { const x = tasks.find(y => y.id === openTask); if (x && detailKey !== `${x.status}${x.updated}`) showTask(openTask, true); }
   document.title = active ? `${p} % · RED Loop` : tasks.some(x => x.status === 'freigabe') ? 'Freigabe nötig · RED Loop' : 'RED Loop';
 }
-const statusText = t => t.status === 'wartet' && t.wait ? t.wait : t.status === 'limit' && t.resumeAt ? `Limit erreicht, weiter um ${clock(t.resumeAt)}` : t.status === 'laeuft' ? `Läuft: ${t.stepLabel ?? 'Abschluss'}` : LABEL[t.status];
+const statusText = t => t.status === 'wartet' && t.wait ? t.wait : t.status === 'limit' && t.offline ? `Kein Internet, neuer Versuch um ${clock(t.resumeAt)}` : t.status === 'limit' && t.resumeAt ? `Limit erreicht, weiter um ${clock(t.resumeAt)}` : t.status === 'laeuft' ? `Läuft: ${t.stepLabel ?? 'Abschluss'}` : LABEL[t.status];
 /** Das Wichtigste zuerst: was auf eine Entscheidung wartet. In der Liste darunter steht es darum nicht nochmals. */
 const NEEDS = ['freigabe', 'frage', 'fehler'];
 let standing = null;

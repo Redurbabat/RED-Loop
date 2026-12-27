@@ -1,4 +1,6 @@
 import {spawn} from 'node:child_process';
+import {realpathSync} from 'node:fs';
+import path from 'node:path';
 import {isWin, killTree, launch} from './windows.mjs';
 
 const running = new Set();
@@ -14,11 +16,17 @@ export async function run(command, args, options = {}, start = once) {
   }
 }
 
+/** Git sucht sein Repo sonst in allen Ordnern darüber. Ist etwa der ganze Benutzerordner ein Repo, landete Arbeit im falschen. */
+export function gitWall(cwd, env) {
+  if (!cwd) return env; let real = path.resolve(cwd); try { real = realpathSync.native(real); } catch { /* Den Ordner gibt es nicht, das meldet der Start selbst. */ }
+  return {...env, GIT_CEILING_DIRECTORIES: [path.dirname(real).replaceAll('\\', '/'), env.GIT_CEILING_DIRECTORIES].filter(Boolean).join(path.delimiter)};
+}
+
 /** Startet ein Programm in eigener Prozessgruppe, damit Stopp auch Unterprozesse trifft. Wirft nie. */
 function once(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, onLine, onInput, maxOutput = 2_000_000} = {}) {
   return new Promise(resolve => {
     let out = '', rest = '', reason = null, timer, hard;
-    let child; const start = launch(command, args, env);
+    let child; env = gitWall(cwd, env); const start = launch(command, args, env);
     if (!start) return resolve({code: -1, out: '', reason: 'start', error: `${command} ist nicht installiert`});
     try { child = spawn(start.command, start.args, {cwd, env, ...start.options, stdio: ['pipe', 'pipe', 'pipe']}); }
     catch (error) { return resolve({code: -1, out: '', reason: 'start', error: error.message}); }

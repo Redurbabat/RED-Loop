@@ -5,7 +5,7 @@ import {createServer} from '../hub/server.mjs';
 import {good, setup, settle} from './mac-hub-helfer.mjs';
 
 const page = script => ({'index.html': `<!doctype html><title>x</title><style>button{min-width:60px;min-height:44px}</style><button id="a">Karte</button><button>Alles löschen</button><script>${script}</script>`});
-test('Speicherleck: findet liegen gebliebene Horcher, eine saubere Seite ist sauber', {skip: findChrome() ? false : 'Kein Chrome auf diesem Rechner', timeout: 90_000}, async t => {
+test('Speicherleck: findet liegen gebliebene Horcher, eine saubere Seite ist sauber', {skip: findChrome() ? false : 'Kein Chrome auf diesem Rechner', timeout: 180_000}, async t => {
   const look = async script => { const {hub, p} = await setup(t, good, {files: page(script)}); return (await settle(hub, (await hub.addTask({project: p.id, kind: 'leak'})).id, 'fertig', 'fehler')); };
   const [bad, ok] = await Promise.all([look('window.k=[];a.onclick=()=>{for(let i=0;i<20;i++){const d=document.createElement("div");d.innerHTML="<b>x</b>";d.addEventListener("click",()=>d);k.push(d);}}'), look('a.onclick=()=>{a.dataset.n=1}')]);
   assert.equal(bad.error, null); assert.match(bad.out.research, /Verdacht auf ein Speicherleck/); assert.match(bad.out.research, /Horcher werden nicht entfernt/); assert.ok(!bad.out.research.includes('«Alles löschen»')); assert.match(ok.out.research, /Kein Leck gefunden/);

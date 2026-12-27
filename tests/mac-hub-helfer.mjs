@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync} from 'node:fs';
+import {chmodSync, mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -15,6 +15,11 @@ export const clear = dir => rm(dir, {recursive: true, force: true, maxRetries: i
 export function program(bin, name, body) {
   mkdirSync(bin, {recursive: true}); writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(path.join(bin, name), 0o755);
   if (isWin) writeFileSync(path.join(bin, `${name}.cmd`), `@"${shellFile()}" "%~dp0${name}" %*\r\n`);
+}
+/** Verweis anlegen. Auf Ordner geht es unter Windows ohne besondere Rechte, auf Dateien nur mit Entwicklermodus. Meldet, ob es ihn gibt. */
+export function link(t, target, at) {
+  try { symlinkSync(target, at, isWin && statSync(target, {throwIfNoEntry: false})?.isDirectory() ? 'junction' : undefined); return true; }
+  catch (error) { if (!isWin || error.code !== 'EPERM' || process.env.GITHUB_ACTIONS) throw error; t.diagnostic('Windows erlaubt hier keine Verweise auf Dateien, dieser Teil ist nicht geprüft'); return false; }
 }
 export const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
 export function app(dir, name, files = {'a.js': 'export const a = 1;\n'}) {

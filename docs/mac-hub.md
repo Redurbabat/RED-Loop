@@ -136,6 +136,7 @@ Alles sind normale Arten von Aufträgen. Sie ändern das Projekt nicht. Für PNG
 - **App durchklicken:** startet die Web-App, drückt jeden sichtbaren Knopf und meldet tote, verdeckte und kaputte. Danach sieht RED UI die Bilder von Computer und Handy an. «Als Auftrag geben» macht aus den Funden einen Auftrag. Knöpfe wie «Löschen», «Senden» oder «Kaufen» lässt es aus, Texte tippt es nicht ein. iPhone-Apps gehen nicht.
 - **App Store vorbereiten:** Texte auf Deutsch und Englisch, mit gezählten Längen, dazu gerahmte Bilder in 1290 x 2796.
 - **TestFlight:** Knopf an freigegebenen Aufträgen. Baut genau diesen Stand und lädt ihn mit deinem Apple-Konto aus Xcode hoch. Läuft ohne Sandbox, weil Xcode den Schlüsselbund braucht. Nie von selbst.
+- **RED Atlas Studio:** Kennt Claude Code das Studio auf diesem Rechner, steht es unter «Verbindungen», «Fertige Verbindungen». Nach dem Verbinden ist noch kein Werkzeug erlaubt, du wählst sie unter «Werkzeuge». Danach auf dem Whiteboard eine KI einfügen und das Studio daran hängen. Freigeben und posten geht nur im Studio, nur durch dich.
 - **Fertige Verbindungen:** Kalender, Erinnerungen und Notizen vom Mac, dazu Figma und Notion. Die Mac-Apps kann RED Loop lesen und ergänzen, aber nichts darin löschen. Schreiben musst du unter «Werkzeuge» erst erlauben.
 
 ## Lokale KI
@@ -635,6 +636,8 @@ Unter «Vorlagen», Abschnitt «Automationen», «Dauerlauf» einrichten. Du wä
 
 Scheitert ein Abschnitt zweimal, ruht die Datei. Nach drei Fehlern hintereinander endet der Dauerlauf. Zum Schluss kommt ein Bericht. Der Rechner muss an bleiben, RED Loop hält ihn wach, solange etwas läuft.
 
+**Wenn etwas ausfällt:** Ohne Internet wartet der Auftrag und versucht es alle fünf Minuten nochmals, höchstens zwölf Stunden. Ist der Speicher voll, läuft der Schritt weiter, sobald wieder Platz da ist. Nach einem Absturz oder Neustart geht derselbe Auftrag weiter. Startet RED Loop nicht von selbst wieder, hilft der automatische Start in den Einstellungen.
+
 Codex meldet sein Kontingent nur in einer Verlaufsdatei. Kann RED Loop sie nicht lesen, merkt es das Limit erst, wenn Codex es meldet.
 
 «Bericht» auf der Karte zeigt alle Aufträge mit Bildern und Knöpfen zum Freigeben. Mit «Limit über die ganze Zeit verteilen» macht der Dauerlauf
@@ -669,7 +672,7 @@ Der Bericht zum Kopieren enthält keine Namen, Adressen oder Schlüssel. RED Loo
 
 ## Stand der Prüfung
 
-Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu Durchläufe mit echtem Claude Code: Auftrag im Browser, Whiteboard mit Test-App, Entwürfe mit Kontrolle und Claude als Nutzer des MCP-Servers. Red Home und die Sicherung dorthin sind gegen den echten Servercode geprüft, auf demselben Rechner. Face ID und Touch ID sind mit einem nachgestellten Gerät in Chromium geprüft.
+Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`npm run test:hub`), dazu Durchläufe mit echtem Claude Code: Auftrag im Browser, Whiteboard mit Test-App, Entwürfe mit Kontrolle und Claude als Nutzer des MCP-Servers. Red Home und die Sicherung dorthin sind gegen den echten Servercode geprüft, auf demselben Rechner. Face ID und Touch ID sind mit einem nachgestellten Gerät in Chromium geprüft.
 
 GitHub prüft bei jeder Änderung auf echten Rechnern: **Mac** (alle Tests, Installer, App-Start, Symbol in der Menüleiste, Dashboard in Safari), **Windows** (alle Tests, Installer, Symbol, Update, doppelter Start, Firefox), **iPhone, Apple Watch und Android** (die Begleiter-Apps werden gebaut und im Simulator fotografiert). Die iPhone-Prüfung aus «Apps durchklicken» ist im Simulator mit einer echten App gelaufen.
 

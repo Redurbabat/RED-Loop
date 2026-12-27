@@ -2,6 +2,7 @@
 import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {access, cp, lstat, mkdir, readFile, readdir, rename, rm, stat, statfs, utimes, writeFile} from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {ENGINES} from './engines.mjs';
@@ -16,6 +17,12 @@ export function someTests(command) {
   if (/(?:^|&&\s*)node --test\b[^&|;]*$/.test(command)) return `${command.match(/node --test(?:\s+--[\w-]+(?:=\S+)?)*/)[0]} {dateien}`;
   if (/^(?:npx )?vitest\b[^&|;]*$/.test(command)) return 'npx vitest run {dateien}'; if (/^(?:npx )?jest\b[^&|;]*$/.test(command)) return 'npx jest {dateien}';
   return /^(?:python3? -m )?pytest\b[^&|;]*$/.test(command) ? `${command.match(/^(?:python3? -m )?pytest/)[0]} {dateien}` : null;
+}
+const NET_TEXT = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|ECONNRESET|ETIMEDOUT|fetch failed|connection error|unable to connect|stream disconnected|error sending request|network (?:error|is unreachable)|routing discovery failed/i;
+/** Ist das Internet da? Fragt nur an, ob Claude, ChatGPT oder GitHub die Tür öffnen, und schickt nichts hin. */
+export async function online(hosts = ['api.anthropic.com', 'chatgpt.com', 'github.com'], port = 443, wait = 6000) {
+  const knock = host => new Promise((yes, no) => { const s = net.connect({host, port}), end = f => { clearTimeout(timer); s.destroy(); f(); }, timer = setTimeout(() => end(no), wait); s.once('connect', () => end(yes)); s.once('error', () => end(no)); });
+  return Promise.any(hosts.map(knock)).then(() => true, () => false);
 }
 export async function sizeOf(folder) {
   let n = 0; for (const e of await readdir(folder, {withFileTypes: true}).catch(() => [])) { const file = path.join(folder, e.name); n += e.isDirectory() ? await sizeOf(file) : (await lstat(file).catch(() => ({size: 0}))).size; } return n;
@@ -55,6 +62,17 @@ export const care = {
 
   /** Freier Platz, höchstens alle 20 Sekunden neu gelesen. */
   async space() { if (!this.disk || Date.now() - this.disk.at > 20_000) { const s = await (this.readDisk ?? statfs)(this.store.home).catch(() => null); this.disk = {at: Date.now(), free: s ? s.bavail * s.bsize : Infinity, all: s ? s.blocks * s.bsize : null}; } return this.disk; },
+  /** Steht ein Schritt still, weil kein Platz mehr da ist? Dann liest er frisch nach. */
+  async diskFull() { this.disk = null; await this.space(); return Boolean(this.diskWait()); },
+
+  /** Was eine KI ohne Netz meldet, ist oft unklar. Darum fragt RED Loop selbst nach. Drei kurze Aussetzer zählen auch, wenn das Netz schon wieder da ist. */
+  async netLost(task, engine, text) {
+    if (!['claude', 'codex', 'gemini'].includes(ENGINES[engine]?.kind)) return false; const now = this.now().getTime(), old = task.offline;
+    if (old && now - old.since > 12 * 3_600_000) { delete task.offline; return false; }
+    const up = await this.probeNet(); if (up && (!NET_TEXT.test(text ?? '') || old?.blips >= 3)) { delete task.offline; return false; }
+    task.offline = {since: old?.since ?? now, n: (old?.n ?? 0) + 1, blips: (old?.blips ?? 0) + (up ? 1 : 0)}; return true;
+  },
+  netWait() { return {status: 'limit', resumeAt: this.now().getTime() + 5 * 60_000, error: 'Kein Internet'}; },
   diskWait() { return this.disk?.free < GB ? 'Zu wenig Speicherplatz auf diesem Rechner' : null; },
   async watchDisk() {
     const {free} = await this.space(), level = free < GB ? 2 : free < 5 * GB ? 1 : 0, text = `${(free / GB).toFixed(1).replace('.', ',')} GB frei`;
