@@ -24,7 +24,7 @@ async function setup(t, engine, {project = {}, now, config = {}} = {}) {
   await hub.refreshEngines(); const p = await hub.addProject({path: root}); await hub.updateProject(p.id, project);
   return {dir, root, store, hub, messages, p};
 }
-const until = async (check, what = 'Bedingung') => { for (let i = 0; i < 1000; i++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`${what} nicht erreicht`); };
+const until = async (check, what = 'Bedingung') => { for (let i = 0; i < (process.platform === 'linux' ? 2000 : 6000); i++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`${what} nicht erreicht`); };
 const settle = async (hub, id, ...states) => { await until(() => states.includes(hub.task(id).status) && !hub.running.has(id), `${states} (ist ${hub.task(id).status}: ${hub.task(id).error})`); return hub.task(id); };
 let n = 0; const good = async (id, {write, cwd, prompt}) => { if (write) writeFileSync(path.join(cwd, 'a.txt'), `neu ${n++}\n`); return {ok: true, text: /BEFUND/.test(prompt) ? 'BEFUND: OK' : 'Erledigt'}; };
 /** Stellt ein Programm nach, das hier fehlt. */

@@ -7,7 +7,8 @@ import {makeCodexPlanner} from '../local/sdk-planners.mjs';
 import {makeManager} from '../local/manager.mjs';
 import {Store} from '../local/store.mjs';
 import {randomUUID} from 'node:crypto';
-import {mkdtempSync,mkdirSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync} from 'node:fs';
+import {rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sdkEnvironment} from '../local/sdk-planners.mjs';
@@ -79,7 +80,9 @@ test('pinned official CLI returns effective restricted config without auth, mode
   try{
     const config=await readCodexConfig({environment:{...sdkEnvironment(),CODEX_HOME:home},configOverrides,workingDirectory});
     assert.equal(assertCodexManagerPolicy(config,workingDirectory),true);
-  }finally{rmSync(directory,{recursive:true,force:true,maxRetries:10,retryDelay:100});}
+    // Async on purpose: rmSync does not retry EBUSY inside nested folders, and Windows
+    // keeps the exiting CLI's home locked for a moment.
+  }finally{await rm(directory,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 function successfulFake(options){

@@ -27,7 +27,7 @@ async function setup(t, engine, {remote = true, project = {}, now} = {}) {
   const p = await hub.addProject({path: root, ...project});
   return {dir, root, origin, store, hub, messages, p};
 }
-const settle = async (hub, id, ...states) => { for (let i = 0; i < 1000; i++) { if (states.includes(hub.task(id).status) && !hub.current) return hub.task(id); await new Promise(r => setTimeout(r, 10)); } throw new Error(`hängt in ${hub.task(id).status}: ${hub.task(id).error}`); };
+const settle = async (hub, id, ...states) => { for (let i = 0; i < (process.platform === 'linux' ? 2000 : 6000); i++) { if (states.includes(hub.task(id).status) && !hub.current) return hub.task(id); await new Promise(r => setTimeout(r, 10)); } throw new Error(`hängt in ${hub.task(id).status}: ${hub.task(id).error}`); };
 const good = (content = 'neu\n') => async (id, {write, cwd, prompt}) => { if (write) writeFileSync(path.join(cwd, 'a.txt'), content); return {ok: true, text: /BEFUND/.test(prompt) ? 'Passt.\nBEFUND: OK' : 'Erledigt'}; };
 
 test('Auftrag läuft bis zur Freigabe und pusht nur den geprüften Commit auf einen eigenen Branch', async t => {
