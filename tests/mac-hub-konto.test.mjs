@@ -5,7 +5,7 @@ import {good, program, setup, until} from './mac-hub-helfer.mjs';
 
 /** Nachgestelltes Claude Code: zeigt den Link, nimmt den Code, merkt sich das Konto je Ordner. */
 async function start(t, max = 'max@example.com') {
-  const {hub, dir} = await setup(t, good), bin = path.join(dir, 'bin'), old = {...process.env}; hub.config.claudeProDir = path.join(dir, 'pro');
+  const {hub, dir} = await setup(t, good), bin = path.join(dir, 'bin'), old = process.env.PATH, own = process.env.CLAUDE_CONFIG_DIR; hub.config.claudeProDir = path.join(dir, 'pro');
   program(bin, 'claude', `case "$1 $2" in
 "auth login") echo "$*" >> "$KONTO/rufe"; echo "Opening browser to sign in…"; echo "https://claude.ai/oauth/authorize?a=1"; printf "Paste code here if prompted > "; read code
   case "$code" in falsch*) echo "Couldn't log in: Invalid code"; exit 1;; esac
@@ -13,7 +13,7 @@ async function start(t, max = 'max@example.com') {
 "auth status") if [ -n "$CLAUDE_CONFIG_DIR" ]; then mail=$(cat "$CLAUDE_CONFIG_DIR/konto" 2>/dev/null); else mail=${max}; fi
   [ -z "$mail" ] && { echo '{"loggedIn": false}'; exit 1; }; echo "{\\"loggedIn\\": true, \\"email\\": \\"$mail\\", \\"subscriptionType\\": \\"pro\\"}";;
 *) echo 2.0;; esac`);
-  delete process.env.CLAUDE_CONFIG_DIR; process.env.KONTO = dir.replaceAll('\\', '/'); process.env.PATH = `${bin}${path.delimiter}${old.PATH}`; t.after(() => { process.env.PATH = old.PATH; delete process.env.KONTO; if (old.CLAUDE_CONFIG_DIR) process.env.CLAUDE_CONFIG_DIR = old.CLAUDE_CONFIG_DIR; hub.signStop(); }); return {hub, dir};
+  delete process.env.CLAUDE_CONFIG_DIR; process.env.KONTO = dir.replaceAll('\\', '/'); process.env.PATH = `${bin}${path.delimiter}${old}`; t.after(() => { process.env.PATH = old; delete process.env.KONTO; if (own) process.env.CLAUDE_CONFIG_DIR = own; hub.signStop(); }); return {hub, dir};
 }
 const link = hub => until(() => hub.signView()?.step === 'open');
 test('Konto: Claude Pro ohne Terminal anmelden, mit Link und Code', async t => {
