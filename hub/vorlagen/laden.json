@@ -1,0 +1,22 @@
+{
+  "name": "Kleiner Laden",
+  "does": "Für Webseiten und Apps, die etwas verkaufen",
+  "by": "RED Loop",
+  "templates": [
+    {
+      "name": "Angebotsseite",
+      "kind": "design",
+      "text": "Baue eine Seite für ein Angebot: Bild, Preis, was dabei ist, ein klarer Knopf. Keine erfundenen Bewertungen, kein künstlicher Zeitdruck.\n\nAngebot: "
+    },
+    {
+      "name": "Suche mit Filter",
+      "kind": "build",
+      "text": "Baue eine Suche mit Filter für die Produkte. Sie verzeiht Tippfehler, und bei null Treffern schlägt sie etwas Ähnliches vor. Ergänze Tests.\n\nFelder zum Filtern: "
+    },
+    {
+      "name": "Bestellung prüfen",
+      "kind": "research",
+      "text": "Gehe den Weg von der Auswahl bis zur Bestellung durch. Wo verliert man Kunden, wo fehlt eine Fehlermeldung, wo stimmt eine Summe vielleicht nicht? Ordne nach Schwere."
+    }
+  ]
+}

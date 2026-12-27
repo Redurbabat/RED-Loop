@@ -2,6 +2,10 @@
 
 RED Loop provides a **private Cloudflare workspace**, an iPhone client that shows ChatGPT in the app and continues a conversation automatically until you pause, a browser-local demo and a bounded ChatGPT extension. Cloud jobs keep working when the phone is locked or the laptop is off. They create downloadable text/code artifacts and read supported public documentation; they do not control existing ChatGPT chats or the user's computer. Continuing an existing ChatGPT conversation always happens in the user's own signed-in page — in the app's Chat tab or in a browser — never from the server.
 
+## RED Loop auf Mac und Windows
+
+Doppelklick auf `RED-Loop-Mac.command` (Mac), `RED-Loop-Windows.cmd` (Windows) oder `npm run hub`: eine lokale Steuerzentrale mit Dashboard, die Claude Code, Codex und Ollama an deinen Git-Projekten arbeiten lässt, Tests ausführt und erst nach deiner Freigabe pusht. [Einrichtung und Grenzen](docs/mac-hub.md).
+
 ## Cloud jobs on iPhone and web
 
 Open [RED Loop](https://red-loop.redurbabat7.workers.dev/) and choose **Cloud-Aufträge**, or use the native app's Cloud view. Connect using the private workspace token, enter an assignment and choose step/time limits. Track the result, download artifacts, pause, resume or stop. The web console keeps the token only in memory; the iPhone client uses the device Keychain.
@@ -43,6 +47,10 @@ For an evening task, give ChatGPT the initial assignment and wait for its first 
 The Windows developer package has baseline tests as an actual loaded Chromium extension against intercepted fixtures, plus the real Edge/live-service follow-up below. A separate physical Chrome check is still outstanding. Safari distribution uses the native host described below.
 
 **Windows verification:** the installed v0.3.0 work preset completed two benign steps in actual Edge/live ChatGPT and stopped at 2/3 on the completion marker. Script v0.5.0 passes 100 unit tests and 23 of 24 executed Chromium browser checks, including endless mode sending past a numeric limit in the loaded extension, two conversations looping side by side with separate counters, and the app-style injection reporting counters only; the exception is the headed natural-visibility check, which cannot start as root in the current container. WebKit profiles and all iOS work were not executed there. Its isolated native Chromium test records `document.hidden === true` and `document.hasFocus() === false` at the actual send event, then verifies completion stopping. This is separate from the real-service Edge run and from overnight endurance. See [evidence and version boundaries](docs/windows-live-test.md). The broader historical browser/iOS results concern the baseline labeled in the report.
+
+### iPhone Safari / Userscripts (0.5.1)
+
+Open an existing chat and expand the compact RED Loop panel near the top. Choose the follow-up and a small limit, then Start. **Verbindung prüfen** diagnoses the chat address, visible composer, send control, response and known errors locally without submitting a message or exporting its content. If the new Work interface does not expose supported chat controls, the script fails closed; live Work compatibility is not yet verified. Switching away, locking the phone or discarding the Safari tab requires explicit reactivation. Pause also cancels a scheduled recovery. The script does not bypass provider limits or iOS suspension.
 
 ## Android tablet: several chats with the screen off
 
@@ -86,7 +94,7 @@ npm run test:browser
 npm run dry-run
 ```
 
-GitHub Actions validates pull requests and pushes to `main` with individual build, check, unit, dry-run and browser stages. The latest GitHub logs showed a successful iOS simulator build but two failing Web Motion Studio test assumptions; their corrections are included in this branch and require the next CI run to verify. Cloudflare Workers Builds reports an additional failure; do not treat a merge as a successful deployment. See [CI troubleshooting](docs/ci-troubleshooting.md).
+GitHub Actions validates pull requests and pushes to `main` with individual build, check, unit, dry-run and browser stages. At baseline `55db0c0`, web/browser, Windows, iOS simulator, Android and local Windows/Linux checks passed with step-level evidence. Cloudflare Workers Builds separately failed because branch previews lacked configuration; this branch adds isolated preview bindings and an asset build hook. Its next remote build must verify that correction. See [CI troubleshooting](docs/ci-troubleshooting.md).
 
 `check` verifies JS syntax, JSON/YAML, Xcode project structure and extension-source parity. It is **not an iOS compilation**. Browser tests include four platform viewport profiles, light/dark accessibility scans, keyboard and Reduced Motion, navigation and safety scenarios. Userscript browser tests run against intercepted local fixtures, never a live conversation.
 
@@ -94,6 +102,7 @@ On macOS, `bash scripts/ios-ci.sh` executes XCTest on an available iPhone simula
 
 ## Documentation and source
 
+- [RED Loop auf Mac und Windows](docs/mac-hub.md)
 - [ChatGPT in the iPhone app](docs/iphone-chat.md)
 - [Android: several chats with the screen off](docs/android.md)
 - [Deployment and signing](docs/deployment.md)
@@ -105,3 +114,7 @@ On macOS, `bash scripts/ios-ci.sh` executes XCTest on an available iPhone simula
 The pre-existing `vendor/userscripts/` snapshot is retained unchanged and is not linked into the new RED Loop app. It has its own GPL-3.0 license. The optional standalone Userscripts host remains a separate product.
 
 ChatGPT's DOM can change. Automation consumes usage and is subject to the service's terms and limits. Physical Safari/iPhone verification is required before treating this test preview as a release.
+
+## Local orchestration preview
+
+A separate Node.js 22.16+ and SQLite service manages private chat links, task dependencies, manual review and observed GitHub evidence. Start with `npm run local:server` after configuring a private token. It does not send ChatGPT messages or merge code. See [setup and boundaries](docs/local-orchestrator.md). Existing app and cloud flows remain separate.

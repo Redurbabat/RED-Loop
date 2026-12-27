@@ -1,0 +1,27 @@
+{
+  "name": "Saubere App",
+  "does": "Zum Aufräumen vor einer neuen Version",
+  "by": "RED Loop",
+  "templates": [
+    {
+      "name": "Barrierefreiheit",
+      "kind": "design",
+      "text": "Mach diese Ansicht für alle bedienbar: Tastatur, Vorlesehilfe, grosse Schrift, genug Kontrast, weniger Bewegung. Ändere das Aussehen nur, wo es nötig ist.\n\nAnsicht: "
+    },
+    {
+      "name": "Schneller starten",
+      "kind": "build",
+      "text": "Finde heraus, was den Start der App bremst, und behebe die grössten zwei Ursachen. Miss vorher und nachher und schreib beide Zahlen in den Bericht."
+    },
+    {
+      "name": "Fehlermeldungen verbessern",
+      "kind": "build",
+      "text": "Ersetze unklare Fehlermeldungen. Jede sagt in einem Satz, was passiert ist und was man tun kann. Keine technischen Codes für normale Nutzer."
+    },
+    {
+      "name": "Ohne Internet",
+      "kind": "build",
+      "text": "Sorge dafür, dass die App ohne Internet brauchbar bleibt: letzter Stand sichtbar, Eingaben gehen nicht verloren, später wird abgeglichen. Ergänze Tests."
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {good, program, settle, setup, sh, tempDir, clear} from './mac-hub-helfer.mjs';
+import {blank, breaks, duplicatesOf, functionsOf, linksOf, readLayers} from '../hub/lib/quality.mjs';
+import {changelog, nextVersion, readReplies, readSorting} from '../hub/lib/forge.mjs';
+import {judgeLeaks} from '../hub/lib/walk.mjs';
+
+test('Code lesen: Texte und Regex zählen nicht, Funktionen, Doppeltes, Verbindungen', () => {
+  assert.equal(blank('a("}") // {\nb').trim().replace(/\s+/g, ' '), 'a( ) b'); assert.ok(!blank('x = /["{]/; y').includes('{')); assert.ok(blank('a / b { c / d').includes('{'));
+  const f = functionsOf('a.js', 'export function klein() { return 1; }\nconst gross = async (a, b) => {\n  if (a && b) { for (const x of a) { x ? 1 : 2; } }\n};\nclass K { tu(a) { while (a) {} } }\nif (x) { y(); }'); assert.deepEqual(f.map(x => [x.name, x.score]).sort(), [['gross', 5], ['klein', 1], ['tu', 2]]); assert.deepEqual(functionsOf('a.py', 'def eins(a):\n    if a:\n        return 1\n\nx = 2').map(x => [x.name, x.score, x.lines]), [['eins', 2, 4]]);
+  const same = Array.from({length: 12}, (_, i) => `  const wert${i} = rechne(${i}, "genug Text");`).join('\n'), d = duplicatesOf([{file: 'a.js', text: `eins();\n${same}`}, {file: 'b.js', text: `${same.replace(/^ +/gm, '')}\nzwei();`}]); assert.equal(d.length, 1); assert.deepEqual([d[0].lines, d[0].spots], [12, [{file: 'a.js', line: 2}, {file: 'b.js', line: 1}]]);
+  const links = linksOf([{file: 'ui/a.js', text: "import x from '../lib/b.js';"}, {file: 'lib/b.js', text: ''}, {file: 'p/m.py', text: 'from .n import z'}, {file: 'p/n.py', text: ''}]); assert.deepEqual(links, [{from: 'ui/a.js', to: 'lib/b.js'}, {from: 'p/m.py', to: 'p/n.py'}]); assert.equal(breaks(links, readLayers('# Regel\nui -> lib')).length, 1); assert.throws(() => readLayers('ui lib'), /nicht lesbar/);
+  assert.deepEqual(judgeLeaks({series: [9, 1, 2, 3, 4].map(n => ({heap: n * 1e6, nodes: 5, listeners: n * 10}))}), {heap: true, nodes: false, listeners: true});
+});
+
+test('Aufbau-Regel: neuer Verstoss wird behoben, alter bleibt', async t => {
+  let n = 0; const {hub, p} = await setup(t, async (id, o) => { if (o.write) writeFileSync(path.join(o.cwd, 'ui/neu.js'), n++ ? 'export {};\n' : "import '../lib/b.js';\n"); return {ok: true, text: /BEFUND/.test(o.prompt) ? 'BEFUND: OK' : 'ok'}; }, {files: {'ui/alt.js': "import '../lib/b.js';\n", 'lib/b.js': 'export const b = 1;\n'}}); await assert.rejects(hub.updateProject(p.id, {layers: 'kaputt'}), /lesbar/); await hub.updateProject(p.id, {layers: 'ui -> lib'});
+  const a = await hub.addTask({text: 'Bau', project: p.id}), task = await settle(hub, a.id, 'freigabe'); assert.equal(n, 2); assert.match(task.problem, /ui\/neu\.js benutzt lib\/b\.js/); assert.ok(!task.problem.includes('alt.js')); const q = await hub.codeCheck(p.id); assert.deepEqual(q.breaks.map(b => b.from), ['ui/alt.js']);
+});
+
+test('Messen: Abdeckung nach Zeilen und langsame Stellen', async t => {
+  const {hub, p} = await setup(t, good, {files: {'package.json': '{"type":"module"}', 'rechne.js': 'export function ja() {\n  let s = 0; for (let i = 0; i < 6e7; i++) s += i % 7;\n  return s;\n}\nexport function nein() {\n  return "nie";\n}\n', 'nie.js': 'export const x = 1;\n', 'a.test.js': "import {ja} from './rechne.js';\nif (!ja()) throw 1;\n"}}); await hub.updateProject(p.id, {test: `"${process.execPath}" a.test.js`});
+  const a = await hub.addTask({project: p.id, kind: 'measure'}), task = await settle(hub, a.id, 'fertig'), m = hub.project(p.id).measured; assert.ok(m.share > .5 && m.share < 1, String(m.share)); assert.match(task.out.research, /`rechne\.js`: \d+ %, nie gelaufen: Zeile 5 bis 6/); assert.deepEqual(m.never, ['nie.js']); assert.equal(m.slow[0]?.name, 'ja');
+});
+
+test('Datenbank-Umbau: probt an der Kopie, meldet Verlust, Original bleibt', async t => {
+  const {DatabaseSync} = await import('node:sqlite'), {hub, p, root} = await setup(t, good), file = path.join(root, 'daten.sqlite'), db = new DatabaseSync(file); db.exec('PRAGMA journal_mode=WAL; CREATE TABLE notiz(id INTEGER, text TEXT); INSERT INTO notiz VALUES (1,\'a\'),(2,\'b\')'); // offen: der Stand steht noch im Protokoll
+  const go = async sql => { writeFileSync(path.join(root, 'um.mjs'), `import {DatabaseSync} from 'node:sqlite'; const d = new DatabaseSync(process.env.RED_LOOP_DB); d.exec(${JSON.stringify(sql)}); d.close();`); sh(root, 'add', 'um.mjs'); sh(root, 'commit', '-qm', 'um', '--allow-empty'); await hub.updateProject(p.id, {db: 'daten.sqlite', migrate: `"${process.execPath}" um.mjs`}); return settle(hub, (await hub.addTask({project: p.id, kind: 'dbtest'})).id, 'fertig', 'fehler'); };
+  const ok = await go('CREATE TABLE IF NOT EXISTS neu(id INTEGER)'); assert.equal(ok.error, null); assert.match(ok.out.research, /Der Umbau klappt/); assert.match(ok.out.research, /«notiz»: 2 Einträge/); const bad = await go('DELETE FROM notiz WHERE id=(SELECT max(id) FROM notiz)'); assert.match(bad.out.research, /nur noch 1 statt 2/); assert.match(bad.out.research, /zweites Mal/); assert.equal(db.prepare('SELECT count(*) n FROM notiz').get().n, 2); db.close();
+});
+
+test('Änderungsliste, Version, Antworten und Sortierung', () => {
+  const notes = changelog([{title: 'feat(ui): dunkles Design'}, {title: 'fix: Absturz beim Start'}, {title: 'Merge branch x'}, {title: 'chore: Pakete'}, {title: 'RED Loop: Suche schneller'}]); assert.equal(notes, '## Neu\n\n- Dunkles Design\n\n## Behoben\n\n- Absturz beim Start\n\n## Geändert\n\n- Suche schneller'); assert.equal(nextVersion('v1.4.2', notes), 'v1.5.0'); assert.equal(nextVersion('1.4.2', '## Behoben'), '1.4.3'); assert.equal(nextVersion(null, ''), 'v1.0.0');
+  assert.deepEqual(readReplies('Text\nANTWORT 12: Behoben.\n**ANTWORT 13**: Nein, weil.\nANTWORT 99: fremd', [12, 13]), {12: 'Behoben.', 13: 'Nein, weil.'}); assert.deepEqual(readSorting('[{"nr":2,"labels":["bug","erfunden"],"gleich":1},{"nr":77}]', [{number: 1, title: 'a'}, {number: 2, title: 'b'}], ['bug']), [{nr: 2, title: 'b', labels: ['bug'], same: 1, why: '', urgent: false}]);
+});
+
+test('Pull Request: Anmerkungen und Konflikte landen nach Freigabe auf demselben Branch', async t => {
+  const bin = tempDir('red-gh-'), old = process.env.PATH; t.after(() => { process.env.PATH = old; return clear(bin); }); const out = path.join(bin, 'gesendet.json');
+  writeFileSync(path.join(bin, 'gh.mjs'), `import {readFileSync, writeFileSync} from 'node:fs'; const a = process.argv.slice(2), url = a.find(x => x.startsWith('repos/')), one = {title: 'Idee', html_url: 'https://github.com/x/y/pull/7', mergeable: false, head: {ref: 'idee', sha: 'abc', repo: {full_name: 'x/y'}}, base: {ref: 'main', repo: {full_name: 'x/y', default_branch: 'main'}}};
+if (a.includes('POST')) { writeFileSync(process.env.GH_OUT, url + readFileSync(0, 'utf8')); console.log('{}'); } else if (url.includes('/comments')) console.log(JSON.stringify([{id: 5, path: 'a.js', line: 1, body: 'Bitte anders', user: {login: 'z'}}, {id: 6, path: 'a.js', body: 'alt'}, {id: 7, in_reply_to_id: 6, body: 'ok'}])); else console.log(JSON.stringify(one));`); program(bin, 'gh', `exec "${process.execPath.replaceAll('\\', '/')}" "${path.join(bin, 'gh.mjs').replaceAll('\\', '/')}" "$@"`); process.env.PATH = `${bin}${path.delimiter}${old}`; process.env.GH_OUT = out; t.after(() => { delete process.env.GH_OUT; });
+  const {hub, p, root, dir} = await setup(t, async (id, o) => { if (o.write) writeFileSync(path.join(o.cwd, 'a.js'), `gelöst ${o.prompt.includes('Konfliktzeichen') ? 'beide' : 'eins'}\n`); return {ok: true, text: /BEFUND/.test(o.prompt) ? 'BEFUND: OK' : 'Gut\nANTWORT 5: Ist erledigt.'}; }), far = path.join(dir, 'fern.git'); execFileSync('git', ['init', '-q', '--bare', '-b', 'main', far]); sh(root, 'remote', 'add', 'origin', far); sh(root, 'push', '-q', 'origin', 'main'); sh(root, 'checkout', '-qb', 'idee'); writeFileSync(path.join(root, 'a.js'), 'meins\n'); sh(root, 'commit', '-qam', 'meins'); sh(root, 'push', '-q', 'origin', 'idee'); sh(root, 'checkout', '-q', 'main'); writeFileSync(path.join(root, 'a.js'), 'deins\n'); sh(root, 'commit', '-qam', 'deins'); sh(root, 'push', '-q', 'origin', 'main');
+  const a = await hub.pullTask(p.id, 7, 'anmerkungen'); assert.match(a.text, /ANMERKUNG 5/); assert.ok(!a.text.includes('ANMERKUNG 6')); await assert.rejects(hub.pullTask(p.id, 7, 'anmerkungen'), /schon einen/); let task = await settle(hub, a.id, 'freigabe'); await hub.approve(a.id, task.commit); assert.match(sh(root, 'ls-remote', 'origin', 'idee'), new RegExp(`^${task.commit}`)); assert.deepEqual(await hub.sendReplies(a.id), {sent: 1}); assert.match(readFileSync(out, 'utf8'), /pulls\/7\/comments\/5\/replies\{"body":"Ist erledigt\."\}/); await assert.rejects(hub.sendReplies(a.id), /keine Antworten/);
+  const c = await hub.pullTask(p.id, 7, 'konflikte'); task = await settle(hub, c.id, 'freigabe', 'fehler'); assert.equal(task.error, null); assert.deepEqual(task.conflicts, ['a.js']); await hub.approve(c.id, task.commit); const at = sh(root, 'ls-remote', 'origin', 'idee').slice(0, 40); assert.equal(sh(root, 'log', '-1', '--format=%P', at).split(' ').length, 2); assert.equal(sh(root, 'show', `${at}:a.js`), 'gelöst beide');
+  const list = await hub.oldBranches(p.id); assert.ok(list.length >= 2); assert.ok(list.every(b => b.name.startsWith('red-loop/'))); const r = await hub.dropBranches(p.id, [list[0], {name: 'main', where: 'hier', commit: at}]); assert.equal(r.n, 1);
+});

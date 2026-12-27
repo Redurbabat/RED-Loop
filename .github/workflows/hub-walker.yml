@@ -1,0 +1,39 @@
+# Prüft die iPhone-Prüfung selbst: baut eine App, startet sie im Simulator und klickt sie durch.
+name: RED Loop iPhone walker
+on:
+  push:
+    paths:
+      - 'hub/ios-walk/**'
+      - '.github/workflows/hub-walker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-walker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  walker:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Walk through an app in the simulator
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          cd ios
+          DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone 1[67][^(]*' | head -1 | sed 's/ *$//')
+          echo "Device: $DEVICE"
+          RED_LOOP_SCHEME=REDLoop RED_LOOP_DEVICE="$DEVICE" RED_LOOP_OUT="$RUNNER_TEMP/out" RED_LOOP_WALKER="$GITHUB_WORKSPACE/hub/ios-walk" RED_LOOP_DERIVED="$RUNNER_TEMP/derived" sh "$GITHUB_WORKSPACE/hub/ios-walk/walk.sh" 2>&1 | tail -80
+          ls -la "$RUNNER_TEMP/out"; cat "$RUNNER_TEMP/out/ios.json"
+      - name: Show pictures in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/out" && for f in *.png; do [ -f "$f" ] || continue; sips -Z 700 -s format jpeg -s formatOptions 70 "$f" --out /tmp/klein >/dev/null; echo "BILD $f"; base64 < /tmp/klein | fold -w 3000; echo; echo "ENDE"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walker
+          path: ${{ runner.temp }}/out

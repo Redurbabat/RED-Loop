@@ -1,0 +1,22 @@
+{
+  "name": "Verein und Anlass",
+  "does": "Für Webseiten von Vereinen, Festen und Kursen",
+  "by": "RED Loop",
+  "templates": [
+    {
+      "name": "Anlass ankündigen",
+      "kind": "design",
+      "text": "Baue eine Seite für einen Anlass: was, wann, wo, Kosten, Anmeldung. Das Wichtigste ist ohne Scrollen zu sehen. Fehlende Angaben als klarer Platzhalter.\n\nAnlass: "
+    },
+    {
+      "name": "Anmeldeformular",
+      "kind": "build",
+      "text": "Baue ein Formular zur Anmeldung. Frag nur, was nötig ist, prüfe die Eingaben freundlich und sag klar, was mit den Daten passiert. Ergänze Tests.\n\nFelder: "
+    },
+    {
+      "name": "Kalender-Datei",
+      "kind": "build",
+      "text": "Biete die Termine als .ics-Datei an, die in Apple, Google und Outlook richtig ankommt, auch bei Sommerzeit. Ergänze Tests."
+    }
+  ]
+}

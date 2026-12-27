@@ -1,0 +1,11 @@
+/** Schlüssel aus dem Apple-Entwicklerkonto. Sie bleiben auf diesem Rechner und werden nie wieder angezeigt. */
+export function createApple(root, {h, api, act, toast, confirmed}) {
+  const field = (name, label, value, placeholder) => h('label', {}, label, h('input', {name, value, placeholder, spellcheck: false, autocomplete: 'off', autocapitalize: 'none'})), secret = (name, there) => h('label', {}, 'Inhalt der .p8-Datei', h('textarea', {name, rows: 3, spellcheck: false, autocomplete: 'off', placeholder: there ? 'Gespeichert. Leer lassen, um nichts zu ändern' : '-----BEGIN PRIVATE KEY----- …'}));
+  async function show() {
+    let a; try { a = await api('GET', 'apple'); } catch (error) { return root.replaceChildren(h('p', {className: 'problem'}, error.message)); }
+    root.replaceChildren(h('p', {}, a.store || a.push ? `${[a.store && 'App Store Connect', a.push && 'Live-Anzeige'].filter(Boolean).join(' und ')} eingerichtet${a.live.length ? `. Angezeigt auf: ${a.live.join(', ')}` : ''}.` : 'Nichts eingerichtet.'), h('details', {}, h('summary', {}, a.store || a.push ? 'Ändern' : 'Einrichten'), h('form', {className: 'stack', onsubmit: act(async f => { await api('PUT', 'apple', Object.fromEntries(new FormData(f))); toast('Gespeichert'); await show(); })},
+      h('h3', {}, 'App Store Connect, für Abstürze'), h('p', {className: 'hint'}, 'App Store Connect, «Benutzer und Zugriff», «Integrationen»: einen Schlüssel mit der Rolle Entwickler machen und laden.'), field('issuer', 'Aussteller-ID (Issuer ID)', a.issuer, '12345678-abcd-1234-abcd-1234567890ab'), field('keyId', 'Schlüssel-ID', a.keyId, 'ABC123DEFG'), secret('key', a.store),
+      h('h3', {}, 'Push, für die Live-Anzeige'), h('p', {className: 'hint'}, 'developer.apple.com, «Keys»: einen Schlüssel mit «Apple Push Notifications service» machen. Braucht die iPhone-App von RED Loop.'), field('team', 'Team-ID', a.team, 'ABCDE12345'), field('pushKeyId', 'Schlüssel-ID', a.pushKeyId, 'ABC123DEFG'), secret('pushKey', a.push), h('div', {className: 'row'}, h('button', {}, 'Speichern'), (a.store || a.push) && h('button', {type: 'button', onclick: act(async () => { if (await confirmed('Alle Apple-Schlüssel aus RED Loop entfernen?', 'Entfernen')) { await api('DELETE', 'apple'); await show(); } })}, 'Entfernen')))));
+  }
+  return {show};
+}

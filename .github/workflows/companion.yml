@@ -1,0 +1,134 @@
+# Baut die Begleiter-Apps für iPhone, Apple Watch und Android und macht Bilder davon.
+name: RED Loop companion apps
+on:
+  push:
+    paths:
+      - 'hub/companion/**'
+      - '.github/workflows/companion.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companion-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot an iPhone and a watch while the app is being built
+        run: |
+          pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k,v in sorted(d.items(), reverse=True) if sys.argv[1] in k for x in v if x["name"].startswith(sys.argv[2])][0])' "$1" "$2"; }
+          IPHONE=$(pick iOS 'iPhone 16'); WATCH=$(pick watchOS 'Apple Watch')
+          echo "IPHONE=$IPHONE" >> "$GITHUB_ENV"; echo "WATCH=$WATCH" >> "$GITHUB_ENV"
+          xcrun simctl boot "$IPHONE"; xcrun simctl boot "$WATCH"
+      - name: Build app, widget, share sheet and watch
+        working-directory: hub/companion/ios
+        run: |
+          xcodebuild -version
+          set -o pipefail
+          xcodebuild -project RedLoopHub.xcodeproj -scheme RedLoopHub -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|warning: .*\.swift|\*\* BUILD|\.swift:[0-9]+' | sort -u | head -60
+          test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/Watch/RedLoopWatch.app"
+          ls "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/PlugIns"
+          test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/Watch/RedLoopWatch.app/PlugIns/RedLoopWatchWidget.appex"
+      - name: Pictures from the simulator
+        timeout-minutes: 12
+        run: |
+          set -x
+          mkdir -p "$RUNNER_TEMP/bilder"
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
+          ID="$IPHONE"
+          xcrun simctl bootstatus "$ID" -b >/dev/null; xcrun simctl install "$ID" "$APP"
+          for look in light dark; do
+            xcrun simctl ui "$ID" appearance $look
+            xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 6; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-setup-$look.png"
+            SIMCTL_CHILD_RED_DEMO=1 xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 4; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-home-$look.png"
+            SIMCTL_CHILD_RED_DEMO=auftrag xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 4; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-auftrag-$look.png"
+          done
+      - name: Picture from an iPad
+        if: always()
+        timeout-minutes: 8
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
+          xcrun simctl shutdown "$IPHONE" || true
+          P=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPad")][0])')
+          xcrun simctl boot "$P"; xcrun simctl bootstatus "$P" -b >/dev/null; xcrun simctl install "$P" "$APP"
+          SIMCTL_CHILD_RED_DEMO=auftrag xcrun simctl launch "$P" com.bbtred.redloop.hub; sleep 8; xcrun simctl io "$P" screenshot "$RUNNER_TEMP/bilder/ipad.png"
+      - name: Picture from the watch simulator
+        if: always()
+        timeout-minutes: 8
+        run: |
+          set -x
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
+          W="$WATCH"
+          if [ -n "$W" ]; then xcrun simctl bootstatus "$W" -b >/dev/null; xcrun simctl install "$W" "$APP/Watch/RedLoopWatch.app"; SIMCTL_CHILD_RED_DEMO=1 xcrun simctl launch "$W" com.bbtred.redloop.hub.watch; sleep 8; xcrun simctl io "$W" screenshot "$RUNNER_TEMP/bilder/watch.png"; fi
+      - name: Show pictures in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/bilder" && for f in *.png; do [ -f "$f" ] || continue; sips -Z 900 -s format jpeg -s formatOptions 70 "$f" --out /tmp/klein >/dev/null; echo "BILD $f"; base64 < /tmp/klein | fold -w 3000; echo; echo "ENDE"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-ios
+          path: ${{ runner.temp }}/bilder
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            hub/companion/android/**/*.gradle*
+            hub/companion/android/gradle/**
+      # Maven Central weist die Rechner von GitHub manchmal ab (429). Nur dann nochmals, ein echter Fehler bleibt sofort rot.
+      - name: Build, unit tests and lint
+        id: build
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            if bash android/gradlew -p hub/companion/android --no-daemon -q testDebugUnitTest lintDebug assembleDebug bundleRelease 2>&1 | tee "$RUNNER_TEMP/bau.log"; then exit 0; fi
+            grep -qE 'status code (429|5[0-9][0-9])|Read timed out|Connection reset' "$RUNNER_TEMP/bau.log" || exit 1
+            echo "Bausteine nicht erreichbar, Versuch $i"; sleep $((i * 60))
+          done; exit 1
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Pictures from the emulator
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: bash hub/companion/android/bilder.sh
+      - name: Picture from the watch emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: android-wear
+          profile: wearos_large_round
+          script: bash hub/companion/android/wear/bilder.sh
+      - name: Show pictures in the log
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          cd "bilder" && for f in *.png; do [ -f "$f" ] || continue; cp "$f" /tmp/klein; echo "BILD $f"; base64 < /tmp/klein | fold -w 3000; echo; echo "ENDE"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-android
+          path: |
+            bilder/
+            hub/companion/android/app/build/outputs/apk/debug/app-debug.apk
+            hub/companion/android/wear/build/outputs/apk/debug/wear-debug.apk

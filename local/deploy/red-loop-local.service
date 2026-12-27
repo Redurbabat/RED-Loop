@@ -1,0 +1,17 @@
+[Unit]
+Description=RED LOOP private local workspace
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/RED-Loop
+EnvironmentFile=%h/.config/red-loop/local.env
+ExecStart=/usr/bin/env node local/server.mjs
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

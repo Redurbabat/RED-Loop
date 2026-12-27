@@ -1,0 +1,550 @@
+# RED Loop auf Mac und Windows
+
+Ein lokaler Server mit Dashboard. Er nimmt Aufträge an, lässt sie von deinen KI-Abos bearbeiten, testet das Ergebnis und wartet auf deine Freigabe. Er braucht nur Node.js 22 oder neuer und keine weiteren Pakete.
+
+## Einrichten
+
+**Am einfachsten:** Doppelklick auf `RED-Loop-Installieren.cmd` (Windows) oder `RED-Loop-Installieren.command` (Mac). Die eine Datei genügt. Sie installiert, was fehlt (Windows mit winget, Mac mit Homebrew), holt RED Loop und legt ein Symbol zum Starten an: auf Schreibtisch und Startmenü oder als App unter «Programme» in deinem Benutzerordner. Fremde Ordner werden nie überschrieben. Hat der Mac Xcode 16 oder neuer, entsteht dabei die richtige [Mac-App](#mac-app). RED Loop läuft dann ohne Fenster, beenden kannst du es über das Symbol neben der Uhr.
+
+Von Hand geht es so:
+
+Für Windows siehe [Windows](#windows). Die Schritte hier sind für den Mac.
+
+1. Doppelklick auf `RED-Loop-Mac.command`. Blockiert macOS die Datei, in den Systemeinstellungen unter «Datenschutz & Sicherheit» erlauben. Oder im Terminal:
+
+```bash
+npm run hub
+```
+
+2. Claude Max ist die normale Anmeldung von Claude Code. Für Claude Pro gibt es einen eigenen Ordner. Einmal starten und dort mit dem Pro-Konto anmelden:
+
+```bash
+CLAUDE_CONFIG_DIR=~/.claude-pro claude
+```
+
+3. Codex installieren und mit ChatGPT anmelden:
+
+```bash
+codex login
+```
+
+4. Im Dashboard unter **Projekte** Redion, RED Bit oder RED Fit eintragen und den Testbefehl angeben. Beispiel für Xcode: `xcodebuild test -scheme RedFit -destination 'platform=iOS Simulator,name=iPhone 16'`.
+
+## Das Dashboard
+
+- **Wartet auf dich:** Oben links steht zuerst, was eine Entscheidung braucht: Freigaben, Fragen und Fehler. In der Liste darunter stehen die übrigen Aufträge.
+- **Eingabefeld:** «Frage» beantwortet Fragen zu Projekt und Aufträgen und ändert nichts. Standard ist Ollama. Läuft es nicht, antwortet die nächste bereite KI, ihr Name steht an der Antwort. «Auftrag» schickt den Text an das ganze Team.
+- **Aufträge und Dateien:** Liste der Aufträge oder Ordnerbaum aller Projekte. Texte und Bilder öffnen sich mit einem Klick.
+- **Team:** Die Aufgabe (Bauen, Design, Recherche) bestimmt, wer führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. Unter dem Eingabefeld stehen fertige Vorlagen.
+- **Aktivität:** Ausschläge sind echte Protokollzeilen. Ohne Arbeit ist die Linie flach.
+- **Roboter:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht.
+- **Dashboard:** 3D-Netz aus KIs, Projekten und Apps, 3D-Arbeitslandschaft der letzten 14 Tage, Kontingent, Red Home und Zustand. Beides lässt sich drehen.
+  - **Projekte:** Testampel, was läuft oder wartet und die letzten zwölf Ergebnisse. Probleme stehen zuerst.
+  - **Zeitregler** unter der Landschaft: frühere Wochen ansehen oder abspielen.
+  - **Kontingent-Vorschau:** wann es beim Tempo der letzten 90 Minuten (Wochenlimit: 24 Stunden) leer ist. Das ist eine Schätzung aus den Meldungen von Claude Code. Codex meldet keinen Stand.
+  - **Anpassen:** Kacheln verschieben und ausblenden, pro Gerät.
+  - **Grossansicht:** ganzer Bildschirm für den Fernseher, der Bildschirm bleibt dabei an. Mit Esc zurück.
+- **Auswertung** (im Dashboard, weiter unten): Diagramme zu Aufträgen, Testläufen, Zeit pro Agent und KI sowie CPU und RAM. Die Zahlen liegen in `~/.red-loop/stats.json` und bleiben, wenn du einen Auftrag löschst. Darin stehen keine Texte und kein Code.
+- **Schnellsuche:** `⌘K` findet jede Aktion, jeden Auftrag, jedes Projekt und jede Vorlage.
+- **Auftrag öffnen:** Ergebnis, Änderungen pro Datei, Berichte der Agenten und Verlauf mit Dauer.
+- **Als App im Dock:** In Safari «Ablage», dann «Zum Dock hinzufügen». In Chrome im Menü als App installieren. Der Server muss trotzdem laufen.
+- **Schalter unten links:** hell oder dunkel, Ton an oder aus.
+
+## Whiteboard
+
+Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
+
+1. Links eine **KI** einfügen, die KI wählen und den Auftrag hineinschreiben.
+2. Vom Punkt rechts an der Karte eine Linie zur nächsten Karte ziehen, oder beide Punkte nacheinander antippen.
+3. Jede KI braucht einen **Ordner**, direkt oder über die Karte davor. Nur dort darf sie arbeiten, auf einem eigenen Branch.
+4. «Starten» führt eine Karte aus, «Alles starten» alle in der richtigen Reihenfolge. Das Ergebnis geht an die nächste Karte weiter.
+
+- **Skills:** Passende kommen von selbst dazu, mit × weglassen oder als Karte anhängen.
+- **Apps:** als Karte an die KI hängen. Claude und Codex benutzen sie immer, Ollama nur beim Fragen und Prüfen.
+- **Wenn-Karte:** prüft das Ergebnis der KI davor: geschafft, Tests bestanden, ein Wort im Bericht, oder eine KI entscheidet eine Ja-Nein-Frage. Nur der passende Zweig läuft, der andere steht auf «Nicht nötig».
+- **Auslöser:** startet die verbundenen KIs zu einer Uhrzeit, nach einem neuen Commit oder nach einer Freigabe im gleichen Ordner. Er ist aus, bis du ihn einschaltest. Ist der letzte Lauf noch offen, wird ausgelassen. Verpasste Zeiten werden nur am selben Tag nachgeholt.
+- **Mehrere Tafeln:** oben links wechseln. Hat eine Tafel ein Projekt, brauchen ihre KIs keine Ordner-Karte.
+- **Tafel aus einem Satz:** beschreiben, was passieren soll. Eine KI zeichnet den Ablauf, starten tust du.
+- **Auswählen, zeichnen, ordnen:** mit Umschalt einen Rahmen ziehen oder unten links das Werkzeug nehmen. Farben, Duplizieren und Bereiche gibt es in der Leiste oben. Wer einen Bereich verschiebt, nimmt mit, was darin liegt.
+- **Bilder und Textdateien:** hineinziehen oder einfügen, auch direkt auf eine KI. Bilder bis 10 MB, höchstens 5 pro KI. Texte bis 18 000 Zeichen. PDF geht noch nicht.
+- **Vorlagen:** sieben fertige, eigene lassen sich speichern.
+- Ohne Ordner, bei einem Kreis oder wenn etwas fehlt, startet nichts und die Meldung sagt, warum.
+
+## Verbindungen
+
+- **GitHub:** anmelden, Repo suchen, «Holen». Braucht die GitHub CLI `gh`. Erst geholte Repos können die KIs bearbeiten.
+- **Apps über MCP:** Adresse oder Programm eintragen. Am Anfang sind nur Werkzeuge erlaubt, die laut App nichts ändern. Diese Angabe kommt von der App selbst. Ein Programm läuft mit deinen Rechten.
+- **Skills:** werden aus den Ordnern von Claude und Codex, den Projekten und eigenen Ordnern gelesen.
+- **Zugang für andere KIs:** RED Loop ist selbst ein MCP-Server. Nach dem Einschalten stehen die fertigen Befehle für Claude Code und Codex da. Lesen und Starten sind getrennt erlaubt, freigeben kannst nur du.
+- **Red Home:** Das Dashboard zeigt Leistung, Dienste, verbundene Apps und angemeldete Geräte. Adresse eintragen, RED Loop zeigt einen Code. Auf dem Server freigeben, mit den gleichen Umgebungsvariablen wie der laufende Dienst:
+
+```bash
+node --experimental-strip-types server/home-server.ts approve-device CODE
+```
+
+RED Loop fragt danach nur `/home/dashboard` ab (CPU, RAM, Speicher, Dienste). Notizen liest und schreibt es erst, wenn du es unten einschaltest. Die Anmeldung gehört zu deinem Konto und könnte technisch mehr. Sie läuft nach 30 Tagen ab.
+
+### Notizen in Redion
+
+Braucht ein verbundenes Red Home. Lesen und Schreiben sind zwei Schalter, beide am Anfang aus.
+
+- **Wissen:** Im Projekt oder unter «Weitere Angaben» Notizen und Tabellen wählen. Die KI bekommt sie zum Auftrag dazu. Der Assistent sucht auch in allen gelesenen Notizen.
+- **Aufgabenliste:** Jede offene Aufgabe auf einer gewählten Seite wird einmal zu einem Auftrag. Ist er freigegeben, wird sie abgehakt.
+- **Zurückschreiben:** Auf der Seite «RED Loop» stehen der Stand, auf Wunsch jedes Ergebnis als Unterseite und der Morgenbericht.
+- **Ideen:** Eine KI liest gewählte Notizen und schlägt Aufträge vor. Angelegt wird nur, was du antippst.
+
+Gelesene Notizen liegen als Kopie in `~/.red-loop`, nur für dich lesbar. Was zu einem Auftrag gehört, sieht die KI, die ihn bearbeitet. Verschlüsselte Notizen bleiben zu.
+
+### Server über SSH
+
+Adresse eintragen, zum Beispiel `red@redhome`. RED Loop nutzt deinen vorhandenen SSH-Schlüssel und fragt nie nach einem Passwort. Den Server musst du vorher einmal selbst im Terminal bestätigt haben.
+
+- Dienste, Speicher und ausgefallene Systemdienste sehen. Fällt etwas zweimal hintereinander auf, kommt eine Mitteilung.
+- Protokoll lesen, «Was ist los?» fragt eine KI. Schlüssel und E-Mail-Adressen werden vorher entfernt, soweit das Muster bekannt ist.
+- Dienst neu starten oder aktualisieren, immer mit Bestätigung. Aktualisieren geht nur bei Diensten aus Docker Compose.
+
+### Home Assistant
+
+Adresse im Heimnetz und einen dauerhaften Zugangsschlüssel eintragen. Eine Lampe zeigt den Stand (Orange wartet auf dich, Blau läuft, Rot Fehler, Grün ruhig). Ausgeschaltet bleibt sie aus. Ein Strommesser zählt den Verbrauch pro Tag und wie viel davon auf Aufträge fiel. Gezählt wird nur, solange RED Loop läuft.
+
+### Erweiterungen
+
+Kleine Programme von dir oder anderen. Jede ist ein Ordner in `~/.red-loop/erweiterungen` mit einer `erweiterung.json`:
+
+```json
+{"name": "Zeilen zählen", "beschreibung": "Zählt Dateien und Zeilen", "von": "Du", "befehl": "node \"$RED_LOOP_EXT/zaehlen.mjs\"", "frage": "Welche Endung?"}
+```
+
+Sie läuft als Auftrag auf einer Kopie des Projekts und kann am Projekt nichts ändern. `RED_LOOP_TEXT` ist deine Eingabe, Dateien in `RED_LOOP_OUT` hängen am Bericht. Sie läuft erst nach deinem Ja. Ändert sich eine Datei, fragt RED Loop wieder. **Ohne Sandbox kann eine Erweiterung alles lesen, was du lesen kannst.**
+
+## Bilder, App-Prüfung und App Store
+
+Alles sind normale Arten von Aufträgen. Sie ändern das Projekt nicht. Für PNG-Bilder und das Durchklicken braucht es Google Chrome auf dem Rechner. RED Loop startet ihn unsichtbar und mit leerem Profil.
+
+- **Bilder zeichnen:** Icons, Titelbilder und Hintergründe als SVG und PNG. Claude zeichnet Formen. Fotos und gemalte Bilder kann es so nicht machen.
+- **App durchklicken:** startet die Web-App, drückt jeden sichtbaren Knopf und meldet tote, verdeckte und kaputte. Danach sieht RED UI die Bilder von Computer und Handy an. «Als Auftrag geben» macht aus den Funden einen Auftrag. Knöpfe wie «Löschen», «Senden» oder «Kaufen» lässt es aus, Texte tippt es nicht ein. iPhone-Apps gehen nicht.
+- **App Store vorbereiten:** Texte auf Deutsch und Englisch, mit gezählten Längen, dazu gerahmte Bilder in 1290 x 2796.
+- **TestFlight:** Knopf an freigegebenen Aufträgen. Baut genau diesen Stand und lädt ihn mit deinem Apple-Konto aus Xcode hoch. Läuft ohne Sandbox, weil Xcode den Schlüsselbund braucht. Nie von selbst.
+- **Fertige Verbindungen:** Kalender, Erinnerungen und Notizen vom Mac, dazu Figma und Notion. Die Mac-Apps kann RED Loop lesen und ergänzen, aber nichts darin löschen. Schreiben musst du unter «Werkzeuge» erst erlauben.
+
+## Lokale KI
+
+- **Bestes Modell finden** (Agenten): Jedes geladene Modell löst drei kleine Aufgaben. RED Loop führt den Code eingesperrt aus und zählt, was stimmt.
+
+- **Tag und Nacht** (Agenten): Ollama liest Datei für Datei und meldet Fehler, Sicherheit und fehlende Tests. Auf Wunsch behebt sie Funde selbst. Der Mac braucht dafür dauernd Strom.
+- **Lokal bauen, Chef prüft:** Claude oder Codex (wer mehr frei hat) teilt den Auftrag auf. Die lokale KI schreibt Entwürfe in einen Ordner ausserhalb des Projekts. Der Chef kontrolliert jeden Teil. Erst dann kommt er an seine Stelle. Gelingt es nicht, macht der Chef den Teil selbst fertig.
+- Gesperrt für die lokale KI: `.git`, `.env`, Schlüssel und GitHub-Arbeitsabläufe.
+
+## Mehr Möglichkeiten
+
+- **Videos und andere Dateien** (Projekte, «Herstellungs-Befehl»): Die KI bereitet das Projekt vor, danach läuft dein Befehl. Er legt die fertige Datei in `$RED_LOOP_OUT`. RED Loop spielt sie im Auftrag ab. Für RED-Atlas dort den Befehl eintragen, der ein Video rendert.
+- **Pakete aktualisieren** (Projekte): läuft auf eigenem Branch, testet und wartet auf dich.
+- **Absturzberichte** (Projekte): eine `.ips`-Datei von Apple wählen oder auf dem Mac suchen. Daraus wird ein Auftrag mit der genauen Stelle, ohne Geräte-Kennung.
+- **Sandbox** (Einstellungen, Mac und Windows): «Sandbox ausprobieren» macht fünf echte Proben und schaltet sie nur ein, wenn alles dicht ist. Tests dürfen nur im Arbeitsordner und in Zwischenspeichern schreiben und kommen nicht an Schlüssel, Mail und Nachrichten. Das Internet lässt sich dort zusätzlich einschränken.
+- **Morgenbericht:** nach dem Nachtlauf im Dashboard und über Telegram.
+
+- **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
+- **Automatischer Start** (Einstellungen, Mac): legt `~/Library/LaunchAgents/ch.red-loop.hub.plist` an. RED Loop startet dann bei der Anmeldung und nach einem Absturz. Der Doppelklick öffnet danach nur noch das Dashboard. Ausschalten entfernt die Datei.
+- **Sicherung:** täglich nach `~/.red-loop/backups`, 14 Tage lang. Zurückholen geht in den Einstellungen und sichert vorher den jetzigen Stand. Die Kopie enthält auch die Schlüssel und liegt auf demselben Rechner. Gegen einen Defekt hilft nur Time Machine oder ein anderes Laufwerk.
+- **Grosses Ziel:** Der Planer macht einen Vorschlag mit 2 bis 8 Teilen. Erst nach deiner Bestätigung laufen sie, jeder auf dem Stand des vorherigen. Der Branch eines späteren Teils enthält darum auch die früheren.
+- **Zwei Lösungen vergleichen:** Claude und Codex lösen denselben Auftrag getrennt. Braucht beide und etwa das doppelte Kontingent.
+- **Bilder anhängen:** einfügen, hineinziehen oder auswählen, höchstens 5 zu je 10 MB. Sie gehen an die KI, kommen aber nie in einen Commit.
+- **Diktieren und Vorlesen** macht der Browser. Je nach Browser geht die Aufnahme dafür an Apple oder Google.
+- **Gedächtnis** (Projekte): Regeln, die jeder Agent bei jedem Auftrag bekommt. Änderungswünsche lassen sich mit einem Häkchen dort merken.
+- **Kommentare im Code:** Klick auf eine Zeilennummer unter «Änderungen», dann alle zusammen senden.
+- **RED UI:** prüft jeden Design-Auftrag vor der Freigabe, mit Bild, wenn eines da ist.
+- **Nur testen und Projekt-Ampel:** führt den Testbefehl auf dem letzten Commit aus, ohne KI. Gelb heisst, dass es seither einen neuen Commit gibt.
+- **Wiederkehrende Aufträge** (Projekte): an gewählten Tagen um eine Uhrzeit. War RED Loop dann aus, startet der Auftrag später am selben Tag. Ist der letzte noch offen, wird ausgelassen.
+- **Bilder von iPhone-Apps:** Xcode-Schema und Geräte eintragen. RED Loop baut die App einmal und fotografiert sie vorher und nachher auf jedem Simulator. Es klickt sich nicht durch die App, dafür eignen sich UI-Tests im Testbefehl.
+- **Pull Request:** Knopf am freigegebenen Auftrag. Braucht `gh`.
+- **Wochenbericht:** unter Auswertung und über Telegram.
+
+## Lernen und Mitdenken
+
+- **Aus Rückmeldungen lernen:** Änderungswünsche und der Grund beim Verwerfen gehen als Rückmeldung ins Projekt. Die letzten zehn bekommt jede KI mit. Unter Projekte lassen sie sich zur festen Regel machen oder vergessen.
+- **KI-Zeugnis** (Dashboard): wie oft du die Arbeit einer KI gleich freigegeben, geändert oder verworfen hast, je Auftragsart. Unter Agenten wählt «Wer es am besten kann» danach aus.
+- **Schätzung vor dem Start:** Dauer und Kontingent ähnlicher Aufträge. Erst ab drei Vergleichen, sonst steht nichts da.
+- **Rückfragen:** Ist ein Auftrag unklar, fragt der Planer höchstens dreimal nach und wartet. Nachts entscheidet er selbst.
+- **Grosse Aufträge teilen:** Der Planer schlägt Teile vor. «Doch in einem Stück» baut alles zusammen.
+- **Projekt kennenlernen** (Projekte): Eine KI liest das Projekt einmal und schreibt eine Übersicht, die du ändern kannst.
+- **Zwei KIs beraten:** Vorschlag, Gegenrede, dann entscheidet eine dritte. Mit nur einer bereiten KI übernimmt diese alle Seiten.
+- **Skills:** unter Verbindungen steht, wie oft ein Skill zu einer direkten Freigabe geführt hat. Schwache werden seltener gewählt. Aus einem fertigen Auftrag entsteht mit «Skill daraus machen» ein Entwurf, der erst nach deinem Speichern gilt.
+- **Rückgängig:** nimmt eine Freigabe zurück. Ist sie schon im Hauptzweig, entsteht ein Gegen-Auftrag, der wieder auf deine Freigabe wartet.
+
+## So läuft ein Auftrag
+
+Vorbereiten, Planen, (bei Design: Gestalten), Programmieren, Analysieren, Code prüfen, Testen, Bildschirmfoto, (bei Design: RED UI), Bericht, **deine Freigabe**.
+
+- Jeder Auftrag bekommt einen eigenen Arbeitsordner und einen Branch `red-loop/<nummer>`, ausgehend vom letzten Commit deines Projekts. Deine offenen, nicht gespeicherten Änderungen sind dort nicht enthalten.
+- Rote Tests gehen zurück an die Fehlerbehebung, höchstens dreimal. Danach steht der Auftrag auf «Fehler». Findet die KI nichts zu ändern, stoppt er sofort.
+- Die Freigabe pusht genau den angezeigten Stand auf den eigenen Branch, nie auf `main`. Ein Pull Request entsteht nur, wenn du den Knopf drückst.
+- Fehlt Codex oder Claude Pro, wird deren Prüfung übersprungen und das steht im Bericht.
+- Standard sind zwei Aufträge gleichzeitig, aber nur einer pro Projekt. Einstellbar von 1 bis 3.
+- **Pause** wirkt nach dem laufenden Schritt, **Stopp** sofort.
+
+## Nachts arbeiten
+
+Aufträge mit «Erst nachts» laufen im eingestellten Zeitfenster (Standard 22:00 bis 06:00). Danach kommt eine Zusammenfassung über Telegram. Ein beim Ende des Fensters laufender Auftrag wird fertig bearbeitet. Bei einem Limit bleibt der Stand erhalten. Nennt die KI eine Uhrzeit, geht es danach von selbst weiter, sonst über «Fortsetzen».
+
+Der Mac muss eingeschaltet, am Strom und offen sein, das Terminal-Fenster auch. RED Loop verhindert den Ruhezustand, solange gearbeitet wird. Bei geschlossenem Deckel schläft der Mac trotzdem.
+
+Auf Wunsch übernimmt der Nachtlauf offene GitHub-Issues mit dem Label `red-loop` (braucht die GitHub CLI `gh`).
+
+## Aufträge ordnen
+
+Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fertig, Archiv.
+
+- **Reihenfolge:** wartende Aufträge am Griff ziehen, mit Maus, Finger oder Pfeiltasten. Wer von Hand weiter hinten steht, gilt nicht mehr als dringend.
+- **Mehrere freigeben:** Häkchen setzen, dann «freigeben». Das geht nur bei bestandenen Tests und ohne Warnung. Alles andere willst du einzeln ansehen.
+- **Suche:** findet Wörter in Titel, Text und Berichten, auch im Archiv.
+- **Weitere Angaben** beim neuen Auftrag, später unter «Ordnen»: Etiketten, Termin mit Erinnerung am Tag davor und am Tag selbst, Checkliste für die KI, Start nach einem anderen Auftrag, zweites Projekt. Beim zweiten Projekt entstehen zwei Aufträge nacheinander, der zweite bekommt Bericht und Änderungen des ersten.
+- **Eigene Vorlagen:** aus jedem Auftrag, sie stehen oben unter «Vorlagen».
+- **Archiv:** Fertiges wandert nach 30 Tagen dorthin, einstellbar. Gelöscht wird nichts.
+
+## Schnell und stabil
+
+- **Betroffene Tests zuerst:** Bei `node --test`, Vitest, Jest und pytest laufen zuerst die Tests, welche die Änderung betreffen. Sind sie rot, geht es sofort an die Korrektur. Sind sie grün, laufen danach immer alle. Für andere Programme steht im Projekt ein eigener Befehl mit `{dateien}`.
+- **Pakete teilen:** `npm ci` und Ähnliches laden einmal, danach wird kopiert, solange die Sperrdatei gleich bleibt. Projekte mit eigenen Einrichtungs-Skripten oder Unterprojekten richten sich immer ganz ein.
+- **Speicherplatz:** Unter 5 GB kommt eine Warnung, unter 1 GB warten neue Aufträge. Unter Einstellungen zeigt «Nachsehen», was weg kann. Offene Arbeit gehört nie dazu.
+- **Kaputte Dateien:** Nach einem Stromausfall holt RED Loop den letzten guten Stand aus der täglichen Sicherung, pausiert alles und lässt die kaputte Datei daneben liegen.
+- **Fehlerbericht:** unter Einstellungen. Namen, Pfade, Adressen und Schlüssel sind entfernt, gesendet wird nichts. Lies ihn trotzdem kurz durch.
+
+## Aussehen und Rundgang
+
+**Sprache:** Unter Einstellungen, Aussehen auf «English» stellen. Übersetzt ist die Bedienung. Meldungen vom Programm und Antworten der KIs bleiben auf Deutsch.
+
+Unter «Einstellungen», «Aussehen» wählst du Hell oder Dunkel, eine von fünf Farben und die Schriftgrösse. «Kompakt» zeigt mehr auf einen Blick, «Hoher Kontrast» macht Linien und Schrift kräftiger, «Einfache Ansicht» blendet Whiteboard, Agenten, Netzwerk und Protokoll aus. Alles gilt sofort und nur auf diesem Gerät. Rot für Fehler bleibt in jeder Farbe rot.
+
+Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der Einrichtung und jederzeit mit «Rundgang starten». Der Roboter winkt, nickt, jubelt oder schüttelt den Kopf, wenn ein Auftrag seinen Stand ändert. Bei «weniger Bewegung» im System bleibt er ruhig.
+
+## Kalender, Vergleich und Code-Stadt
+
+- **Kalender** (Seite «Aufträge»): was fertig wurde, was fällig ist und welche Zeitpläne kommen.
+- **Projekte im Vergleich** (Dashboard): Quote, Tests, KI-Zeit, Kontingent, Kosten und gesparte Zeit. Bei «Ziel und Kosten» trägst du dein Wochenziel, den Preis deiner Abos und die Minuten ein, die du selbst gebraucht hättest. Die Kosten verteilen sich nach Arbeitszeit. Die gesparte Zeit ist eine Schätzung aus deiner Zahl.
+- **Reichweite:** für wie viele Aufträge das Kontingent noch reicht. Steht erst da, wenn eine KI mindestens drei Aufträge mit gemessenem Verbrauch gemacht hat.
+- **Code-Stadt** (Projekt öffnen): jedes Haus ist eine Datei, je grösser, desto höher. «Zeitreise» zeigt, wie das Projekt gewachsen ist. Ein Klick öffnet die Datei.
+- **Als PDF:** Berichte öffnen das Druckfenster. Dort «Als PDF sichern» wählen.
+- **Als Tabelle:** Aufträge und Schritte als CSV für Excel oder Numbers.
+
+## Whiteboard: besondere Karten, Verlauf und Abspielen
+
+Unter «Mehr» liegen Karten, die keine KI brauchen:
+
+- **Warte auf mein Ja** hält den Ablauf an und zeigt, was davor herauskam. Bei Nein werden die Karten dahinter ausgelassen, oder der Nein-Weg einer Bedingung läuft.
+- **Web-Anfrage** holt oder sendet Daten. Erste Zeile `GET https://…`, darunter Kopfzeilen, nach einer Leerzeile der Inhalt. Sperrt ein Projekt das Internet, bleibt auch diese Karte gesperrt. Schreib keine Passwörter hinein, die Karte wird mit der Tafel gespeichert.
+- **E-Mail-Entwurf** legt nur einen Entwurf an. RED Loop sendet nie selbst, das machst du im Mailprogramm.
+- **Andere Tafel** startet alle KIs einer anderen Tafel, höchstens dreimal ineinander.
+
+`$EINGABE` setzt das Ergebnis der Karten davor ein. PDF lassen sich wie Bilder auf die Tafel ziehen, Ollama und LM Studio können sie nicht lesen.
+
+Ändern zwei Geräte dieselbe Tafel, werden beide Stände zusammengeführt. Haben beide dasselbe Feld geändert, gilt die spätere Speicherung. «Verlauf» merkt sich bis zu 40 Stände. «Letzten Lauf abspielen» zeigt der Reihe nach, was wann lief, «Als Bild speichern» macht ein PNG.
+
+## Modelle, zweite Prüfung und Dokumente
+
+- **Weitere KIs:** Gemini (mit der Google-Anmeldung der Gemini CLI) und LM Studio. LM Studio liest nur und beantwortet Fragen. Beide sind nach ihrer Beschreibung gebaut, aber noch nicht mit dem echten Programm geprüft.
+- **Modell pro Rolle** (Seite «Agenten»): zum Beispiel `opus` für den Planer und `sonnet` für den Tester. Leer heisst Standard.
+- **Zweitprüfer:** Ändert ein Auftrag Anmeldung, Zahlung, Schlüssel oder Datenbank, liest vor den Tests eine KI eines anderen Anbieters mit. Weitere Stellen trägst du beim Projekt unter «Schutz und Aufbau» ein.
+- **Drei Lösungen:** Unter «Mehr» bei «Lösungen» wählen. Fehlt eine KI, löst dieselbe die Aufgabe ein zweites Mal bewusst anders.
+- **Anweisungen vergleichen:** zwei Texte, sonst alles gleich.
+- **Wie sicher ist die KI?** Steht bei jedem gebauten Auftrag, mit Grund. Das ist ihre eigene Einschätzung, kein Test.
+- **Einfach erklären:** Was ändert sich in der App, ohne Fachwörter.
+- **Meine Dokumente** (Seite «Projekte»): PDF, Texte und Tabellen ablegen, dann im Chat «Meine Dokumente» wählen. Beantwortet eine KI im Netz die Frage, gehen die gelesenen Dokumente dorthin. Mit Ollama oder LM Studio bleibt alles auf dem Rechner, PDF können diese aber nicht lesen.
+- **KI-Stunden pro Woche:** Ist die Grenze eines Projekts erreicht, warten seine Aufträge. Dringende und lokale laufen weiter.
+- **Lokale KI schont den Rechner:** Pause bei Akku, Spiel im Vollbild und Hitze. Aufträge an Claude oder Codex laufen weiter.
+
+## Code-Qualität
+
+Projekt öffnen, «Code prüfen». Das rechnet auf deinem Rechner und braucht keine KI.
+
+- Doppelter Code, schwer verständliche Funktionen, vermutlich Unbenutztes, alte TODO und ein Netz, das zeigt, welche Datei welche benutzt.
+- **Aufbau-Regeln:** `ui -> datenbank` heisst, «ui» darf «datenbank» nicht benutzen. Neue Verstösse muss die KI beheben, alte bleiben liegen.
+- **Testabdeckung messen:** welche Zeilen die Tests nie ausführen und wo die Zeit bleibt. Geht mit Tests, die in Node laufen.
+- **Speicherlecks suchen:** drückt auf der Startseite in sechs Runden dieselben Knöpfe und misst nach jeder Runde.
+- **Datenbank-Umbau proben:** kopiert die SQLite-Datei, führt den Befehl zweimal aus und vergleicht. Der Befehl findet die Kopie in `$RED_LOOP_DB`.
+
+## Pull Requests und Versionen
+
+Projekt öffnen, Abschnitt «Auf GitHub». Braucht die angemeldete GitHub CLI.
+
+- **Rote Prüfung beheben, Anmerkungen bearbeiten, Konflikte lösen:** Der Auftrag arbeitet auf dem Stand des Pull Requests. Hochgeladen wird auf dessen Branch, aber erst nach deiner Freigabe. Bei fremden Repos und beim Hauptbranch geht es nicht.
+- **Antworten senden:** Die KI schreibt zu jeder Anmerkung eine Antwort. Sie gehen erst auf Knopfdruck hinaus, unter deinem Namen.
+- **Issues ordnen:** schlägt vorhandene Labels vor und nennt doppelte. Gesetzt wird auf Knopfdruck, geschlossen nie.
+- **Neue Version:** schreibt aus den Commits, was neu ist, und legt auf GitHub einen Entwurf an. Veröffentlichen musst du ihn dort selbst.
+- **Alte Branches:** nur solche, die RED Loop angelegt hat. Übernommene sind vorgewählt.
+- **GitLab:** Hochladen und der Link zum Merge Request gehen. Der Rest braucht GitHub.
+- **Tafel** (Seite «Aufträge»): alle Aufträge nach Stand in Spalten.
+
+## Telegram
+
+Bei `@BotFather` einen Bot anlegen, dem Bot eine Nachricht schreiben und Schlüssel sowie Chat-Nummer in den Einstellungen eintragen. Nur dieser Chat darf steuern: `/status`, `/pause`, `/weiter` und der Freigabe-Knopf. Keinen Gruppenchat eintragen, dort könnten alle freigeben. Berichte enthalten Auftrag, Zusammenfassung und Bildschirmfoto und laufen über Telegrams Server.
+
+## iPhone
+
+Der Server ist nur auf dem Mac selbst erreichbar. Fürs iPhone eignet sich ein privater Tunnel wie Tailscale auf beiden Geräten:
+
+```bash
+tailscale serve --bg 7878
+```
+
+Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone» eintragen, die Adresse auf dem iPhone öffnen und den Zugangsschlüssel aus dem Terminal-Link einfügen. Nicht öffentlich freigeben: Wer den Schlüssel hat, kann auf dem Mac Aufträge starten.
+
+- **Mitteilungen:** RED Loop in Safari öffnen, «Teilen», «Zum Home-Bildschirm», von dort starten und unter Einstellungen einschalten. Der Text ist bis zum Gerät verschlüsselt. Ein Tipp öffnet den Auftrag.
+- **Siri, Kurzbefehle und Widget:** brauchen einen eigenen Schlüssel aus den Einstellungen. Er kann den Stand lesen, Aufträge anlegen und pausieren. Freigeben darf er erst, wenn du es unter «iPhone» einschaltest. Die Schritte stehen dort. Das Widget läuft in der App Scriptable.
+- **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion steht dafür «An RED Loop geben» im Menü «⋯» der Seite (Branch `claude/red-loop-knopf`, noch nicht auf `main`). Für einzelne Textstellen gibt es das Lesezeichen unten.
+- **Bildschirmfoto teilen:** Die Schritte für den Kurzbefehl stehen in den Einstellungen. Danach im Teilen-Menü wählen, und aus dem Bild wird ein Auftrag.
+- **Lesezeichen «An RED Loop»** (Einstellungen): Text in Redion oder auf irgendeiner Seite markieren, Lesezeichen drücken. RED Loop öffnet sich mit dem Text als Auftrag.
+
+## Begleiter-Apps
+
+Alle brauchen die private Adresse und den Schlüssel aus «Siri, Kurzbefehle und Widget».
+
+**Freigeben vom Handy** ist aus. Du schaltest es in den Einstellungen unter «iPhone- und Android-App dürfen freigeben» ein. Dann fragt das Handy vor jeder Freigabe nach Gesicht, Finger oder Code. Diese Abfrage macht das Handy, nicht der Server: Wer den Schlüssel kennt, könnte dann ebenfalls freigeben.
+
+- **iPhone, iPad und Apple Watch:** `hub/companion/ios/RedLoopHub.xcodeproj` in Xcode 16 oder neuer öffnen, bei allen Zielen dein Team wählen, Gerät anstecken, starten.
+  - Aufträge öffnen, Änderung lesen, Rückfragen beantworten, nach links oder rechts wischen
+  - Auftrag tippen, sprechen oder mit Foto geben. Ohne Verbindung wartet er auf dem Gerät und geht später raus
+  - Widget, Kontrollzentrum (ab iOS 18), Siri, Teilen, Live-Anzeige und ein Fokus-Filter, der RED Loop pausiert
+  - Die Watch fragt über das iPhone, hat keinen eigenen Schlüssel und zeigt den Stand auch auf dem Zifferblatt
+- **Live-Anzeige:** Ohne Push-Schlüssel erneuert sie sich nur, solange die App offen ist. Mit einem Schlüssel von developer.apple.com (Einstellungen, «Apple-Konto») schickt RED Loop den Stand über Apple. Dabei gehen Titel und Projekt des Auftrags an Apple. Die Mitgliedschaft im Entwicklerprogramm kostet 99 Dollar im Jahr.
+- **Android** (ab Version 10) und **Wear OS:** `hub/companion/android` in Android Studio öffnen und starten, oder die fertige Testdatei `app-debug.apk` aus dem Lauf «RED Loop companion apps» auf GitHub laden. Kann dasselbe, dazu Knöpfe im Widget und in der Mitteilung, eine Schnelleinstellung für Pause und zwei Spalten auf dem Tablet. Im Hintergrund schaut Android nur etwa alle 15 Minuten nach.
+- **Play Store:** Texte, Bilder und Antworten zum Datenschutz liegen in [play-store.md](play-store.md).
+
+## Geführte Einrichtung
+
+Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und erstes Projekt. Später öffnest du es unter
+**Einstellungen → Einrichtungs-Check → Schritt für Schritt**.
+
+- **Installieren** lädt ein fehlendes Programm (Git, Claude Code, Codex, Ollama, GitHub CLI oder ein Modell). RED Loop kennt dafür
+  nur feste Befehle, zeigt sie vorher an und führt nie etwas aus, das aus dem Browser kommt. Auf dem Mac braucht es für Ollama und
+  die GitHub CLI Homebrew.
+- **Anmelden** öffnet auf dem Rechner ein Terminal-Fenster. Die Anmeldung selbst machst immer du.
+
+## Schutz
+
+- **Rechte pro Projekt** (Projekte): Code ändern, Befehle ausführen, Internet, verbundene Apps, GitHub. Ohne «Code ändern» gehen nur
+  Fragen und Prüfungen. Ohne GitHub bleibt Freigegebenes als Branch auf dem Rechner.
+- **Neue Pakete:** Vor den Tests prüft RED Loop jedes neue npm- und Python-Paket. Gibt es den Namen nicht, ist es jünger als 30 Tage,
+  wird es kaum benutzt, heisst es fast wie ein bekanntes oder führt es beim Installieren Befehle aus, wartet der Auftrag auf dein Ja.
+  Dafür fragt es nur den Namen bei npm oder PyPI ab. Auffälliges findet es, eine Garantie ist es nicht.
+- **Viele gelöschte Dateien:** Ab acht Dateien, oder ab drei, wenn es 15 % des Projekts sind, warnt RED Loop und fragt vor der Freigabe nach.
+- **Not-Stopp** hält alles sofort an, auch mitten in einem Schritt: auf der Übersicht, in der Suche, per Telegram mit `/stopp` und am
+  iPhone als Kurzbefehl (POST `/kurz/stopp`). Aufträge lassen sich danach fortsetzen.
+
+## Klügere KI
+
+- **Im Code suchen** (Projekte): Frag in normalen Worten. Nach Wörtern geht es immer, auch deutsch gefragt und englisch geschrieben.
+  Nach Bedeutung sucht es, sobald Ollama ein Such-Modell hat (`ollama pull nomic-embed-text`). Alles bleibt auf deinem Rechner.
+  Planer und Recherche bekommen passende Stellen von selbst.
+- **Dein Stil:** Eine KI liest deine eigenen Commits und merkt sich, wie du schreibst. Danach schreiben die KIs so.
+- **Schuldigen Commit suchen:** Sind Tests rot, testet RED Loop ältere Stände, bis klar ist, welcher Commit es war.
+- **Fehlende Tests schreiben:** Die KI darf nur Testdateien ändern. Danach baut RED Loop kleine Fehler in den Code ein und meldet, wie
+  viele die neuen Tests bemerken (für JavaScript und TypeScript).
+- **Grosse Umbauten:** Einen Vorschlag kannst du auf mehrere Nächte verteilen, ein bis drei Teile pro Nacht.
+- **Eigene Rollen** (Agenten): Du schreibst, worauf geachtet werden soll. Die Rolle liest jede Änderung, Mängel werden behoben.
+- **Schätzung:** Solange es zu wenige gleiche Aufträge gibt, zählt RED Loop die bisherigen Zeiten der einzelnen Schritte zusammen.
+
+## Apps durchklicken
+
+**Web-Apps:** RED Loop öffnet jede Seite, füllt Felder aus, drückt Knöpfe und schickt harmlose Formulare ab. An fremde Server sendet es dabei nichts.
+Es meldet tote und verdeckte Knöpfe, Fehler im Code, zu blassen Text, fehlende Beschriftungen, unsichtbaren Tastatur-Fokus und Felder,
+die fremdes HTML durchlassen. Die Ladezeit misst es drei Mal und warnt, wenn sie deutlich länger wird als sonst. Dazu gibt es ein kurzes Video.
+Ist Firefox installiert, werden die Seiten auch dort geöffnet, am Mac auch in Safari. Safari braucht einmal: Einstellungen, Entwickler,
+«Entfernte Automation erlauben».
+
+**iPhone-Apps** (Mac mit Xcode): Trage unter Projekte das Xcode-Schema ein. Ein kleiner Test von RED Loop bedient die App im Simulator.
+An deinem Projekt ändert sich nichts.
+
+**Android-Apps** (mit Android Studio): Liegt im Projekt ein `gradlew`, baut RED Loop die App, spielt sie auf den laufenden Emulator oder das
+angeschlossene Handy und drückt jeden Knopf. Es meldet Abstürze, zu kleine Knöpfe und Knöpfe ohne Namen. Erst nachgestellt geprüft, noch nicht auf einem echten Gerät.
+
+### App hart prüfen
+
+Unter Projekte bei «App hart prüfen». Nichts davon braucht eine KI.
+
+- **Härtetest:** bedient die Startseite nur mit der Tastatur, liest vor, was eine Vorlesehilfe sagt, lädt sie mit schwachem Netz und ohne Internet,
+  öffnet sie in fünf Sprachen und mit längeren Texten und tippt Unsinn in jedes Feld. Steht im Auftrag ein Name wie «Ohne Internet», läuft nur dieser Teil.
+- **Links prüfen:** geht alle Seiten durch, auf der Live-Seite, wenn eine eingetragen ist, sonst in der App. Fremde Seiten werden nur angefragt.
+- **Klick-Tests:** «Aufnehmen» öffnet die App in einem eigenen Fenster. Klick vor, was gehen muss. Mit gedrückter Alt-Taste auf einen Text klicken heisst: Das muss
+  da stehen. Danach «Aufnahme fertig». «Alle abspielen» klickt alles nach und zeigt, wo es klemmt. Passwörter werden nie aufgenommen. Jeden Test gibt es auch als Playwright-Datei.
+- **Live-Seite:** RED Loop schaut alle fünf Minuten nach und meldet sich beim zweiten Fehler nacheinander, wenn sie wieder geht und zwei Wochen bevor das Zertifikat abläuft. Das geht nur, solange der Rechner läuft.
+
+## Whiteboard: Schleifen, Skripte, GitHub, Probelauf
+
+- **Wiederholen:** Jede KI-Karte kann bis zu fünf Runden laufen, bis die Tests bestehen, ein Wort im Bericht steht oder eine KI Ja sagt.
+- **Skript:** Führt deinen eigenen Befehl aus, ohne KI. `$RED_LOOP_IN` ist eine Datei mit dem Ergebnis der Karte davor. Was du in
+  `$RED_LOOP_OUT` legst, erscheint als Datei beim Auftrag. Es läuft wie die Tests in der Sandbox.
+- **Auslöser GitHub:** Neues Issue, neuer Pull Request oder rote Tests. Issues und Pull Requests zählen nur von Leuten mit Schreibrecht.
+- **Probelauf:** Zeigt Reihenfolge, Dauer und alles, was noch fehlt. Er startet nichts.
+- **Als Datei:** Speichert die Tafel ohne Bilder, Aufträge und Pfade. Beim Öffnen entsteht immer eine neue Tafel, und nichts läuft los.
+
+## Neue App, Lernen, Vorlagen-Pakete und Spiel
+
+- **Neue App:** Unter Projekte auf «Neue App». Ein Satz genügt. RED Loop legt Ordner und Git an und gibt den ersten Auftrag. Auf GitHub kommt nichts.
+- **Nach einem Bild bauen:** Ein Bild anhängen. Danach fotografiert RED Loop das Ergebnis in derselben Breite, misst Farben und Aufteilung und lässt eine KI beides vergleichen. Weicht es ab, wird nachgebessert. Braucht Chrome.
+- **Daraus lernen:** In jedem Auftrag mit Änderungen. Eine KI erklärt an deinem eigenen Code, was passiert ist, und stellt drei Fragen.
+- **Vorlagen-Pakete:** Fertige Vorlagen zu einem Thema, dazu eigene als Datei speichern und von anderen öffnen. Neue Pakete liegen in `hub/vorlagen`.
+- **Vier gewinnt:** In der Suche «Vier gewinnt». Du gegen eine KI, oder zwei KIs gegeneinander. Jeder Zug ist eine kleine Anfrage.
+
+## Auf einem Linux-Server
+
+RED Loop kann auch auf Red Home laufen, dann arbeitet es weiter, wenn dein Rechner aus ist. Auf dem Server, als normaler Benutzer:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Redurbabat/RED-Loop/main/hub/installer/server.sh
+```
+
+```bash
+bash server.sh
+```
+
+Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört auch dort nur auf den eigenen Rechner. Das Skript zeigt, wie du über SSH oder Tailscale darauf kommst. Der Befehl oben geht erst, wenn alles auf `main` ist. Entfernen: `bash server.sh --weg`. Mac- und iPhone-Teile gibt es auf Linux nicht, und **eine Sandbox für Tests auch nicht**.
+
+## Update und Symbol neben der Uhr
+
+- **Update** (Einstellungen): «Nach Updates suchen» zeigt, was neu ist. «Jetzt aktualisieren» startet den neuen Stand zuerst probeweise in einem eigenen Ordner. Nur wenn das klappt, wird umgeschaltet und neu gestartet. Geänderte Dateien und eigene Commits werden nie überschrieben, und während ein Auftrag läuft, geht es nicht.
+- **Symbol:** Farbe und Text zeigen den Stand. Im Menü: Dashboard, Pause, Not-Stopp, Beenden. Es hat einen eigenen Schlüssel, der nur dafür gilt und beim Beenden verfällt.
+
+## Zweiter Rechner
+
+Mac und Windows arbeiten zusammen. Beide brauchen RED Loop und eine private Adresse (siehe iPhone, Tailscale). Unter Einstellungen «Zweiter Rechner» zeigt der eine einen Code an, der andere gibt ihn ein.
+
+- **Ein Dashboard:** Die Übersicht zeigt Stand und Aufträge des anderen Rechners, mit Pause und Stopp. Freigeben geht nur dort, wo der Auftrag liegt.
+- **Aufträge schicken:** Unter «Optionen» wählst du «Auf diesem Rechner», «Wer frei ist» oder den anderen. Das Projekt muss auf beiden eingetragen sein. Der genaue Stand reist mit, auch wenn er noch nicht auf GitHub ist. Aufträge mit Bildern bleiben hier.
+- **Abgleich:** Regeln, Wissen und Stil je Projekt, eigene Rollen, KI-Wahl und Zeiten. Das Neuere gilt. Befehle, Rechte, Zugänge und Internet-Regeln bleiben auf jedem Rechner für sich. Laufende Aufträge werden angezeigt, aber nicht kopiert.
+- **iPhone-Apps vom Windows-PC:** Der Mac baut genau diesen Stand und schickt Bilder und Funde zurück.
+- **Ollama teilen:** Der schwächere Rechner lässt auf dem stärkeren rechnen. Modelle laden oder löschen kann er dort nicht.
+
+Der andere Rechner hat einen eigenen Schlüssel. Er kann hier Aufträge anlegen, pausieren und stoppen, aber nichts freigeben, löschen oder an Zugängen ändern.
+
+## Inhalte und Berichte
+
+- **Gespräch:** Der Knopf mit der Welle im Assistenten hört zu, schickt die Frage ab, liest die Antwort vor und hört wieder zu. Gibt es nur in Browsern mit Spracherkennung.
+- **Bilder malen:** Die KI schreibt die Beschreibung, das Bild entsteht auf deinem Rechner mit Draw Things oder Stable Diffusion (Einstellungen, «Malprogramm für Bilder»).
+- **Vorschauvideo:** aus den Bildern der App, mit weichen Übergängen. MP4 braucht `ffmpeg`.
+- **Übersetzen:** Sprachdateien der App. Fehlende Schlüssel und Platzhalter prüft RED Loop selbst.
+- **Webseite:** eine fertige Seite auf Deutsch und Englisch, mit Bildern der App und dem Link in den App Store.
+- **Neuigkeiten:** Text für den App Store aus den Änderungen seit der letzten Version.
+- **Bewertungen:** liest die Bewertungen aus fünf App Stores und schlägt Aufträge vor. Braucht die Nummer der App (Projekte).
+- **Abstürze:** sammelt Berichte aus Xcode und TestFlight, fasst gleiche zusammen und schlägt Aufträge vor. TestFlight braucht einen Schlüssel von App Store Connect.
+- **Präsentation:** als PowerPoint zum Bearbeiten, als PDF und als Webseite zum Vorführen, mit Notizen und Bildern der App.
+- **Beiträge für soziale Netze:** drei Vorschläge für X, Instagram, LinkedIn und TikTok samt Bildern in zwei Grössen. Veröffentlicht wird nie etwas.
+- **Newsletter:** als Webseite, Text und E-Mail-Entwurf. Name, Adresse und Abmelde-Link trägst du selbst ein.
+- **Hilfe-Seite:** Fragen und Antworten aus dem echten Code, mit Suche, in einer einzigen Datei.
+- **Anleitung mit Bildern:** entsteht aus deinen Klick-Tests, ohne KI. Jeder Schritt zeigt, wo man klickt.
+- **Pressemappe:** Pressetext auf Deutsch und Englisch, Fakten, Bilder und Logo in einer ZIP-Datei.
+- **Logo in allen Grössen:** Webseite, iPhone, Android, Vorschaubild, dazu schwarz, weiss und auf Farbe. Ohne KI.
+- **Sprecherstimme:** mit der Stimme deines Rechners, dazu passende Untertitel. «Wörtlich: …» spricht genau diesen Text. MP3 braucht `ffmpeg`.
+- **Untertitel:** aus einem Text oder aus einem Video im Projekt, auf Wunsch übersetzt. Zum Zuhören braucht es `ffmpeg` und `whisper-cli` mit einem Modell in `~/.red-loop/whisper`. Alles bleibt auf deinem Rechner.
+- **Bewertungen beantworten:** schreibt Entwürfe. Mit einem Schlüssel von App Store Connect schickst du jede einzeln ab.
+- **Monatsbericht:** am Ersten unter Auswertung und über Telegram.
+
+Vorschläge starten nie von selbst, du bestätigst sie zuerst.
+
+## Bildvergleich
+
+Gibt es Bilder von vorher und nachher, misst RED Loop, wie viel Prozent anders sind, und umrahmt die geänderten Stellen rot.
+Der Design-Kontrolleur bekommt die Zahlen dazu und achtet auf Änderungen, die nicht zum Auftrag gehören.
+
+## KI-Wahl
+
+Steht eine Rolle auf «Automatisch», nimmt RED Loop die KI mit der besseren Erfolgsquote bei dieser Art von Auftrag. Zuerst zählen nur
+deine Noten in diesem Projekt, bei weniger als drei pro KI alle Projekte. Ist der Abstand klein, entscheidet das freie Kontingent.
+
+## Mac-App
+
+Der Installer baut sie, wenn Xcode 16 und macOS 14 oder neuer da sind. Sonst gibt es wie bisher eine kleine App, die den Browser öffnet.
+
+- **Eigenes Fenster:** startet RED Loop, falls es nicht läuft. Das Symbol im Dock zeigt, wie viel auf dich wartet.
+- **Kürzel überall:** ⌃⌥R öffnet ein kleines Fenster für einen Auftrag. Umstellen in den Einstellungen der App.
+- **Dienste:** Text in irgendeiner App markieren oder im Finder eine Datei oder einen Ordner wählen, Rechtsklick, «Dienste», «An RED Loop senden». Abgeschickt wird erst, wenn du es bestätigst.
+- **Widget** für Schreibtisch und Mitteilungszentrale. Es zeigt den Stand, den die App zuletzt gesehen hat.
+- **Kurzbefehle und Siri:** Auftrag geben, Stand abfragen, Pause, Not-Stopp.
+
+Die App spricht mit einem Schlüssel, der nur gilt, solange RED Loop läuft. Er darf Stand, Auftrag, Pause und Stopp, nicht freigeben.
+
+**Mit Homebrew** statt Installer:
+
+```bash
+brew tap redurbabat/red-loop https://github.com/Redurbabat/RED-Loop
+```
+
+```bash
+brew install --HEAD red-loop
+```
+
+```bash
+brew services start red-loop
+```
+
+Das geht erst, wenn dieser Stand auf `main` ist.
+
+## Programme für Windows und Mac prüfen
+
+Unter Projekte im Block «Programm für Windows oder Mac» die Startdatei und den Baubefehl eintragen. RED Loop startet das Programm, drückt die sichtbaren Knöpfe, meldet Abstürze und tote Knöpfe und macht Bilder. Knöpfe wie «Löschen» oder «Senden» lässt es aus. Auf dem Mac braucht das einmal die Erlaubnis «Bedienungshilfen» und «Bildschirmaufnahme».
+
+## Windows
+
+**Mit Installationsprogramm:** `RED-Loop-Setup.exe` aus dem Lauf «RED Loop setup for Windows» auf GitHub laden. Es braucht keine Admin-Rechte und steht danach unter «Installierte Apps». Beim Entfernen bleiben Aufträge und Einstellungen in `.red-loop` liegen. Ohne eigenes Zertifikat warnt Windows vor dem Start. Mit den Geheimnissen `WINDOWS_CERT_PFX` und `WINDOWS_CERT_PASS` auf GitHub wird die Datei signiert.
+
+Von Hand:
+
+1. Node.js 22 oder neuer von nodejs.org und Git für Windows installieren. Git bringt die Shell mit, in der Testbefehle laufen. Darum gehen `&&`, `$PORT` und Anführungszeichen gleich wie auf dem Mac.
+
+```powershell
+winget install --id Git.Git -e
+```
+
+2. Doppelklick auf `RED-Loop-Windows.cmd`. Das Fenster offen lassen, solange RED Loop laufen soll. Warnt Windows vor der Datei, auf «Weitere Informationen» und «Trotzdem ausführen» drücken.
+3. Unter Einstellungen den Einrichtungs-Check starten. Er zeigt zu jedem fehlenden Punkt den passenden Befehl.
+4. Claude Pro in PowerShell anmelden:
+
+```powershell
+$env:CLAUDE_CONFIG_DIR="$HOME\.claude-pro"; claude auth login
+```
+
+Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `"C:/Users/name/x"`.
+
+- **Gleich wie auf dem Mac:** Aufträge, Whiteboard, Dashboard, lokale KI, Bilder, Web-Apps durchklicken (mit Chrome oder Edge), Mitteilungen, automatischer Start, Wachhalten und verschlüsselte Zugänge (mit dem Windows-Konto).
+- **Bestätigen:** mit Windows Hello statt Touch ID.
+- **Sandbox unter Windows:** Testbefehle laufen auf der Stufe «Niedrig», wie Webseiten im Browser. Sie schreiben nur in ihren Arbeitsordner. Dafür legt RED Loop einmal eine Kopie der Unix-Programme von Git an (`~/.red-loop-git`, rund 100 bis 200 MB), sonst stört ein offenes Git Bash. Beim ersten Mal bekommen `~/.red-loop`, `.ssh`, `.claude`, `.codex`, `.aws` und die GitHub-Anmeldung eine Marke, die nur Programmen dieser Stufe das Lesen verbietet. Für dich ändert sich nichts.
+- **Internet-Sperre unter Windows:** Befehle bekommen einen Umweg-Server, der alles Unerlaubte ablehnt. Programme, die ihn übergehen, kommen trotzdem ins Netz. Eine echte Sperre gibt es nur in WSL.
+- **WSL:** Pro Projekt einschaltbar. Befehle laufen dann in Linux, sehen nur ihren Arbeitsordner und bei «zu» gar kein Internet.
+- **Rechtsklick im Explorer** und **Sprungliste** der Taskleiste: Ordner an RED Loop geben, neuer Auftrag, Pause. An und aus in den Einstellungen.
+- **Outlook-Kalender:** unter Verbindungen. Braucht das klassische Outlook, das neue lässt keine Programme zu.
+- **Nach dem Ruhezustand** geht ein abgebrochener Auftrag von selbst weiter.
+- **Gibt es unter Windows nicht:** Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
+
+## Sicherheit
+
+- Die KI darf im Arbeitsordner lesen und schreiben. Claude bekommt keine Befehlszeile, Codex läuft in seiner eigenen Sandbox.
+- **Tests laufen ohne Sandbox, bis du sie einschaltest.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
+- API-Schlüssel aus der Umgebung werden nicht an die KI-Programme weitergegeben. So laufen die Abos und keine Abrechnung pro Token.
+- Bei einem Limit wird gewartet. Auf Wunsch springt der andere Anbieter ein (Claude oder Codex), nie ein zweites Konto beim selben Anbieter.
+- Aufträge, Zugangsschlüssel und Bot-Schlüssel liegen in `~/.red-loop`, nur für dein Benutzerkonto lesbar. Mit «Zugänge im Mac-Schlüsselbund schützen» sind die Schlüssel verschlüsselt, Aufträge nicht.
+- **Suche nach Schlüsseln:** Vor jeder Freigabe wird die ganze Änderung nach Passwörtern und Zugangsschlüsseln durchsucht. Ein Fund hält das Hochladen an, bis du es ausdrücklich bestätigst. Die Suche kennt übliche Muster, nicht jedes Passwort.
+- **Internet für Befehle:** offen, nur Paket-Server und erlaubte Seiten, oder zu. Nur zusammen mit der Sandbox. Namensauflösung (DNS) bleibt auch bei «zu» möglich.
+- **Face ID und Touch ID:** Einrichten unter `http://localhost:7878` oder unter dem Tailscale-Namen, nicht unter `127.0.0.1`. Danach braucht jede Freigabe und jeder Pull Request eine Bestätigung, auch auf dem Mac. Jede Adresse braucht ein eigenes Gerät. Entfernen geht mit dem Zugangsschlüssel aus dem Terminal.
+- **Protokoll:** wer wann was freigegeben, verworfen oder umgestellt hat. Jede Zeile hängt an der vorherigen, darum fällt eine spätere Änderung auf. Wer Zugriff auf den Mac hat, könnte die ganze Datei neu schreiben.
+- **Sicherung auf Red Home:** täglich, verschlüsselt, ein Platz pro Wochentag. Den Wiederherstellungs-Schlüssel gut aufbewahren: Ist der Mac weg, geht ohne ihn nichts. In Redion erscheinen die Sicherungen als verschlüsselte Dateien.
+
+## Stand der Prüfung
+
+Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschutz und Telegram-Logik mit Tests (`node --test tests/mac-hub*.test.mjs`), dazu Durchläufe mit echtem Claude Code: Auftrag im Browser, Whiteboard mit Test-App, Entwürfe mit Kontrolle und Claude als Nutzer des MCP-Servers. Red Home und die Sicherung dorthin sind gegen den echten Servercode geprüft, auf demselben Rechner. Face ID und Touch ID sind mit einem nachgestellten Gerät in Chromium geprüft.
+
+GitHub prüft bei jeder Änderung auf echten Rechnern: **Mac** (alle Tests, Installer, App-Start, Symbol in der Menüleiste, Dashboard in Safari), **Windows** (alle Tests, Installer, Symbol, Update, doppelter Start, Firefox), **iPhone, Apple Watch und Android** (die Begleiter-Apps werden gebaut und im Simulator fotografiert). Die iPhone-Prüfung aus «Apps durchklicken» ist im Simulator mit einer echten App gelaufen.
+
+**Noch nicht geprüft:** ein echtes iPhone, eine echte Watch und ein echtes Android-Gerät, die Live-Anzeige über Apple, Face ID, Touch ID und Windows Hello, Mikrofon und Sprache, Schlüsselbund mit Rückfrage, Internet-Sperre der Mac-Sandbox. Nicht mit den echten Diensten geprüft: **Codex, Ollama, Telegram, Pull Request über `gh`, Tailscale zwischen zwei Rechnern, Bewertungen aus dem App Store, Abstürze aus TestFlight, Draw Things, Stable Diffusion, RED-Atlas, Whisper, Antworten im App Store und Android über `adb`.** PowerPoint-Dateien sind in LibreOffice geöffnet, nicht in PowerPoint.
+
+### Geräte, Gäste und Sicherheitsbericht
+
+Unter Einstellungen steht der **Sicherheitsbericht**. «Jetzt prüfen» sucht bekannte Lücken in Paketen (`npm audit`, `pnpm audit` oder `pip-audit`), strenge Lizenzen und Schlüssel im Code. Dafür gehen die Paketnamen an das öffentliche Verzeichnis, sonst nichts. Ist das Internet im Projekt gesperrt, fällt dieser Teil aus.
+
+- **Geräte:** Jedes Gerät hat seinen eigenen Zugang und lässt sich einzeln abmelden. Nach 45 Tagen ohne Besuch meldet RED Loop es selbst ab. Beim ersten Start nach dem Update müssen sich alle Geräte einmal neu anmelden.
+- **Team:** Beim Einladen wählst du: ansehen, Aufträge geben, oder Aufträge geben und freigeben. Aufträge anderer laufen auf deinem Rechner und mit deinen KI-Konten, und eine KI kann im Projekt alles lesen. Lade nur Leute ein, denen du vertraust. Einstellungen, Schlüssel, Verbindungen und Pull Requests bleiben bei dir.
+- **Gäste** sehen Aufträge, Tafeln und Auswertung, auch die Änderungen in einem Auftrag. Ändern können sie nichts, und Schlüssel, Einstellungen und Dateien sehen sie nicht. Der Link gilt einmal und einen Tag, der Zugang danach eine Woche.
+- **Zwei Freigaben:** Im Projekt einschaltbar. Dann müssen zwei verschiedene Geräte denselben Stand freigeben. Wer das Projekt ändern darf, kann diese Regel auch wieder ausschalten. Es steht dann im Protokoll.
+- **Schlüssel:** RED Loop merkt sich, wie alt jeder ist, und meldet ihn nach einem halben Jahr. Die eigenen erneuert es selbst, fremde erneuerst du beim Anbieter.
+- **Skills:** Lädt ein Skill Code aus dem Netz und führt ihn aus, setzt er Regeln ausser Kraft oder schickt er geheime Dateien weg, bleibt er gesperrt, bis du ihn erlaubst.
+- **Fremde Texte:** Klingt ein Issue oder eine Web-Antwort wie ein Befehl an deine KI, wartet der Auftrag auf dein Ja. Unsichtbare Zeichen fliegen immer heraus.
+
+Diese Prüfungen erkennen bekannte Muster. Kein Fund heisst nicht, dass etwas sicher ist.

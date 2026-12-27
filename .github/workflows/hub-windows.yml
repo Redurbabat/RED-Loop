@@ -1,0 +1,45 @@
+# Prüft die lokale Steuerzentrale auf einem echten Windows. Braucht keine Pakete und keine Geheimnisse.
+name: RED Loop hub on Windows
+on:
+  push:
+    paths:
+      - 'hub/**'
+      - '!hub/companion/**'
+      - '!hub/ios-walk/**'
+      - 'tests/mac-hub*'
+      - 'RED-Loop-*'
+      - '.github/workflows/hub-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hub:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hub tests
+        shell: cmd
+        run: node --test --test-timeout=${{ matrix.os == 'windows-11-arm' && 400000 || 180000 }} --test-reporter=spec "tests/mac-hub*.test.mjs"
+      # Einmal ohne anderes Git Bash daneben, einmal aus einem Git Bash heraus: Beides kommt auf einem gewöhnlichen Rechner vor.
+      - name: Sandbox without any other Git Bash
+        if: always()
+        shell: cmd
+        run: for /L %%i in (1,1,3) do node --test --test-timeout=90000 --test-reporter=spec --test-name-pattern="Sandbox. schreibt" tests/mac-hub-windows.test.mjs || exit /b 1
+      - name: Sandbox from inside a Git Bash
+        if: always()
+        shell: bash
+        run: for i in 1 2 3; do node --test --test-timeout=90000 --test-reporter=spec --test-name-pattern="Sandbox. schreibt" tests/mac-hub-windows.test.mjs; done
