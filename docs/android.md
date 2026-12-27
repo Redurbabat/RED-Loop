@@ -32,7 +32,29 @@ GitHub Actions führt zuerst `npm run build` aus (synchronisiert das aktuelle Ch
 
 **Alternative:** Der vorhandene Codemagic-Workflow **„RED Loop - Android APK (Debug, direkt installierbar)"** kann weiterhin zum Bauen verwendet werden.
 
-Ein Debug-APK ist mit dem Standard-Debug-Schlüssel signiert und installiert sich direkt. Kein Entwicklerkonto, kein Store, keine Profile.
+Ein Debug-APK ist mit dem Standard-Debug-Schlüssel des jeweiligen Build-Rechners signiert. GitHub-Runner können unterschiedliche Debug-Schlüssel erzeugen. Android lehnt Updates mit anderer Signatur ab; die gleiche App-ID allein reicht nicht.
+
+### Dauerhafte Updates ohne Deinstallation
+
+Für normale Updates wird ein privater, permanenter Android-Signaturschlüssel benötigt. Auf einem vertrauenswürdigen Rechner mit JDK 17 und GitHub CLI ausführen. Unter Windows direkt in PowerShell:
+
+```powershell
+gh auth login
+.\scripts\android-setup-signing.ps1
+```
+
+Alternativ mit Git Bash:
+
+```bash
+gh auth login
+bash scripts/android-setup-signing.sh
+```
+
+Das Skript erzeugt den Schlüssel einmalig unter `~/.red-loop-signing/red-loop.p12` (oder verwendet die bestehende Datei), fragt das Passwort lokal ab und speichert nach Bestätigung drei verschlüsselte GitHub-Actions-Secrets: `RED_LOOP_ANDROID_KEYSTORE_B64`, `RED_LOOP_ANDROID_KEYSTORE_PASSWORD`, `RED_LOOP_ANDROID_CERT_SHA256`. Den Schlüssel und das Passwort getrennt sicher sichern. Wenn bereits Signatur-Secrets hinterlegt sind, aber die lokale Schlüsseldatei fehlt, bricht das Setup ab, damit kein neuer Schlüssel die bisherige Update-Identität überschreibt. Niemals in Git, Chat, öffentliche Artifacts oder Logs kopieren. Bei vorhandenem dauerhaftem Schlüssel diesen weiterverwenden; nicht versehentlich eine neue Identität erzeugen.
+
+Nach dem Merge baut der Workflow auf main zusätzlich `RED-Loop-Android-signed-update`. Nur dieses Artefakt für reguläre Updates verwenden. Die App-ID bleibt `com.bbtred.redloop`, der Versionscode steigt über die Workflow-Laufnummer, und die Signatur wird vor Upload gegen den erwarteten Fingerabdruck geprüft. PR-Builds erhalten keine Release-Secrets. Die CI baut zwei nicht veröffentlichte Test-APKs mit einem temporären Schlüssel und prüft identische Zertifikate, die unveränderte App-ID, steigende Versionscodes und die Ablehnung eines falschen Zertifikats. Das ersetzt keinen Installationstest auf einem Gerät. Bei fehlenden Secrets bleibt die Debug-APK als Testartefakt, aber es entsteht kein signiertes Update.
+
+**Einmaliger Wechsel:** Wenn die bisher installierte Debug-APK mit einem anderen Schlüssel signiert wurde, kann Android die erste dauerhaft signierte Version nicht darüberinstallieren. Ohne den ursprünglichen privaten Schlüssel gibt es keinen legitimen Weg, die lokale App-Datenmigration durch ein normales Update zu erzwingen. Wichtige Einstellungen vorher notieren/sichern; ChatGPT-Unterhaltungen im Konto bleiben serverseitig erhalten. Danach nur noch APKs mit derselben dauerhaften Signatur installieren. Ein echtes Update auf dem Tablet muss separat getestet werden.
 
 ## Warum ein unsichtbares Fenster nötig ist
 
@@ -146,3 +168,11 @@ Dasselbe wie bei iOS: `userscripts/red-loop.user.js` wird vom Worker unter `/red
 ### Signierte Skript-Updates – Quellstand vom 11.11.2026
 
 Wenn das installierte APK den lokal vorbereiteten öffentlichen P-256-Schlüssel enthält, prüft der Android-Loader automatisch das HTTPS-Manifest und die JavaScript-Datei, schützt gegen ältere Release-Nummern und speichert Manifest und Skript zusammen in einem atomaren Cache. Ohne Schlüssel ist keine neue Fernversion erlaubt; die bestehende SHA-256-Prüfung des App-Bundles bleibt aktiv. Ein echter Gradle-Build oder Tablet-Test wurde dafür noch nicht ausgeführt.
+
+## Native Mini-PC-Übersicht (0.5.4)
+
+Öffne **Übersicht → RED LOOP Server**. Gib die private HTTPS-Adresse deines lokalen Servers (nur Origin, ohne Pfad) und ausschliesslich den separaten `RED_LOOP_READ_TOKEN` ein. Der Server muss `/api/v1/mobile-summary` bereitstellen. Die App zeigt eine manuell abgefragte Momentaufnahme von Projekten, freigegebenen Aufgaben, Agenten, Ausführungen, Always-on-Regeln und Watchdog-Zustand. Keine Hintergrundabfragen, Steueraktionen oder ChatGPT-Anmeldedaten. Normale TLS-Zertifikatsprüfung, keine HTTP-Verbindungen oder Redirects. Token und sichtbare Ergebnisse werden beim Verlassen verworfen. Private HTTPS-Verbindung über einen vertrauenswürdigen Reverse-Proxy im eigenen VPN einrichten, keine öffentliche Portfreigabe. Gerätetest und dauerhaft signiertes Update bleiben separate Nachweise.
+
+## Panel direkt öffnen (Android 0.5.5)
+
+Die Fussleiste bietet PANEL | ÜBERSICHT | PAUSE. PANEL öffnet den gewählten Chat und setzt das Bedienfeld oben rechts zurück, ohne Nachrichten zu senden oder Entwürfe zu ändern. Ist der Chat noch nicht geladen, erscheint ein Hinweis. App- und Skriptversion werden getrennt angezeigt. Gerätetest separat erforderlich.

@@ -1,0 +1,5 @@
+# Unified RED LOOP v2 integration
+
+Combines the reviewed source trees from PR #35 (local orchestrator), PR #36 (Always-on), PR #34 (RED ID private pilot) and a clean source snapshot of PR #33 (Safari and Android updates). The #33 branch's history is intentionally not a parent because its secret scanner reported a finding. A literal disposable Android test-keystore password was replaced by a fresh random password generated at runtime. This is a candidate remediation, not a verified classification of the original scanner finding. Original #33 remains available for security review; do not merge its historical commits merely to close it.
+
+The only overlapping files were README.md and .gitignore; both changes were preserved. The independent RED ID and local orchestration features remain opt-in. No credentials were read or changed and no release, deployment or main merge is claimed. The combined exact commit requires fresh GitGuardian, Workers preview and Windows/Linux/web/iOS/Android CI before integration into main. Live SDK accounts, real iPhone/Xiaomi hardware, the actual host and unattended runtime remain separate acceptance work.
