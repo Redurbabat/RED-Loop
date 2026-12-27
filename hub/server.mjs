@@ -24,6 +24,7 @@ import {brief, order} from './lib/shortcut.mjs';
 import {createTelegram} from './lib/telegram.mjs';
 import {browse, findRepos, readImage} from './lib/files.mjs';
 import {diffOf, repoStatus} from './lib/git.mjs';
+import {decide, detail, stand} from './lib/handy.mjs';
 import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
 import {actor} from './lib/smart.mjs';
@@ -205,10 +206,11 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/projects/:id/crashes': async ({id}) => ({list: await findCrashes(hub.project(id))}),
     'POST /api/projects/:id/crashes': async ({id, body}) => { hub.project(id); const crash = body.text ? parseCrash(String(body.text)) : body.crash; if (!crash?.frames?.length) throw fail(400, 'Das ist kein lesbarer Absturzbericht von Apple (.ips oder .crash)'); return {id: (await hub.addTask({project: id, kind: 'build', text: crashTask({...crash, app: String(crash.app), version: String(crash.version), system: String(crash.system), reason: String(crash.reason), frames: crash.frames.slice(0, 25)}).slice(0, 20_000)})).id}; },
     'GET /api/admin': async () => { let size = 0; for (const f of ['config', 'state', 'stats', 'board', 'local']) size += (await stat(path.join(hub.store.home, `${f}.json`)).catch(() => ({size: 0}))).size; return {uptime: process.uptime() * 1000, memory: process.memoryUsage().rss, data: size, node: process.versions.node, backup: (await hub.store.listBackups()).find(n => /\d$/.test(n)) ?? null, worktrees: (await readdir(path.join(hub.store.home, 'worktrees')).catch(() => [])).length, telegram: telegram.ready(), mcp: config.mcp.enabled, sandbox: config.sandbox && canSandbox(), problems: hub.logs.filter(l => ['error', 'warn'].includes(l.level)).slice(-30).reverse()}; },
-    'GET /api/phone': async ({host, url}) => ({key: await phone.key(), devices: phone.list(), shortcut: config.shortcutKey, remote: config.remoteHost ? `https://${config.remoteHost}` : '', widget: url.searchParams.has('widget') && config.shortcutKey ? (await readFile(path.join(UI, 'widget.js.txt'), 'utf8')).replace('__ADRESSE__', config.remoteHost ? `https://${config.remoteHost}` : `http://${host}`).replace('__SCHLUESSEL__', config.shortcutKey) : null}),
+    'GET /api/phone': async ({host, url}) => ({key: await phone.key(), devices: phone.list(), shortcut: config.shortcutKey, approve: Boolean(config.shortcutApprove), remote: config.remoteHost ? `https://${config.remoteHost}` : '', widget: url.searchParams.has('widget') && config.shortcutKey ? (await readFile(path.join(UI, 'widget.js.txt'), 'utf8')).replace('__ADRESSE__', config.remoteHost ? `https://${config.remoteHost}` : `http://${host}`).replace('__SCHLUESSEL__', config.shortcutKey) : null}),
     'POST /api/phone/push': async ({body}) => { const added = await phone.add(body, actor.getStore().by.split(',')[0]); hub.protocol('Gerät für Mitteilungen hinzugefügt'); return added; },
     'POST /api/phone/test': async () => { if (!phone.list().length) throw fail(400, 'Noch kein Gerät eingerichtet'); if (!await phone.send('RED Loop ist verbunden\nSo sehen deine Mitteilungen aus.')) throw fail(400, 'Die Mitteilung kam nicht durch. Der Grund steht im Protokoll auf der Übersicht'); },
     'DELETE /api/phone/:id': ({id}) => phone.remove(id),
+    'POST /api/phone/approve': async ({body}) => { config.shortcutApprove = body.on === true; await hub.store.saveConfig(); hub.protocol(config.shortcutApprove ? 'Freigeben vom Handy eingeschaltet' : 'Freigeben vom Handy ausgeschaltet'); },
     'POST /api/phone/key': async ({body}) => { config.shortcutKey = body.on === false ? '' : randomBytes(24).toString('hex'); await hub.store.saveConfig(); hub.protocol(config.shortcutKey ? 'Schlüssel für Kurzbefehle neu gemacht' : 'Zugang für Kurzbefehle ausgeschaltet'); },
     'GET /api/apple': () => { const a = config.apple ?? {}; return {store: Boolean(a.key), issuer: a.issuer ?? '', keyId: a.keyId ?? '', push: Boolean(a.pushKey), team: a.team ?? '', pushKeyId: a.pushKeyId ?? '', live: (hub.state.live ?? []).map(d => d.name)}; },
     'PUT /api/apple': async ({body}) => {
@@ -335,7 +337,9 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         // Eigener Schlüssel, nie das Cookie. Fremde Webseiten schicken immer eine Herkunft mit und bleiben draussen.
         const auth = request.headers.authorization ?? '', icon = Boolean(hub.tray) && same(auth, `Bearer ${hub.tray.key}`);
         if (request.headers.origin || (!icon && (!config.shortcutKey || !same(auth, `Bearer ${config.shortcutKey}`)))) throw fail(401, 'Der Schlüssel stimmt nicht');
-        const what = `${method} ${url.pathname.slice(6)}`; if (what === 'GET status') return send(200, brief(hub));
+        const what = `${method} ${url.pathname.slice(6)}`; if (what === 'GET status') return send(200, icon ? brief(hub) : stand(hub));
+        if (!icon && what === 'GET auftrag') return send(200, await detail(hub, url.searchParams.get('id') ?? ''));
+        if (!icon && ['POST freigeben', 'POST aendern', 'POST antworten', 'POST anhalten'].includes(what)) { const body = await readBody(request); return send(200, await actor.run({by: 'Handy-App', device: 'handy'}, () => decide(hub, what.slice(5), body))); }
         if (icon && what === 'POST beenden') { send(200, {}); setTimeout(() => hub.quit?.(), 100); return; }
         if (!icon && what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
         if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }

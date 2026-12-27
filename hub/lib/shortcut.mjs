@@ -1,12 +1,12 @@
 import {KINDS} from './roles.mjs';
 import {LABEL} from './hub.mjs';
 
-/** Zugang für Kurzbefehle, Siri, Widget und die iPhone-App: Stand lesen, Auftrag geben, anhalten. Freigeben geht hier bewusst nicht. */
+/** Zugang für Kurzbefehle, Siri, Widget und die iPhone-App: Stand lesen, Auftrag geben, anhalten. Freigeben geht nur über handy.mjs und nur, wenn der Besitzer es erlaubt hat. */
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`, OWN = ['build', 'design', 'research', 'local', 'video', 'goal'];
 export function brief(hub) {
   const {tasks, paused} = hub.state, by = (...s) => tasks.filter(t => s.includes(t.status)), run = by('laeuft'), wait = by('freigabe', 'frage'), bad = by('fehler'), queue = by('wartet', 'limit', 'pausiert'), name = t => hub.state.projects.find(p => p.id === t.project)?.name ?? '';
   const says = [paused ? 'RED Loop macht Pause.' : run.length ? `${count(run.length, 'Auftrag läuft', 'Aufträge laufen')}: ${run.map(t => t.title).join(', ')}.` : 'Gerade läuft nichts.', wait.length && `${count(wait.length, 'Auftrag wartet', 'Aufträge warten')} auf dich.`, bad.length && `${count(bad.length, 'Auftrag hat', 'Aufträge haben')} einen Fehler.`, !wait.length && !bad.length && !run.length && 'Alles in Ordnung.'].filter(Boolean).join(' ');
-  const main = [...run, ...wait, ...bad, ...queue].slice(0, 5).map(t => ({id: t.id, titel: t.title, projekt: name(t), status: LABEL[t.status], prozent: Math.round(100 * Math.min(t.step, t.steps.length) / Math.max(1, t.steps.length))}));
+  const main = [...run, ...wait, ...bad, ...queue].slice(0, 5).map(t => ({id: t.id, titel: t.title, projekt: name(t), status: LABEL[t.status], art: t.status, prozent: Math.round(100 * Math.min(t.step, t.steps.length) / Math.max(1, t.steps.length))}));
   const use = Object.entries(hub.engines).filter(([, e]) => e.ready && typeof e.usage?.utilization === 'number' && !(e.usage.resetsAt < Date.now())).map(([, e]) => e.usage.utilization);
   return {text: says, pause: paused, laufen: run.length, warten: wait.length, fehler: bad.length, schlange: queue.length, kontingent: use.length ? Math.round(100 * Math.max(...use)) : null, auftraege: main, projekte: hub.state.projects.map(p => ({name: p.name, tests: p.health ? p.health.ok ? 'grün' : 'rot' : null}))};
 }

@@ -34,6 +34,7 @@ jobs:
           xcodebuild -project RedLoopHub.xcodeproj -scheme RedLoopHub -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error|warning: .*\.swift|\*\* BUILD|\.swift:[0-9]+' | sort -u | head -60
           test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/Watch/RedLoopWatch.app"
           ls "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/PlugIns"
+          test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app/Watch/RedLoopWatch.app/PlugIns/RedLoopWatchWidget.appex"
       - name: Pictures from the simulator
         timeout-minutes: 12
         run: |
@@ -46,7 +47,17 @@ jobs:
             xcrun simctl ui "$ID" appearance $look
             xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 6; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-setup-$look.png"
             SIMCTL_CHILD_RED_DEMO=1 xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 4; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-home-$look.png"
+            SIMCTL_CHILD_RED_DEMO=auftrag xcrun simctl launch --terminate-running-process "$ID" com.bbtred.redloop.hub; sleep 4; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/bilder/ios-auftrag-$look.png"
           done
+      - name: Picture from an iPad
+        if: always()
+        timeout-minutes: 8
+        run: |
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/RedLoopHub.app"
+          xcrun simctl shutdown "$IPHONE" || true
+          P=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPad")][0])')
+          xcrun simctl boot "$P"; xcrun simctl bootstatus "$P" -b >/dev/null; xcrun simctl install "$P" "$APP"
+          SIMCTL_CHILD_RED_DEMO=auftrag xcrun simctl launch "$P" com.bbtred.redloop.hub; sleep 8; xcrun simctl io "$P" screenshot "$RUNNER_TEMP/bilder/ipad.png"
       - name: Picture from the watch simulator
         if: always()
         timeout-minutes: 8

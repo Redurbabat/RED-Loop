@@ -4,6 +4,7 @@ import http from 'node:http';
 import {createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify} from 'node:crypto';
 import {createServer} from '../hub/server.mjs';
 import {Push, seal, ticket} from '../hub/lib/push.mjs';
+import {readDiff} from '../hub/lib/handy.mjs';
 import {findProject} from '../hub/lib/shortcut.mjs';
 import {homeMore} from '../hub/lib/home.mjs';
 import {readLink} from '../hub/ui/phone.js';
@@ -49,4 +50,13 @@ test('Projekt nach Gehör und Links von aussen', () => {
 test('Red Home: Apps und Geräte ohne Inhalte, alte Server ohne diese Seiten', async t => {
   let old = false; const s = http.createServer((q, r) => { if (old) { r.statusCode = 404; return r.end('{}'); } r.end(JSON.stringify(q.url === '/home/apps' ? {apps: [{app: 'red-fit', name: 'RED FIT', connected: true, sessions: 2, storage: {objects: 3, encodedBytes: 9}, geheim: 'x'}]} : {geraete: [{kennung: 'abcdef', geraet: 'iPhone', aktuell: true}]})); }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
   const home = {url: `http://127.0.0.1:${s.address().port}`, token: 't'}, more = await homeMore(home); assert.equal(more.apps[0].name, 'RED FIT'); assert.equal(more.devices[0].own, true); assert.ok(!/geheim|abcdef/.test(JSON.stringify(more))); old = true; assert.deepEqual(await homeMore(home), {apps: [], devices: []});
+});
+test('Handy-App: Einzelheiten lesen, freigeben nur mit Erlaubnis', async t => {
+  const {hub, store} = await setup(t, good), server = createServer({hub, telegram: {ready: () => false, restart() {}}, port: 0}); await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => server.close()); store.config.shortcutKey = 'k'.repeat(48);
+  const ask = async (method, route, body) => { const r = await fetch(`http://127.0.0.1:${server.address().port}/kurz/${route}`, {method, headers: {authorization: `Bearer ${store.config.shortcutKey}`, 'content-type': 'application/json'}, ...(body ? {body: JSON.stringify(body)} : {})}); return {status: r.status, data: await r.json()}; };
+  const {data: {id}} = await ask('POST', 'auftrag', {text: 'Baue einen Knopf'}); await settle(hub, id, 'freigabe'); let d = (await ask('GET', `auftrag?id=${id}`)).data; assert.equal(d.freigeben, false); assert.ok(d.dateien.length && d.dateien[0].zeilen.some(z => z.art === '+')); assert.equal((await ask('POST', 'freigeben', {id, stand: d.stand})).status, 403); assert.equal(hub.task(id).status, 'freigabe'); assert.equal((await ask('GET', 'auftrag?id=ffffffff')).status, 400);
+  store.config.shortcutApprove = true; d = (await ask('GET', `auftrag?id=${id}`)).data; assert.equal(d.freigeben, true); assert.equal((await ask('POST', 'freigeben', {id, stand: 'falsch'})).status, 400); hub.task(id).tested = false; assert.match((await ask('POST', 'freigeben', {id, stand: d.stand})).data.error, /Tests sind rot/); hub.task(id).tested = true; assert.equal((await ask('POST', 'freigeben', {id, stand: d.stand})).data.text, 'Freigegeben.'); assert.equal(hub.task(id).status, 'fertig');
+});
+test('Diff fürs Handy: neu, gelöscht, umbenannt, gekürzt', () => {
+  const d = readDiff(`diff --git a/a b.js b/a b.js\nnew file mode 100644\n--- /dev/null\n+++ b/a b.js\n@@ -0,0 +1,3 @@\n+eins\n+--- kein Kopf\n+drei\ndiff --git a/weg.js b/weg.js\ndeleted file mode 100644\n--- a/weg.js\n+++ /dev/null\n@@ -1 +0,0 @@ fn()\n-x\ndiff --git a/b.png b/b.png\nBinary files differ\n`, {lines: 2}).dateien; assert.deepEqual(d.map(x => [x.name, x.was, x.plus, x.minus, x.gekuerzt]), [['a b.js', 'neu', 3, 0, true], ['weg.js', 'gelöscht', 0, 1, false], ['b.png', 'geändert', 0, 0, false]]); assert.deepEqual(d[1].zeilen[0], {art: '@', text: 'Ab Zeile 0  fn()'});
 });

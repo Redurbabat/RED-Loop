@@ -1,4 +1,5 @@
 import ActivityKit
+import LocalAuthentication
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -10,18 +11,22 @@ import WidgetKit
     @Published var note: String?
     @Published var live = !Activity<LiveAttributes>.activities.isEmpty
     @Published var busy = false
+    @Published var seen: Date?
+    @Published var waiting = Memory.waiting
     private let watch = WatchLink()
     private var tokens: Task<Void, Never>?
 
     #if DEBUG
     /// Beispieldaten für Bilder im Simulator.
-    private let demo = ProcessInfo.processInfo.environment["RED_DEMO"] != nil
+    let demo = ProcessInfo.processInfo.environment["RED_DEMO"] != nil
+    let demoOrder = ProcessInfo.processInfo.environment["RED_DEMO"] == "auftrag" ? "2" : nil
     #else
-    private let demo = false
+    let demo = false
+    let demoOrder: String? = nil
     #endif
 
     init() {
-        if demo { access = Access(address: "https://demo.invalid", key: ""); status = .sample }
+        if demo { access = Access(address: "https://demo.invalid", key: ""); status = .sample } else if access != nil, let old = Memory.seen { status = old.status; seen = old.at }
         watch.start()
         if let running = Activity<LiveAttributes>.activities.first { follow(running) }
     }
@@ -34,12 +39,14 @@ import WidgetKit
             WidgetCenter.shared.reloadAllTimelines()
         } catch { problem = error.localizedDescription }
     }
-    func forget() async { await endLive(); Access.remove(); access = nil; status = nil; problem = nil; WidgetCenter.shared.reloadAllTimelines() }
+    func forget() async { await endLive(); Access.remove(); access = nil; status = nil; problem = nil; seen = nil; waiting = []; Memory.seen = nil; Memory.waiting = []; WidgetCenter.shared.reloadAllTimelines() }
 
     func refresh() async {
         guard let hub, !demo else { return }
         do {
-            let new = try await hub.status(); problem = nil
+            var new = try await hub.status(); problem = nil
+            if !waiting.isEmpty { await sendWaiting(hub); new = (try? await hub.status()) ?? new }
+            seen = .now; Memory.seen = .init(at: .now, status: new); watch.tell(new)
             if new != status { status = new; WidgetCenter.shared.reloadAllTimelines() }
             for a in Activity<LiveAttributes>.activities { await a.update(ActivityContent(state: .init(new), staleDate: .now + 3600)) }
         } catch { problem = error.localizedDescription }
@@ -48,6 +55,32 @@ import WidgetKit
         guard let hub, !busy else { return }
         busy = true; defer { busy = false }
         do { note = try await work(hub); await refresh() } catch { problem = error.localizedDescription }
+    }
+
+    /// Ohne Netz bleibt der Auftrag hier und geht später von selbst los.
+    func order(_ text: String, project: String) async -> Bool {
+        guard let hub, !busy else { return false }
+        busy = true; defer { busy = false }
+        do { note = try await hub.order(text, project: project); await refresh(); return true }
+        catch HubError.offline { waiting.append(.init(text: text, project: project)); Memory.waiting = waiting; note = "Kein Netz. Der Auftrag geht los, sobald RED Loop erreichbar ist."; return true }
+        catch { problem = error.localizedDescription; return false }
+    }
+    func drop(_ w: Memory.Waiting) { waiting.removeAll { $0.id == w.id }; Memory.waiting = waiting }
+    private func sendWaiting(_ hub: Hub) async {
+        for w in waiting {
+            do { _ = try await hub.order(w.text, project: w.project); drop(w) }
+            catch HubError.offline { return }
+            catch { note = "«\(w.text.prefix(40))» wurde nicht angenommen: \(error.localizedDescription)"; return }
+        }
+    }
+    /// Vor dem Freigeben kommt Face ID, Touch ID oder der Code des Geräts.
+    func approve(_ d: OrderDetail) async -> Bool {
+        guard let hub, !busy else { return false }
+        busy = true; defer { busy = false }
+        do {
+            guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "«\(d.titel)» freigeben") else { return false }
+            note = try await hub.decide("freigeben", d.id, state: d.stand); await refresh(); return true
+        } catch let e as LAError { if e.code != .userCancel && e.code != .systemCancel && e.code != .appCancel { problem = "Ohne Face ID oder Code geht das Freigeben nicht" }; return false } catch { problem = error.localizedDescription; return false }
     }
 
     // Live-Anzeige

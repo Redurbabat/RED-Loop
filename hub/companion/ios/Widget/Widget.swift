@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -52,4 +53,26 @@ struct LiveWidget: Widget {
     }
     private func line(_ s: LiveAttributes.ContentState) -> String { s.warten > 0 ? "\(s.warten) \(s.warten == 1 ? "wartet" : "warten") auf dich" : s.pause ? "Angehalten" : s.laufen == 1 ? "1 läuft" : "\(s.laufen) laufen" }
 }
-@main struct RedLoopWidgets: WidgetBundle { var body: some Widget { StandWidget(); LiveWidget() } }
+/// Schalter im Kontrollzentrum: Pause und weiter.
+@available(iOS 18.0, *) struct PauseControl: ControlWidget {
+    struct Now: ControlValueProvider {
+        let previewValue = false
+        func currentValue() async throws -> Bool { guard let access = Access.load() else { return false }; return (try? await Hub(access: access).status().pause) ?? Memory.seen?.status.pause ?? false }
+    }
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.bbtred.redloop.hub.pause", provider: Now()) { paused in
+            ControlWidgetToggle("RED Loop", isOn: paused, action: PauseIntent()) { on in Label(on ? "Pause" : "Arbeitet", systemImage: on ? "pause.circle.fill" : "play.circle.fill") }.tint(.orange)
+        }.displayName("RED Loop pausieren").description("Hält nach dem laufenden Schritt an.")
+    }
+}
+@available(iOS 18.0, *) struct PauseIntent: SetValueIntent {
+    static let title: LocalizedStringResource = "RED Loop pausieren"
+    @Parameter(title: "Pause") var value: Bool
+    func perform() async throws -> some IntentResult { guard let access = Access.load() else { throw HubError.text("Öffne zuerst die App und verbinde sie") }; try await Hub(access: access).pause(value); return .result() }
+}
+@main struct RedLoopWidgets: WidgetBundle {
+    var body: some Widget {
+        StandWidget(); LiveWidget()
+        if #available(iOS 18.0, *) { PauseControl() }
+    }
+}

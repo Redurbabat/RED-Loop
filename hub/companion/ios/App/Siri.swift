@@ -22,3 +22,17 @@ struct Shortcuts: AppShortcutsProvider {
         AppShortcut(intent: HearStatus(), phrases: ["Stand von \(.applicationName)", "Was macht \(.applicationName)"], shortTitle: "Stand hören", systemImageName: "gauge")
     }
 }
+/// Fokus-Filter: Solange dieser Fokus an ist, macht RED Loop Pause.
+struct QuietFocus: SetFocusFilterIntent {
+    static let title: LocalizedStringResource = "RED Loop im Fokus"
+    static let description = IntentDescription("Pausiert RED Loop, solange dieser Fokus an ist. Danach geht es weiter.")
+    @Parameter(title: "Pausieren", default: false) var pause: Bool
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "RED Loop", subtitle: pause ? "Macht Pause" : "Läuft weiter") }
+    func perform() async throws -> some IntentResult {
+        guard let access = Access.load() else { return .result() }
+        let hub = Hub(access: access)
+        if pause { if try await !hub.status().pause { try await hub.pause(true); Memory.pausedByFocus = true } }
+        else if Memory.pausedByFocus { try await hub.pause(false); Memory.pausedByFocus = false }
+        return .result()
+    }
+}

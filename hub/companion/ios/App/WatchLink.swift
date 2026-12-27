@@ -6,6 +6,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+    /// Hält die Anzeige auf dem Zifferblatt frisch.
+    func tell(_ s: HubStatus) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isPaired, WCSession.default.isWatchAppInstalled, let data = try? JSONEncoder().encode(s) else { return }
+        try? WCSession.default.updateApplicationContext(["stand": data])
+    }
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         let what = message["was"] as? String ?? "stand", on = message["an"] as? Bool ?? true
         Task {
