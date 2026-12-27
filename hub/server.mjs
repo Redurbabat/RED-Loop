@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {plainError} from './lib/plain.mjs';
 import {createServer as createProbe} from 'node:net';
 import http from 'node:http';
 import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
@@ -289,6 +290,8 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/game': ({body}) => hub.gameStart(body),
     'POST /api/game/play': ({body}) => hub.gamePlay(body),
     'POST /api/tasks/:id/explain': ({id}) => hub.explain(id),
+    'POST /api/tasks/:id/zweite': ({id}) => hub.secondLook(id),
+    'POST /api/tasks/:id/kurz': ({id}) => hub.shortTalk(id),
     'POST /api/tasks/:id/replies': ({id}) => hub.sendReplies(id),
     'POST /api/tasks/:id/labels': ({id}) => hub.setLabels(id),
     'POST /api/compare-prompts': ({body}) => hub.comparePrompts(body),
@@ -321,7 +324,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       const task = hub.task(id), {worktree, before, photos, diffs, ...rest} = task, names = list => (list ?? []).map(x => x.name);
       const diff = worktree && task.base ? await diffOf(worktree, task.base).catch(() => '') : '';
       const drafts = task.jobs && task.kind === 'local' ? await Promise.all([...new Set(task.jobs.map(j => j.file))].map(async file => ({file, text: ((await hub.drafts(task).draft(file)) ?? '').slice(0, 40_000)}))) : [];
-      return {...rest, drafts, photo: Boolean(task.photo), shots: {vorher: names(before), nachher: photos ? names(photos) : task.photo ? [''] : [], anders: (diffs ?? []).map(({file, ...d}) => d)}, testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
+      return {...rest, plain: plainError(task.error), second: task.second?.commit === task.commit ? task.second : null, drafts, photo: Boolean(task.photo), shots: {vorher: names(before), nachher: photos ? names(photos) : task.photo ? [''] : [], anders: (diffs ?? []).map(({file, ...d}) => d)}, testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
     },
     'POST /api/tasks/:id/stop': ({id}) => hub.stop(id),
     'POST /api/tasks/:id/resume': ({id}) => hub.resume(id),

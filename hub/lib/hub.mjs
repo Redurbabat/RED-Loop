@@ -53,6 +53,7 @@ import {homebase} from './homebase.mjs';
 import {house} from './house.mjs';
 import {TALKS, trace} from './trace.mjs';
 import {today} from './today.mjs';
+import {plain} from './plain.mjs';
 import {away} from './away.mjs';
 import {dayName, due, minutes} from './clock.mjs';
 export {dayName, due};
@@ -149,8 +150,9 @@ export class Hub extends EventEmitter {
   }
   async updateProject(id, patch) {
     const project = this.project(id); if (typeof patch.liveUrl === 'string') patch = {...patch, liveUrl: liveUrl(patch.liveUrl)}; if (typeof patch.layers === 'string') readLayers(patch.layers); if (patch.weekHours && !(Number(patch.weekHours) > 0 && Number(patch.weekHours) <= 168)) throw new Error('KI-Stunden: 1 bis 168, oder leer für keine Grenze');
+    if (patch.tint && !/^[1-8]$/.test(patch.tint)) throw new Error('Unbekannte Farbe'); if (patch.sign && [...new Intl.Segmenter().segment(patch.sign.trim())].length > 2) throw new Error('Als Zeichen gehen höchstens zwei Buchstaben oder ein Symbol');
     if (typeof patch.two === 'string' && patch.two !== (project.two ?? '')) this.protocol(`${project.name}: zwei Freigaben ${patch.two === 'an' ? 'eingeschaltet' : 'ausgeschaltet'}`);
-    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs', 'two', 'liveUrl', 'liveText', 'desk', 'deskBuild', 'wsl', 'pages']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
+    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs', 'two', 'liveUrl', 'liveText', 'desk', 'deskBuild', 'wsl', 'pages', 'sign', 'tint']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
     if (patch.rights && typeof patch.rights === 'object') { project.rights = readRights(patch.rights); this.protocol(`Rechte für ${project.name} geändert`); }
     if (typeof patch.knowledge === 'string') { project.knowledge = patch.knowledge.trim().slice(0, 14_000); if (!project.knowledge) project.learnt = null; }
     if (patch.style === '') project.style = null; if (Array.isArray(patch.notePages)) project.notePages = patch.notePages.filter(x => typeof x === 'string' && x.length <= 128).slice(0, 12);
@@ -808,9 +810,9 @@ export class Hub extends EventEmitter {
     return {away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), shiftPlan: this.state.shiftPlan ?? null, update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects.map(({reviewsSeen, crashSeen, ...p}) => p), engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e, forecast: forecast((this.store.stats.usage ?? []).filter(p => p.id === id), this.now().getTime())})),
       templates: this.ownTemplates(), archived: this.state.tasks.filter(t => t.archived).length, labels: [...new Set(this.state.tasks.flatMap(t => t.labels ?? []))].sort((a, b) => a.localeCompare(b, 'de')),
-      tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
+      tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, second, brief, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, plain, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

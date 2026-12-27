@@ -62,7 +62,7 @@ export const trace = {
   },
   /** Ältere Aufträge haben nur Berichte. Daraus entsteht ein kurzes Gespräch, ohne Bilder. */
   async talk(id) {
-    const task = this.task(id), live = this.running.has(id), runs = await this.talkRuns(id); if (runs.length) return {live, old: false, stars: task.stars ?? [], runs};
+    const task = this.task(id), live = this.running.has(id), runs = await this.talkRuns(id); if (runs.length) return {live, old: false, stars: task.stars ?? [], brief: task.brief ?? null, runs};
     const history = (task.history ?? []).filter(x => x.engine), latest = new Map(history.map((x, i) => [x.step, i]));
     return {live, old: history.length > 0, stars: task.stars ?? [], runs: history.map((x, i) => ({id: `alt${i}`, at: x.at, end: x.at + x.ms, role: null, step: x.step, label: null, engine: x.engine, ask: '', ok: x.result === 'ok' || x.result === 'fertig', error: null, items: latest.get(x.step) === i && task.out?.[x.step] ? [{t: 'say', at: x.at + x.ms, text: cut(task.out[x.step], 12_000)}] : []}))};
   },

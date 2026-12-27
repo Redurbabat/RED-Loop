@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {appendFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {readRuns} from './trace.mjs';
+import {plainError} from './plain.mjs';
 
 const names = list => (list ?? []).map(x => x.name), cut = (text, n) => { const s = String(text ?? '').trim(); return s.length > n ? `${s.slice(0, n)} …` : s; };
 const DONE = ['freigabe', 'fertig'], SIZES = [['Computer', 1280, 800, false], ['Handy', 390, 844, true]], PAGES = 5;
@@ -54,13 +55,13 @@ export const today = {
   },
 
   // ---- Bericht und Tag
-  resultOf(t) { return {id: t.id, title: t.title, project: t.project, status: t.status, tested: t.tested, error: t.error ? cut(t.error, 300) : null, what: cut(t.out.develop ?? t.out.research ?? t.simple?.text, 900), v: t.updated, idea: Boolean(t.shift && !t.order), liked: t.liked ?? null, before: names(t.before), after: names(t.photos), ms: (t.history ?? []).reduce((n, x) => n + x.ms, 0)}; },
+  resultOf(t) { return {id: t.id, title: t.title, project: t.project, status: t.status, tested: t.tested, error: t.error ? cut(t.error, 300) : null, plain: plainError(t.error), what: cut(t.out.develop ?? t.out.research ?? t.simple?.text, 900), v: t.updated, idea: Boolean(t.shift && !t.order), liked: t.liked ?? null, before: names(t.before), after: names(t.photos), ms: (t.history ?? []).reduce((n, x) => n + x.ms, 0)}; },
   shiftResult() { const s = this.state.shift; if (!s) return null; return {project: s.project, from: s.from, ended: s.ended, until: s.until, why: s.why, notes: s.notes, tasks: s.done.map(id => this.state.tasks.find(t => t.id === id)).filter(Boolean).map(t => this.resultOf(t))}; },
   /** Ein Tag: was fertig wurde, was dich braucht, was schiefging und wer wie lange gearbeitet hat. */
   day(back = 0) {
     const d = this.now(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - Math.max(0, Math.min(60, Math.floor(Number(back)) || 0))); const from = d.getTime(); d.setDate(d.getDate() + 1); const to = d.getTime(), here = at => at >= from && at < to;
     const tasks = this.state.tasks.filter(t => here(t.updated) && !['check', 'undo'].includes(t.kind)).sort((a, b) => b.updated - a.updated), pick = states => tasks.filter(t => states.includes(t.status)).slice(0, 60).map(t => this.resultOf(t)), steps = this.store.stats.steps.filter(x => here(x.at)), work = {};
     for (const x of steps) if (x.engine) work[x.engine] = (work[x.engine] ?? 0) + x.ms; const tests = steps.filter(x => x.step === 'test' && ['ok', 'rot'].includes(x.result));
-    return {from, back: Number(back) || 0, done: pick(['fertig']), waits: pick(['freigabe', 'frage']), bad: pick(['fehler']), open: tasks.filter(t => ['wartet', 'laeuft', 'pausiert', 'limit', 'gestoppt'].includes(t.status)).length, work: Object.entries(work).map(([engine, ms]) => ({engine, ms})).sort((a, b) => b.ms - a.ms), tests: {all: tests.length, good: tests.filter(x => x.result === 'ok').length}};
+    return {from, back: Number(back) || 0, done: pick(['fertig']), waits: pick(['freigabe', 'frage']), bad: pick(['fehler']), open: tasks.filter(t => ['wartet', 'laeuft', 'pausiert', 'limit', 'gestoppt'].includes(t.status)).length, work: Object.entries(work).map(([engine, ms]) => ({engine, ms})).sort((a, b) => b.ms - a.ms), tests: {all: tests.length, good: tests.filter(x => x.result === 'ok').length}, line: this.dayLine(from, to), next: back > 0 ? [] : this.nextSteps(), weeks: back > 0 ? null : this.weeks()};
   },
 };

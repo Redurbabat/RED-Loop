@@ -415,6 +415,16 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
   den Agenten.
 - **Suchen, merken, drucken:** Die Suche unter «Aufträge» findet auch, was Agenten gesagt haben. Der Stern merkt eine Stelle, «Als PDF» druckt das Gespräch.
 
+## In einfachen Worten
+
+- **Heute:** Zuerst stehen höchstens drei Vorschläge, was jetzt sinnvoll ist. Darunter zeigt die Zeitleiste, wer wann woran gearbeitet hat. Der
+  Wochenvergleich erscheint, sobald es Arbeit aus der Woche davor gibt. «Drucken» macht daraus eine Seite.
+- **Fehler:** Bei bekannten Fehlern steht, was es heisst und was hilft. Kennt RED Loop den Fehler nicht, steht nur die genaue Meldung da.
+- **Zweite Meinung:** Beim fertigen Auftrag schaut eine KI von einem anderen Anbieter über die Änderung. Sie ändert nichts. Dafür müssen zwei
+  Anbieter eingerichtet sein. Gleich danach steht ihr Urteil beim Auftrag. Nach einer neuen Änderung gilt es nicht mehr.
+- **Kurz fassen:** Bei langen Gesprächen fasst eine KI in höchstens sechs Punkten zusammen, was war.
+- **Zeichen und Farbe:** Jedes Projekt bekommt auf seiner Seite ein eigenes Zeichen und eine Farbe.
+
 ## Update und Symbol neben der Uhr
 
 - **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.

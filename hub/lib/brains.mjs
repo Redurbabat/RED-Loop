@@ -27,13 +27,13 @@ export const brains = {
   hoursWait(task) { const most = Number(this.state.projects.find(p => p.id === task.project)?.weekHours); if (!most || ['check', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'logo', 'guide'].includes(task.kind) || task.high) return null; return this.weekHours(task.project) >= most ? `Die ${most} KI-Stunden dieser Woche sind verbraucht` : null; },
   /** Eine bereite KI für kleine Fragen nebenbei. */
   helper(reads = false) { const wanted = this.config.roles.assistant; return [wanted, 'ollama', 'lmstudio', 'claude-max', 'claude-pro', 'codex', 'gemini'].find(e => this.engines[e]?.ready && (!reads || !ENGINES[e].readOnly) && !Object.keys(ENGINES).some(x => ENGINES[x].kind === ENGINES[e].kind && this.blocked(x))); },
-  async askSide(prompt, {cwd = this.store.home, reads = false, minutes = 5} = {}) {
-    const id = this.helper(reads); if (!id) throw new Error('Keine KI ist bereit. Unter Agenten siehst du, was fehlt'); const answer = await this.runEngine(id, {config: this.config, cwd, prompt, signal: AbortSignal.timeout(minutes * 60_000), onActivity() {}}); if (answer.usage) this.noteUsage(id, answer.usage); if (answer.limit) this.engines[id].blockedUntil = answer.limit.resetsAt;
+  async askSide(prompt, {cwd = this.store.home, reads = false, minutes = 5, engine = null} = {}) {
+    const id = engine ?? this.helper(reads); if (!id) throw new Error('Keine KI ist bereit. Unter Agenten siehst du, was fehlt'); const answer = await this.runEngine(id, {config: this.config, cwd, prompt, signal: AbortSignal.timeout(minutes * 60_000), onActivity() {}}); if (answer.usage) this.noteUsage(id, answer.usage); if (answer.limit) this.engines[id].blockedUntil = answer.limit.resetsAt;
     if (!answer.ok) throw new Error(answer.stopped ? `Keine Antwort innert ${minutes} Minuten` : answer.limit ? `Limit von ${ENGINES[id].label} erreicht` : answer.error); return {text: answer.text.trim(), engine: ENGINES[id].label};
   },
   async explain(id) {
     const task = this.task(id); if (!task.commit) throw new Error('Hier gibt es keine Änderung zu erklären'); if (task.simple?.commit === task.commit) return task.simple; const busy = this.explaining ??= new Map(); if (busy.has(id)) return busy.get(id);
-    const work = (async () => { const root = this.project(task.project).path, a = await this.askSide(simplePrompt(task, cut(await repo.diffOf(root, task.base, task.commit), 60_000))); task.simple = {...a, text: a.text.slice(0, 4000), commit: task.commit}; await this.changed(); return task.simple; })().finally(() => busy.delete(id)); busy.set(id, work); return work;
+    const work = (async () => { const root = this.project(task.project).path, a = await this.askSide(simplePrompt(task, cut(await repo.diffOf(root, task.base, task.commit).catch(() => { throw new Error('Diese Änderung liegt nicht mehr auf diesem Rechner'); }), 60_000))); task.simple = {...a, text: a.text.slice(0, 4000), commit: task.commit}; await this.changed(); return task.simple; })().finally(() => busy.delete(id)); busy.set(id, work); return work;
   },
   /** Berührt die Änderung heikle Dateien, schaut ein anderer Anbieter ein zweites Mal hin. */
   async markTouchy(task, project) {
