@@ -667,6 +667,7 @@ zwischen zwei Aufträgen Pause, wenn alle KIs ihrem Anteil voraus sind. Ohne Zah
 ## Sicherheit
 
 - Die KI darf im Arbeitsordner lesen und schreiben. Claude bekommt keine Befehlszeile, Codex läuft in seiner eigenen Sandbox.
+- Apps bekommen beide nur, wenn sie in RED Loop am Auftrag hängen. Was du in Codex selbst verbunden hast (Apps, Plugins, MCP-Server), ist in Läufen von RED Loop aus. In Codex selbst ändert sich nichts.
 - **Tests laufen ohne Sandbox, bis du sie einschaltest.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
 - API-Schlüssel aus der Umgebung werden nicht an die KI-Programme weitergegeben. So laufen die Abos und keine Abrechnung pro Token.
 - Der Dauerlauf wechselt nach der Uhr von Claude Pro zu Claude Max, nie wegen eines Limits.
