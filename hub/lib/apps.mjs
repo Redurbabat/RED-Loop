@@ -90,14 +90,10 @@ function overStdio(app, timeout) {
     end: async () => { clearTimeout(timer); child.stdin.end(); stop('SIGTERM'); setTimeout(() => stop('SIGKILL'), 1500).unref(); }};
 }
 
-/** Kennt Codex dasselbe Programm schon selbst, nähme es oft diesen Eintrag. Der ist ohne Fenster gesperrt, und die Wahl der Werkzeuge gälte nicht. Nur für diesen Lauf aus. */
-export async function codexDoubles(list, home = process.env.CODEX_HOME || path.join(homedir(), '.codex')) {
-  const text = await readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''), mine = new Set(list.map(({app}) => app.type === 'url' ? app.url : splitCommand(app.command).command)), args = [];
-  for (const [, name, body] of text.matchAll(/^\[mcp_servers\.([\w-]+)\][^\n]*\n((?:(?!\[).*(?:\n|$))*)/gm)) {
-    const value = body.match(/^\s*(?:command|url)\s*=\s*(?:'([^'\n]*)'|("(?:[^"\\\n]|\\.)*"))/m); let what = value?.[1]; if (value?.[2]) try { what = JSON.parse(value[2]); } catch { continue; }
-    if (what && mine.has(what)) args.push('-c', `mcp_servers.${name}.enabled=false`);
-  }
-  return args;
+/** Codex brächte sonst alle eigenen Verbindungen des Besitzers mit, auch in Läufe, die nur lesen dürfen: Browser, Bildschirm, andere Rechner. Die Sandbox hält sie nicht auf. Erlaubt ist nur, was in RED Loop am Auftrag hängt, wie bei Claude. Gilt nur für diesen Lauf. */
+export async function codexClosed(keys = [], home = process.env.CODEX_HOME || path.join(homedir(), '.codex')) {
+  const text = await readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''), names = [...text.matchAll(/^[ \t]*\[mcp_servers\.([\w-]+)[\].]/gm)].map(m => m[1]);
+  return ['-c', 'features.apps=false', '-c', 'features.plugins=false', ...[...new Set(names)].filter(n => !keys.includes(n)).flatMap(n => ['-c', `mcp_servers.${n}.enabled=false`])];
 }
 /** Dieselben Apps für Codex. Schlüssel gehen als Umgebungsvariable hinein, denn Befehlszeilen kann jedes Programm lesen. */
 export function codexApps(list) {

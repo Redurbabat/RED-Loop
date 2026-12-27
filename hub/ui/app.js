@@ -12,6 +12,7 @@ import {notePicker} from './house.js';
 import {createFresh} from './fresh.js';
 import {createShift} from './shift.js';
 import {createChat} from './chat.js';
+import {createDuo} from './duo.js';
 import {createEveryday, weigh} from './everyday.js';
 import {badge, createToday, preflight, trouble, wipe} from './today.js';
 import {createAway, follow, isFar} from './away.js';
@@ -37,7 +38,7 @@ const h = (tag, props = {}, ...children) => {
 const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', frage: 'Frage an dich', ausgelassen: 'Nicht nötig'};
 const clock = time => new Date(time).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'});
 let setupGuide;
-let news, shift, account;
+let news, shift, account, duos;
 let boot, state, logs = [], robot, wave, mode = 'ask', chatKey = '', moods = null, openTask = null, opening = 0, chosen = null, detailKey = '', toastTimer;
 
 async function api(method, url, body) {
@@ -83,7 +84,7 @@ function render() {
   const select = $('#composer').project, wanted = select.value || localStorage.getItem('project');
   const names = state.projects.map(p => p.id + p.name).join(); if (select.dataset.names !== names) { select.dataset.names = names; select.replaceChildren(...(state.projects.length ? state.projects.map(p => h('option', {value: p.id}, p.name)) : [h('option', {value: ''}, 'Kein Projekt')])); docOption(); renderTree(); if (state.projects.some(p => p.id === wanted)) select.value = wanted; }
 
-  renderVersion(); daily?.draw(); away?.draw(); shift?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
+  renderVersion(); daily?.draw(); away?.draw(); shift?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); duos?.refresh(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
   keepFocus($('#tasks'), sorted.length ? sorted.map(t => h('li', {}, h('button', {'data-key': t.id, onclick: () => showTask(t.id)}, h('strong', {}, t.title), h('span', {className: 'tag', 'data-s': t.status}, statusText(t)), h('span', {className: 'tag'}, `${projectName(t.project)}${t.variant ? `, Lösung von ${t.variant}` : ''}${t.due && !['fertig', 'ausgelassen'].includes(t.status) ? `, ${dueText(t.due)}` : ''}`)))).concat(every.length > 40 ? [h('li', {className: 'hint'}, `und ${every.length - 40} weitere unter «Alle ansehen»`)] : []) : [h('li', {className: 'hint'}, tasks.length ? 'Sonst nichts offen.' : 'Noch keine Aufträge.')]);
 
   const t = focusTask(), active = current && t, mood = t?.status ?? 'frei', asking = ['freigabe', 'frage'].includes(mood) ? tasks.filter(x => NEEDS.includes(x.status)).length : 0, queued = tasks.filter(x => x.status === 'wartet').length;
@@ -648,7 +649,7 @@ function commands() {
     ['Aktion', 'Vorlagen öffnen', openLibrary], ...['claude-pro', 'claude-max'].map(id => ['Aktion', `Bei ${boot.engines[id].label} anmelden`, act(() => account.open(id))]), ['Aktion', 'Neue App aus einem Satz', news.newApp], ...(state.shift && !state.shift.ended ? [] : [['Aktion', 'Dauerlauf einrichten', act(() => shift.openForm())]]), ['Aktion', 'Von unterwegs öffnen', () => { location.hash = 'einstellungen'; setTimeout(() => $('#away').scrollIntoView({block: 'center'})); }], ['Aktion', 'Was ist heute passiert?', () => $('#today').onclick()], ['Aktion', 'Was ist neu?', () => daily.openNews()], ...(state.shift ? [['Aktion', 'Bericht zum Dauerlauf', act(() => daily.report())]] : []), ['Aktion', 'Vorlagen-Pakete', act(news.market)], ['Aktion', 'Vier gewinnt gegen eine KI', act(news.game)], ['Aktion', 'Grossansicht für den Fernseher', () => $('#tv-open').click()], ['Aktion', 'Einrichtung prüfen', () => { location.hash = 'einstellungen'; act(runCheck)(); }], ['Aktion', 'Alle Projekte testen', () => $('#test-all').click()], ['Aktion', 'Jetzt sichern', () => $('#backup').click()], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
     ['Aktion', 'Hilfe zu dieser Seite', () => everyday.openHelp()], ['Aktion', 'Rundgang starten', () => tour.start()], ['Aktion', look.simple ? 'Alles zeigen' : 'Einfache Ansicht', () => { setLook({simple: !look.simple}); lookPanel.draw(); }], ['Aktion', 'Aussehen und Farben', () => { location.hash = 'einstellungen'; setTimeout(() => $('#look').scrollIntoView({block: 'center'})); }],
     ['Aktion', document.documentElement.dataset.theme === 'light' ? 'Dunkle Darstellung' : 'Helle Darstellung', () => $('#light').click()],
-    ...[['uebersicht', 'Übersicht'], ['whiteboard', 'Whiteboard'], ['projekte', 'Projekte'], ['auswertung', 'Dashboard und Auswertung'], ['agenten', 'Agenten und lokale KI'], ['verbindungen', 'Verbindungen, GitHub, Apps und Skills'], ['einstellungen', 'Einstellungen'], ['auftraege', 'Aufträge ordnen und suchen']].map(([id, name]) => ['Bereich', name, open(id)]),
+    ...[['uebersicht', 'Übersicht'], ['zusammen', 'Zusammen: Claude und ChatGPT'], ['whiteboard', 'Whiteboard'], ['projekte', 'Projekte'], ['auswertung', 'Dashboard und Auswertung'], ['agenten', 'Agenten und lokale KI'], ['verbindungen', 'Verbindungen, GitHub, Apps und Skills'], ['einstellungen', 'Einstellungen'], ['auftraege', 'Aufträge ordnen und suchen']].map(([id, name]) => ['Bereich', name, open(id)]),
     ...[...state.tasks].sort((a, b) => b.updated - a.updated).map(t => ['Auftrag', t.title, () => showTask(t.id), statusText(t)]),
     ...state.projects.map(p => ['Projekt', p.name, () => { location.hash = 'projekte'; showProject(p.id); }]), ...boot.skills.map(x => ['Vorlage', x.name, () => { location.hash = 'uebersicht'; useSkill(x); }, x.does])];
 }
@@ -665,11 +666,11 @@ addEventListener('keydown', e => { if ((mac ? e.metaKey : e.ctrlKey) && e.key.to
 for (const box of document.querySelectorAll('dialog')) box.addEventListener('click', e => { if (e.target !== box) return; const b = box.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) box.close(); });
 
 function route() {
-  const views = ['uebersicht', 'auftraege', 'whiteboard', 'verbindungen', 'agenten', 'projekte', 'auswertung', 'einstellungen', 'tv'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
+  const views = ['uebersicht', 'auftraege', 'zusammen', 'whiteboard', 'verbindungen', 'agenten', 'projekte', 'auswertung', 'einstellungen', 'tv'], view = !boot ? 'login' : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'uebersicht';
   for (const id of ['login', ...views]) $(`#${id}`).hidden = id !== view;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#${view}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  ['auftraege', 'agenten', 'verbindungen', 'einstellungen'].includes(view) ? $('#nav-more').setAttribute('aria-current', 'page') : $('#nav-more').removeAttribute('aria-current'); $('#more-menu').close();
-  if (boot) { orders?.show(view === 'auftraege'); board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); tvNet.show(view === 'tv'); dash.tv(view === 'tv'); if (view !== 'auswertung') dash.stop(); if (['tv', 'auswertung'].includes(view)) loadHealth(); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') { loadAdmin(); insight.load().catch(error => toast(error.message)); } }
+  ['auftraege', 'zusammen', 'agenten', 'verbindungen', 'einstellungen'].includes(view) ? $('#nav-more').setAttribute('aria-current', 'page') : $('#nav-more').removeAttribute('aria-current'); $('#more-menu').close();
+  if (boot) { orders?.show(view === 'auftraege'); duos?.show(view === 'zusammen'); board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); tvNet.show(view === 'tv'); dash.tv(view === 'tv'); if (view !== 'auswertung') dash.stop(); if (['tv', 'auswertung'].includes(view)) loadHealth(); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') { loadAdmin(); insight.load().catch(error => toast(error.message)); } }
   $('nav').hidden = $('#find-all').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
   if (view === 'auswertung') loadStats(true); if (view === 'projekte') loadHealth(); if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
 }
@@ -697,6 +698,7 @@ async function start() {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
     account = createAccount({...ctx, now: () => ({state, boot})}); shift = createShift({...ctx, account, clock, confirmed, report: () => daily.report(), now: () => ({state, boot})}); board = createBoard($('#whiteboard'), {...ctx, dictate, canDictate: Boolean(Speech)}); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); shield = createShield($('#shield'), ctx); if (boot.guest) guestMode(h, api, boot.role); news = createFresh($('#fresh-box'), ctx); $('#new-app').onclick = news.newApp; phone = createPhone($('#phone'), ctx); apple = createApple($('#apple'), ctx); talk = createTalk($('#talk'), {...ctx, chosen: () => $('#composer').project.value}); partner = createPartner({settings: $('#partner'), card: $('#partner-card'), about: $('#about')}, ctx); setupGuide = createSetup($('#guided'), ctx);
     away = createAway({settings: $('#away'), card: $('#away-card')}, ctx); chat = createChat({...ctx, printOut, rich, took, projectName}); everyday = createEveryday(ctx, {help: $('#help'), test: $('#self-test'), real: $('#real-test'), startTour: () => tour.start(), stopAll}); $('#help-open').onclick = everyday.openHelp; daily = createToday({...ctx, rich, took, projectName, printOut, showProject, everyday}); $('#today').onclick = () => { location.hash = 'auftraege'; orders.open('heute'); };
+    duos = createDuo($('#zusammen'), {...ctx, rich});
     orders = createTasks($('#auftraege'), {...ctx, chat, daily, prove, projectName, keepFocus, calendar: createCalendar({...ctx, projectName}), newTask: () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); }});
     docs = createDocs($('#docs'), {...ctx, changed: n => { docCount = n; docOption(); }}); docs.load().catch(() => {}); insight = createInsight($('#insight'), {...ctx, clock: soon}); tour = createTour({h}); lookPanel = lookForm($('#look'), {h, theme, startTour: () => tour.start()});
     $('#guided').addEventListener('close', () => { if (!localStorage.getItem('rundgang')) tour.start(); });

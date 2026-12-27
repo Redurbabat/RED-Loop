@@ -5,7 +5,7 @@ export const byRank = (a, b) => RANK[a.status] - RANK[b.status] || (a.status ===
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const dueText = day => { const n = Math.round((new Date(`${day}T12:00`) - new Date(`${today()}T12:00`)) / 86_400_000); return n < -1 ? `seit ${-n} Tagen fällig` : n === -1 ? 'gestern fällig' : n === 0 ? 'heute fällig' : n === 1 ? 'morgen fällig' : n < 7 ? `in ${n} Tagen fällig` : `fällig am ${new Date(`${day}T12:00`).toLocaleDateString('de-CH')}`; };
 /** Gleicher Zweck wie auf dem Server: Die Bestätigung gilt nur für genau diese Stände. */
-async function manyKey(items) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(items.map(x => `${x.id}:${x.commit}`).join())); return `viele:${[...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40)}`; }
+export async function manyKey(items) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(items.map(x => `${x.id}:${x.commit}`).join())); return `viele:${[...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40)}`; }
 
 export function createTasks(root, {h, api, act, toast, confirmed, statusText, showTask, ago, now, prove, projectName, keepFocus, newTask, calendar, chat, daily}) {
   let view = 'offen', words = '', project = '', label = '', shown = 60, picked = new Set(), found = null, old = null, asking = 0, drag = null, visible = false, talking = false, talked = '';

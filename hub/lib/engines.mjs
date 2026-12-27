@@ -1,4 +1,4 @@
-import {codexApps, codexDoubles, openApp} from './apps.mjs';
+import {codexApps, codexClosed, openApp} from './apps.mjs';
 import {access} from 'node:fs/promises';
 import {homedir, totalmem} from 'node:os';
 import path from 'node:path';
@@ -55,24 +55,27 @@ export async function probe(id, config) {
   return {ready: true, note: 'Bereit'};
 }
 
-export function claudeArgs({write, web, mcp = null, model = null}) {
+/** Einen Chat weiterführen. `from` macht zuerst eine Kopie, das Original bleibt, wie es ist. */
+const claudeChat = chat => chat.id ? ['--resume', chat.id] : chat.from ? ['--resume', chat.from, '--fork-session'] : [];
+const codexChat = chat => chat.id ? ['resume', chat.id] : chat.from ? ['fork', chat.from] : [];
+export function claudeArgs({write, web, mcp = null, model = null, chat = null}) {
   // Kein Bash: Tests führt der Server aus, die KI darf nur Dateien im Arbeitsordner ändern.
   const tools = write ? 'Read,Glob,Grep,Edit,Write' : web ? 'Read,Glob,Grep,WebSearch' : 'Read,Glob,Grep';
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
-    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', '--no-session-persistence', ...(model ? ['--model', model] : []), '--tools', tools];
+    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', ...(chat ? claudeChat(chat) : ['--no-session-persistence']), ...(model ? ['--model', model] : []), '--tools', tools];
 }
 /** Ohne Freigabe von Hand lehnt Gemini Befehle ab. `auto_edit` erlaubt nur Änderungen an Dateien. */
 export const geminiArgs = ({write, model = null}) => ['--output-format', 'stream-json', '--approval-mode', write ? 'auto_edit' : 'default', ...(model ? ['--model', model] : [])];
-export const codexArgs = ({write, images = [], extra = [], model = null}) => ['exec', '--json', ...(model ? ['--model', model] : []), ...extra, '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), '-'];
+export const codexArgs = ({write, images = [], extra = [], model = null, chat = null}) => ['exec', '--json', ...(model ? ['--model', model] : []), ...extra, '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), ...(chat ? codexChat(chat) : []), '-'];
 
 const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
 
 /** Liest die Ereigniszeilen von Claude Code und Codex. Unbekannte Zeilen werden ignoriert. */
 export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
-  const result = {text: '', error: '', done: false, limit: null, usage: null};
+  const result = {text: '', error: '', done: false, limit: null, usage: null, chat: null};
   const line = raw => {
     let event; try { event = JSON.parse(raw); } catch { return; }
-    if (!event || typeof event !== 'object') return;
+    if (!event || typeof event !== 'object') return; if (event.session_id || event.thread_id) result.chat = event.session_id || event.thread_id;
     if (kind === 'gemini') {
       if (event.type === 'message' && event.role === 'assistant' && typeof event.content === 'string') { result.text = event.delta ? result.text + event.content : event.content; if (!event.delta) onActivity(short(event.content)); }
       if (event.type === 'tool_use') { onEvent({t: 'say', text: result.text}); onEvent({t: 'tool', name: event.tool_name, file: event.parameters?.file_path, what: event.parameters?.pattern ?? event.parameters?.query ?? ''}); result.text = ''; onActivity(`${event.tool_name} ${short(event.parameters?.file_path ?? event.parameters?.pattern ?? '')}`); }
@@ -106,19 +109,19 @@ export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
   return {line, result};
 }
 
-export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, signal, onActivity, onEvent}) {
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, chat = null, signal, onActivity, onEvent}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
   if (engine.kind === 'lmstudio') return runLmStudio({config, prompt, model, signal}); if (engine.kind === 'ollama' && model) config = {...config, ollamaModel: model};
   if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
-  const parser = createParser(engine.kind, onActivity, onEvent), more = engine.kind === 'codex' && mcp?.list ? codexApps(mcp.list) : null; if (more) more.args.push(...await codexDoubles(mcp.list)); if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
-  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model});
+  const parser = createParser(engine.kind, onActivity, onEvent), more = engine.kind === 'codex' ? codexApps(mcp?.list ?? []) : null; if (more) more.args.push(...await codexClosed((mcp?.list ?? []).map(x => x.key))); if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
+  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat});
   const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};
   if (done.reason === 'timeout') return {ok: false, error: 'Zeitlimit von 45 Minuten erreicht', usage};
   if (done.reason === 'start') return {ok: false, error: `${engine.label} ist nicht installiert`};
-  if (parser.result.done && done.code === 0) return text.trim() ? {ok: true, text, usage} : {ok: false, error: 'Leere Antwort', usage};
+  if (parser.result.done && done.code === 0) return text.trim() ? {ok: true, text, usage, ...(chat ? {chat: parser.result.chat} : {})} : {ok: false, error: 'Leere Antwort', usage};
   const message = error || short(done.out.slice(-300)) || `Beendet mit Code ${done.code}`;
   if (usage?.status === 'rejected' || LIMIT_TEXT.test(message)) return {ok: false, limit: {resetsAt: usage?.resetsAt ?? null}, error: message, usage};
   return {ok: false, error: message, usage};

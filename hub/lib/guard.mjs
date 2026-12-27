@@ -16,7 +16,7 @@ export const guard = {
   /** Hält alles sofort an: laufende Aufträge, Installationen und Vergleiche. Nichts geht verloren, jeder Auftrag lässt sich fortsetzen. */
   async stopAll() {
     this.state.paused = true; const ids = [...this.running.keys()]; this.stopInstall?.(); this.benchStop?.(); this.roaming?.abort.abort();
-    await Promise.all(ids.map(id => this.stop(id).catch(() => {}))); this.log('warn', `Not-Stopp: ${ids.length ? `${ids.length} ${ids.length === 1 ? 'Auftrag' : 'Aufträge'} angehalten` : 'es lief kein Auftrag'}`); await this.protocol('Not-Stopp'); await this.changed(); return {stopped: ids.length};
+    await Promise.all([this.duoStopAll(), ...ids.map(id => this.stop(id).catch(() => {}))]); this.log('warn', `Not-Stopp: ${ids.length ? `${ids.length} ${ids.length === 1 ? 'Auftrag' : 'Aufträge'} angehalten` : 'es lief kein Auftrag'}`); await this.protocol('Not-Stopp'); await this.changed(); return {stopped: ids.length};
   },
   /** Viele gelöschte Dateien fallen in einer langen Änderung kaum auf. */
   async countDeleted(task) {

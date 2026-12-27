@@ -20,7 +20,7 @@ export const update = {
   /** Ein Klick genügt: Läuft noch etwas, beginnt nichts Neues, und das Update folgt gleich danach. */
   updateSoon() { if (!this.fresh?.next) throw new Error('Es gibt nichts Neues'); if (this.fresh.stuck) throw new Error(this.fresh.stuck); this.updateWanted = true; this.updateError = null; this.updateGo(); this.emit('change'); return this.updateHint(); },
   updateGo() {
-    if (!this.updateWanted || this.updating || this.running.size) return; this.updateWanted = false;
+    if (!this.updateWanted || this.updating || this.running.size || this.duoBusy()) return; this.updateWanted = false;
     this.updated = this.updateNow().catch(error => { this.updateError = error.message; this.log('warn', `Update: ${error.message}`); }).finally(() => { this.emit('change'); this.tick(); }); this.emit('change');
   },
   async updateCheck() {

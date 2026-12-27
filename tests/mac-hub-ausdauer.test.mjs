@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import {atlasCommand, codexApps, codexDoubles, splitCommand} from '../hub/lib/apps.mjs';
+import {atlasCommand, codexApps, codexClosed, splitCommand} from '../hub/lib/apps.mjs';
 import {online} from '../hub/lib/care.mjs';
 import {unlock} from '../hub/lib/git.mjs';
 import {Hub} from '../hub/lib/hub.mjs';
@@ -53,8 +53,8 @@ test('RED Atlas: Startbefehl kommt aus Claude Code, auch mit Leerzeichen im Pfad
   const command = 'C:\\Users\\a b\\RED Atlas Studio.exe'; writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({mcpServers: {'red-atlas-studio': {command, args: ['--mcp']}}})); assert.deepEqual(splitCommand(await atlasCommand(dir)), {command, args: ['--mcp']});
   assert.ok(codexApps([{key: 'a', app: {name: 'A', type: 'command', command: 'x'}, tools: ['t']}]).args.includes('mcp_servers.a.tool_timeout_sec=1200'), 'Rechnen dauert Minuten');
 });
-test('Codex: kennt es dieselbe App schon selbst, gilt nur die Verbindung von RED Loop', async t => {
-  const dir = tempDir('codex-'); t.after(() => clear(dir)); const list = [{app: {type: 'command', command: '"C:\\a b\\Studio.exe" --mcp'}}, {app: {type: 'url', url: 'https://x.y/mcp'}}]; assert.deepEqual(await codexDoubles(list, dir), []);
-  writeFileSync(path.join(dir, 'config.toml'), ["model = 'x'", '[mcp_servers.studio]', "command = 'C:\\a b\\Studio.exe'", 'args = ["--mcp"]', '', '[mcp_servers.zwei]', 'command = "C:\\\\a b\\\\Studio.exe"', '[mcp_servers.netz]', 'url = "https://x.y/mcp"', '[mcp_servers.andere]', 'command = "npx"', '[desktop]', "command = 'C:\\a b\\Studio.exe'"].join('\n'));
-  assert.deepEqual((await codexDoubles(list, dir)).filter(x => x !== '-c'), ['studio', 'zwei', 'netz'].map(n => `mcp_servers.${n}.enabled=false`));
+test('Codex: eigene Verbindungen des Besitzers sind in jedem Lauf aus, nur die Apps von RED Loop gelten', async t => {
+  const dir = tempDir('codex-'), off = args => args.filter(x => x !== '-c'), always = ['features.apps=false', 'features.plugins=false']; t.after(() => clear(dir)); assert.deepEqual(off(await codexClosed([], dir)), always);
+  writeFileSync(path.join(dir, 'config.toml'), ["model = 'x'", '[mcp_servers.studio]', "command = 'C:\\a b\\Studio.exe'", 'args = ["--mcp"]', '', '[mcp_servers.studio.env]', 'A = "b"', '[mcp_servers.netz]', 'url = "https://x.y/mcp"', '[mcp_servers.andere]', 'command = "npx"', '[desktop]', "command = 'x'"].join('\n'));
+  assert.deepEqual(off(await codexClosed([], dir)), [...always, ...['studio', 'netz', 'andere'].map(n => `mcp_servers.${n}.enabled=false`)]); assert.ok(!(await codexClosed(['netz'], dir)).includes('mcp_servers.netz.enabled=false'), 'die eigene App bleibt an');
 });
