@@ -54,15 +54,13 @@ import {house} from './house.mjs';
 import {TALKS, trace} from './trace.mjs';
 import {today} from './today.mjs';
 import {away} from './away.mjs';
+import {dayName, due, minutes} from './clock.mjs';
+export {dayName, due};
 
-const minutes = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
 export function inNight({start, end}, date = new Date()) {
   const now = date.getHours() * 60 + date.getMinutes(), a = minutes(start), b = minutes(end);
   return a <= b ? now >= a && now < b : now >= a || now < b;
 }
-export const dayName = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-/** Fällig, wenn Tag und Uhrzeit erreicht sind und heute noch nichts lief. Ein verpasster Termin wird am selben Tag nachgeholt. */
-export const due = ({days, time, last}, now) => days.includes(now.getDay()) && now.getHours() * 60 + now.getMinutes() >= minutes(time) && last !== dayName(now);
 const spent = ms => ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.floor(ms / 3_600_000)} h ${Math.round(ms % 3_600_000 / 60_000)} min`;
 /** Liest die Teilaufträge aus der Antwort des Planers. Nur Text und Art werden übernommen. */
 export function parseProposal(text) {
@@ -243,7 +241,7 @@ export class Hub extends EventEmitter {
   async removeSchedule(id) { this.state.schedules = this.schedules.filter(s => s.id !== id); await this.changed(); }
   /** Läuft alle paar Sekunden: Zeitpläne, Wochenbericht, tägliche Sicherung, alte Bilder. */
   async clockwork() {
-    const now = this.now(), today = dayName(now);
+    const now = this.now(), today = dayName(now); await this.shiftClock();
     for (const plan of this.schedules) if (due(plan, now)) {
       plan.last = today;
       if (this.state.tasks.some(t => t.schedule === plan.id && [...OPEN, 'freigabe'].includes(t.status))) this.log('warn', `Zeitplan übersprungen, der letzte Auftrag ist noch offen: ${shorten(plan.text.split('\n')[0])}`);
@@ -807,7 +805,7 @@ export class Hub extends EventEmitter {
   }
 
   snapshot() {
-    return {away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
+    return {away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), shiftPlan: this.state.shiftPlan ?? null, update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects.map(({reviewsSeen, crashSeen, ...p}) => p), engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e, forecast: forecast((this.store.stats.usage ?? []).filter(p => p.id === id), this.now().getTime())})),
       templates: this.ownTemplates(), archived: this.state.tasks.filter(t => t.archived).length, labels: [...new Set(this.state.tasks.flatMap(t => t.labels ?? []))].sort((a, b) => a.localeCompare(b, 'de')),
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};

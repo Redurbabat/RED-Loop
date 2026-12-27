@@ -1,7 +1,8 @@
 /** Dem Agenten etwas sagen, Bilder von jeder Seite, Bericht zum Dauerlauf und der heutige Tag auf einen Blick. */
 import {randomBytes} from 'node:crypto';
-import {appendFile, mkdir, writeFile} from 'node:fs/promises';
+import {appendFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {readRuns} from './trace.mjs';
 
 const names = list => (list ?? []).map(x => x.name), cut = (text, n) => { const s = String(text ?? '').trim(); return s.length > n ? `${s.slice(0, n)} …` : s; };
 const DONE = ['freigabe', 'fertig'], SIZES = [['Computer', 1280, 800, false], ['Handy', 390, 844, true]], PAGES = 5;
@@ -11,16 +12,29 @@ const placeName = url => { const u = new URL(url), p = decodeURIComponent(`${u.p
 
 export const today = {
   /** Was du sagst, bekommen alle Agenten, die danach noch arbeiten. `now` bricht den laufenden Schritt ab und beginnt ihn mit deinem Hinweis neu. */
-  async tell(id, text, now = false) {
+  async tell(id, text, now = false, images = []) {
     const task = this.task(id); text = String(text ?? '').trim(); if (!text || text.length > 5000) throw new Error('Bitte schreib etwas, höchstens 5000 Zeichen');
+    if (!Array.isArray(images) || images.length > 1) throw new Error('Ein Bild pro Nachricht'); for (const name of images) { if (name.endsWith('.pdf')) throw new Error('Bitte ein Bild'); await this.upload(name); }
+    // Eine Zeichnung geht als Vorlage mit. Bei einem fertigen Auftrag gehört sie zum neuen.
+    if (images.length && !['fertig', 'ausgelassen'].includes(task.status)) { task.images ??= []; if (task.images.length >= 5) throw new Error('Höchstens 5 Bilder pro Auftrag'); task.images.push(...images); text += `\n(Die Stelle ist auf dem Bild «vorlage-${task.images.length}» rot markiert.)`; } else if (images.length) text += '\n(Die Stelle ist auf dem Bild «vorlage-1» rot markiert.)';
     const said = async () => { const dir = this.talkDir(id), r = `ich${Date.now().toString(36)}${randomBytes(2).toString('hex')}`; await mkdir(dir, {recursive: true, mode: 0o700}); await appendFile(path.join(dir, 'text.jsonl'), `${JSON.stringify({r, t: 'me', at: Date.now(), text})}\n`, {mode: 0o600}); };
     if (task.status === 'freigabe') { await this.change(id, text); await said(); return {how: 'aendern'}; }
     if (task.status === 'frage') { await this.answer(id, text); await said(); return {how: 'antwort'}; }
-    if (['fertig', 'ausgelassen'].includes(task.status)) { const next = await this.addTask({project: task.project, kind: task.kind === 'design' ? 'design' : 'build', text: `${text}\n\nDas gehört zum fertigen Auftrag «${task.title}».`, after: task.commit && !task.undone ? id : null}); return {how: 'neu', task: next.id}; }
+    if (['fertig', 'ausgelassen'].includes(task.status)) { const next = await this.addTask({project: task.project, kind: task.kind === 'design' ? 'design' : 'build', text: `${text}\n\nDas gehört zum fertigen Auftrag «${task.title}».`, images, after: task.commit && !task.undone ? id : null}); return {how: 'neu', task: next.id}; }
     (task.said ??= []).push({at: Date.now(), text}); task.said.splice(0, task.said.length - 20); await said(); this.log('info', 'Dein Hinweis ist beim Agenten', task);
     if (now && this.running.has(id)) await this.stop(id);
     if (['gestoppt', 'fehler'].includes(task.status)) await this.resume(id); else await this.changed(); return {how: now ? 'sofort' : 'spaeter'};
   },
+  // ---- Suchen und merken
+  /** Sucht in dem, was die Agenten gesagt haben. Titel und Berichte findet schon findTasks. */
+  async findTalks(query, skip = []) {
+    const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8), hits = []; if (!words.length) return hits; const tasks = this.state.tasks.filter(t => !skip.includes(t.id)).sort((a, b) => b.updated - a.updated).slice(0, 300);
+    for (const t of tasks) { if (hits.length >= 30) break; const raw = await readFile(path.join(this.talkDir(t.id), 'text.jsonl'), 'utf8').catch(() => ''); if (!raw || !words.every(w => raw.toLowerCase().includes(w))) continue;
+      const said = readRuns(raw).flatMap(r => r.items.filter(x => x.t === 'say').map(x => ({who: r.label, text: x.text}))), hit = said.find(x => words.every(w => x.text.toLowerCase().includes(w))); if (!hit) continue; const flat = hit.text.replace(/\s+/g, ' '), at = Math.max(0, flat.toLowerCase().indexOf(words[0]) - 60);
+      hits.push({id: t.id, title: t.title, project: t.project, status: t.status, updated: t.updated, archived: Boolean(t.archived), talk: true, text: `${hit.who}: ${at ? '… ' : ''}${cut(flat.slice(at), 220)}`}); }
+    return hits;
+  },
+  async star(id, run, on) { const task = this.task(id); if (!/^[a-z0-9]{1,40}$/.test(run)) throw new Error('Unbekannte Stelle'); const list = (task.stars ?? []).filter(x => x !== run); if (on) list.push(run); task.stars = list.slice(-50); await this.changed(); return {stars: task.stars}; },
   saidText(task) { return task.said?.length ? `HINWEISE DES BESITZERS WÄHREND DER ARBEIT (gelten vor Auftrag und Plan, der neueste zuletzt):\n${task.said.map(s => `- ${s.text}`).join('\n')}` : null; },
 
   // ---- Bilder von jeder Seite, ohne eigenen Befehl
@@ -40,7 +54,7 @@ export const today = {
   },
 
   // ---- Bericht und Tag
-  resultOf(t) { return {id: t.id, title: t.title, project: t.project, status: t.status, tested: t.tested, error: t.error ? cut(t.error, 300) : null, what: cut(t.out.develop ?? t.out.research ?? t.simple?.text, 900), v: t.updated, before: names(t.before), after: names(t.photos), ms: (t.history ?? []).reduce((n, x) => n + x.ms, 0)}; },
+  resultOf(t) { return {id: t.id, title: t.title, project: t.project, status: t.status, tested: t.tested, error: t.error ? cut(t.error, 300) : null, what: cut(t.out.develop ?? t.out.research ?? t.simple?.text, 900), v: t.updated, idea: Boolean(t.shift && !t.order), liked: t.liked ?? null, before: names(t.before), after: names(t.photos), ms: (t.history ?? []).reduce((n, x) => n + x.ms, 0)}; },
   shiftResult() { const s = this.state.shift; if (!s) return null; return {project: s.project, from: s.from, ended: s.ended, until: s.until, why: s.why, notes: s.notes, tasks: s.done.map(id => this.state.tasks.find(t => t.id === id)).filter(Boolean).map(t => this.resultOf(t))}; },
   /** Ein Tag: was fertig wurde, was dich braucht, was schiefging und wer wie lange gearbeitet hat. */
   day(back = 0) {

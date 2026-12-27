@@ -411,6 +411,9 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
 - **Bilder von jeder Seite:** Hat ein Projekt einen Startbefehl, aber keinen eigenen Bildbefehl, fotografiert RED Loop bis zu fünf Seiten vor und nach
   der Arbeit, am Computer und am Handy. Das braucht Chrome oder Edge und lässt sich im Projekt ausschalten. Ein Schieber zeigt vorher und nachher.
 - **Heute:** Unter «Aufträge» steht pro Tag, was fertig wurde, was dich braucht und was schiefging.
+- **Auf Bilder zeichnen:** Ein Bild gross öffnen, «Hier stimmt etwas nicht» drücken, die Stelle einkreisen und einen Satz dazu schreiben. Beides geht an
+  den Agenten.
+- **Suchen, merken, drucken:** Die Suche unter «Aufträge» findet auch, was Agenten gesagt haben. Der Stern merkt eine Stelle, «Als PDF» druckt das Gespräch.
 
 ## Update und Symbol neben der Uhr
 
@@ -566,6 +569,13 @@ Codex meldet sein Kontingent nur in einer Verlaufsdatei. Kann RED Loop sie nicht
 
 «Bericht» auf der Karte zeigt alle Aufträge mit Bildern und Knöpfen zum Freigeben. Mit «Limit über die ganze Zeit verteilen» macht der Dauerlauf
 zwischen zwei Aufträgen Pause, wenn alle KIs ihrem Anteil voraus sind. Ohne Zahlen zum Verbrauch gibt es keine Pausen.
+
+- **Themen und Projekte:** Du wählst, woran er selbst weiterarbeitet. Mit mehreren Projekten wechselt er nach jeder Verbesserung ab.
+- **Vorschau:** Die Karte zeigt die nächsten fünf Schritte. Bei Verbesserungen steht nur das Thema fest, die Idee findet der Agent.
+- **Nicht zweimal dasselbe:** Er kennt die letzten zwanzig Verbesserungen im Projekt, auch abgelehnte. «Mehr davon» und «Lieber nicht» im Bericht
+  lenken die nächsten Ideen.
+- **Jede Woche:** Tage, Beginn und Ende eintragen, dann startet er von selbst. War der Rechner aus, startet er am selben Tag nach, solange das Ende
+  noch nicht vorbei ist.
 
 ## Sicherheit
 

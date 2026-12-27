@@ -6,6 +6,7 @@ import path from 'node:path';
 import {ENGINES} from './engines.mjs';
 import {run} from './exec.mjs';
 import * as repo from './git.mjs';
+import {dayName, due, minutes} from './clock.mjs';
 
 /** Unter 10 % frei wird eine KI geschont, statt sie bis zum Anschlag laufen zu lassen. */
 export const RESERVE = .1;
@@ -30,9 +31,10 @@ export const TOPICS = [
   {name: 'Tempo', kind: 'build', does: 'Tempo: langsame Stellen, unnötige Arbeit und ruckelnde Übergänge, ohne das Verhalten zu ändern'},
 ];
 
+const readTopics = list => { const names = TOPICS.map(t => t.name), mine = [...new Set((Array.isArray(list) ? list : []).map(String))]; if (mine.some(x => !names.includes(x))) throw new Error('Dieses Thema gibt es nicht'); return mine.length === names.length ? [] : mine; };
 const stageText = (s, i) => `${s.stages[i]}\n\nSetze aus der Auftragsdatei «${s.file}» genau diesen Abschnitt vollständig um: «${s.stages[i]}». Die ganze Datei steht unten. Ihre Regeln gelten. Mach nichts aus späteren Abschnitten.${i === 0 ? ' Prüfe zuerst im Code, ob die Angaben der Datei zum heutigen Stand noch stimmen, und nenne jede Abweichung im Bericht.' : ''} Einen Branch, Commits und Tests macht das System. Kein Merge, kein Veröffentlichen, keine Daten löschen.`;
 const stopText = s => `Stopp-Punkt vorbereiten\n\nDie Abschnitte bis und mit «${s.stages[s.stop]}» aus «${s.file}» sind gebaut. Lies, was die Datei bis zum ersten Stopp-Punkt sonst noch verlangt, und ergänze nur, was davon fehlt. Fang keinen späteren Abschnitt an. Schreib am Schluss einen Bericht mit höchstens zehn Zeilen: was geht, was gemessen wurde, was nicht geprüft ist.`;
-const ideaText = (s, topic, past) => `Verbesserung ${s.round}: ${topic.name}\n\nFinde selbst die eine Verbesserung, die dem Besitzer am meisten bringt, und setze sie ganz um. Thema: ${topic.does}. Belege sie an einer Stelle im Code. Klein genug, dass man sie in einem Mal prüfen kann. Halte dich an die Regeln und das Design des Projekts. Kein Merge, kein Veröffentlichen, keine Daten löschen.${s.stages.length ? `\n\nDiese Abschnitte der Auftragsdatei warten auf den Besitzer, fang sie nicht an: ${s.stages.slice((s.stop ?? s.stages.length - 1) + 1).join('; ') || 'keine'}.` : ''}${past.length ? `\n\nSchon gemacht, nicht wiederholen:\n${past.map(t => `- ${t}`).join('\n')}` : ''}`;
+const ideaText = (s, topic, past, taste) => `Verbesserung ${s.round}: ${topic.name}\n\nFinde selbst die eine Verbesserung, die dem Besitzer am meisten bringt, und setze sie ganz um. Thema: ${topic.does}. Belege sie an einer Stelle im Code. Klein genug, dass man sie in einem Mal prüfen kann. Halte dich an die Regeln und das Design des Projekts. Kein Merge, kein Veröffentlichen, keine Daten löschen.${s.stages.length ? `\n\nDiese Abschnitte der Auftragsdatei warten auf den Besitzer, fang sie nicht an: ${s.stages.slice((s.stop ?? s.stages.length - 1) + 1).join('; ') || 'keine'}.` : ''}${past.length ? `\n\nSchon gemacht oder abgelehnt, nicht wiederholen:\n${past.map(t => `- ${t}`).join('\n')}` : ''}${taste ? `\n\n${taste}` : ''}`;
 
 /** Codex meldet sein Kontingent nur in der eigenen Verlaufsdatei. Fehlt sie oder sieht sie anders aus, bleibt der Stand unbekannt. */
 export async function codexUsage(home = process.env.CODEX_HOME || path.join(homedir(), '.codex')) {
@@ -65,16 +67,17 @@ async function startPoint(root, branch) {
 
 export const shift = {
   /** `max` ist der Zeitpunkt, ab dem Claude Max statt Claude Pro arbeitet. Das entscheidet die Uhr, nie ein Limit. */
-  async startShift({project: id, branch = '', file = '', text = '', stop = null, until, max = null, spread = false}) {
+  async startShift({project: id, branch = '', file = '', text = '', stop = null, until, max = null, spread = false, topics = [], others = []}) {
     const project = this.project(id), now = this.now().getTime(); this.checkRights(id, 'build');
     if (this.state.shift && !this.state.shift.ended) throw new Error('Es läuft schon ein Dauerlauf');
     until = Number(until); max = max ? Number(max) : null; if (!(until > now + 10 * 60_000) || until > now + 48 * HOUR) throw new Error('Das Ende muss zwischen 10 Minuten und 48 Stunden entfernt sein');
     if (typeof text !== 'string' || text.length > MAX_TEXT) throw new Error('Die Auftragsdatei darf höchstens 60 000 Zeichen haben');
+    topics = readTopics(topics); others = await this.shiftOthers(id, others);
     const {stages} = readOrder(text); if (text.trim() && !stages.length) stages.push('Auftragsdatei umsetzen'); stop = stages.length ? Math.max(0, Math.min(stages.length - 1, Number.isInteger(stop) ? stop : stages.length - 1)) : null;
     const point = await startPoint(project.path, String(branch).trim()), state = await repo.repoStatus(project.path), notes = [`Start bei ${point.from}`]; if (point.note) notes.push(point.note);
     if (state.changed) notes.push(`${state.changed} geänderte ${state.changed === 1 ? 'Datei liegt' : 'Dateien liegen'} ohne Commit auf diesem Rechner. Der Dauerlauf fasst sie nicht an und sieht sie nicht`);
     if (!project.test) notes.push('Dieses Projekt hat keinen Testbefehl. Geprüft wird nur durch KIs');
-    this.state.shift = {id: randomBytes(4).toString('hex'), project: id, file: String(file).slice(0, 120) || 'Auftrag', text: text.trim(), stages, stop, next: 0, tries: 0, held: false, round: 0, fails: 0, base: point.base, branch: String(branch).trim(), from: now, until, max, spread: spread === true, pace: {}, rest: null, task: null, done: [], notes, ended: null, why: null};
+    this.state.shift = {id: randomBytes(4).toString('hex'), project: id, file: String(file).slice(0, 120) || 'Auftrag', text: text.trim(), stages, stop, next: 0, tries: 0, held: false, round: 0, fails: 0, bases: Object.fromEntries([[id, point.base], ...others.map(o => [o.id, o.base])]), others: others.map(o => o.id), topics, branch: String(branch).trim(), from: now, until, max, spread: spread === true, pace: {}, rest: null, task: null, done: [], notes, ended: null, why: null};
     this.log('info', `Dauerlauf gestartet: ${project.name}`); await this.changed(); await this.shiftStep(); return this.shiftView();
   },
   async stopShift(why = 'Von dir beendet') {
@@ -86,7 +89,38 @@ export const shift = {
     const s = this.state.shift, list = s.done.map(id => this.state.tasks.find(t => t.id === id)).filter(Boolean), good = list.filter(t => GOOD.includes(t.status)), bad = list.filter(t => !GOOD.includes(t.status)), row = t => `- ${t.title}${t.tested ? ' (Tests grün)' : t.tested === false ? ' (Tests rot)' : ' (ohne Tests)'}`;
     return [`Dauerlauf ${this.project(s.project).name}: ${s.why}`, ...(good.length ? ['', 'Fertig, wartet auf deine Freigabe:', ...good.map(row)] : ['', 'Es wurde nichts fertig.']), ...(bad.length ? ['', 'Nicht geschafft:', ...bad.map(t => `- ${t.title}${t.error ? `: ${t.error.slice(0, 160)}` : ''}`)] : []), ...(s.notes.length ? ['', ...s.notes.map(n => `Hinweis: ${n}.`)] : [])].join('\n');
   },
-  shiftView() { const {text, pace, ...s} = this.state.shift ?? {}; return this.state.shift ? {...s, engines: this.shiftCrew()} : null; },
+  shiftView() { const {text, pace, bases, ...s} = this.state.shift ?? {}; return this.state.shift ? {...s, engines: this.shiftCrew(), next5: s.ended ? [] : this.shiftNext(5)} : null; },
+  /** Die gewählten Themen der Reihe nach, bei mehreren Projekten abwechselnd. */
+  shiftIdea(round) { const s = this.state.shift, list = s.topics?.length ? TOPICS.filter(t => s.topics.includes(t.name)) : TOPICS, all = [s.project, ...(s.others ?? [])].filter(id => this.state.projects.some(p => p.id === id)); return {topic: list[Math.floor(round / all.length) % list.length], project: all[round % all.length], many: all.length > 1}; },
+  /** Was als Nächstes drankommt. Bei Verbesserungen steht nur das Thema fest, die Idee findet der Agent selbst. */
+  shiftNext(n) {
+    const s = this.state.shift, out = [], busy = s.task && this.state.tasks.find(t => t.id === s.task); let next = s.next + (busy?.order ? 1 : 0), {round} = s; const last = s.stop + (s.stages.length > s.stop + 1 ? 1 : 0);
+    while (out.length < n) if (!s.held && s.stages.length && next <= last) { out.push({text: next > s.stop ? 'Stopp-Punkt vorbereiten' : s.stages[next], idea: false}); next++; } else { const {topic, project, many} = this.shiftIdea(round++); out.push({text: topic.name, idea: true, project: many ? project : null}); }
+    return out;
+  },
+  async shiftOthers(id, list) {
+    list = [...new Set((Array.isArray(list) ? list : []).map(String))].filter(x => x !== id); if (list.length > 4) throw new Error('Höchstens fünf Projekte in einem Dauerlauf');
+    return Promise.all(list.map(async x => { const p = this.project(x); this.checkRights(x, 'build'); return {id: x, base: (await startPoint(p.path, '')).base}; }));
+  },
+  /** Alle bisherigen Verbesserungen in diesem Projekt, auch aus früheren Dauerläufen, und was davon gefiel. */
+  shiftPast(project) {
+    const all = this.state.tasks.filter(t => t.shift && t.project === project && !t.order && [...GOOD, 'ausgelassen'].includes(t.status)), line = t => `${t.title}: ${(t.out.develop ?? '').trim().replace(/\s+/g, ' ').slice(0, 220)}`, short = t => t.title.replace(/^Verbesserung \d+: /, '') + (t.out.develop ? ` (${t.out.develop.trim().replace(/\s+/g, ' ').slice(0, 120)})` : ''), good = all.filter(t => t.liked === 'gut').slice(-4), bad = all.filter(t => t.liked === 'schlecht').slice(-4);
+    return {past: all.slice(-20).map(line), taste: [good.length && `Das gefiel dem Besitzer, mehr davon:\n${good.map(t => `- ${short(t)}`).join('\n')}`, bad.length && `Das gefiel ihm nicht, mach nichts in dieser Art:\n${bad.map(t => `- ${short(t)}`).join('\n')}`].filter(Boolean).join('\n\n')};
+  },
+  async likeShift(id, how) { const task = this.task(id); if (!task.shift || task.order) throw new Error('Bewerten geht nur bei Verbesserungen aus dem Dauerlauf'); if (!['gut', 'schlecht', null].includes(how)) throw new Error('Gut oder schlecht?'); task.liked = how; await this.changed(); },
+
+  // ---- Fester Plan: an gewählten Tagen von selbst
+  async planShift(b) {
+    if (b === null) { this.state.shiftPlan = null; await this.changed(); return; }
+    const days = [...new Set((Array.isArray(b.days) ? b.days : []).map(Number))].filter(d => d >= 0 && d < 7).sort(), clock = /^([01]\d|2[0-3]):[0-5]\d$/; if (!days.length) throw new Error('Wähle mindestens einen Tag'); if (!clock.test(b.time ?? '') || !clock.test(b.end ?? '') || b.time === b.end) throw new Error('Bitte Beginn und Ende als Uhrzeit angeben'); if (b.maxTime && !clock.test(b.maxTime)) throw new Error('Die Uhrzeit für Claude Max stimmt nicht');
+    const project = this.project(b.project).id; this.checkRights(project, 'build'); const others = (await this.shiftOthers(project, b.others)).map(o => o.id), now = this.now();
+    this.state.shiftPlan = {days, time: b.time, end: b.end, maxTime: b.maxTime || null, project, others, topics: readTopics(b.topics), spread: b.spread === true, last: due({days, time: b.time, last: null}, now) ? dayName(now) : null}; await this.protocol('Plan für den Dauerlauf gespeichert'); await this.changed(); return this.state.shiftPlan;
+  },
+  async shiftClock() {
+    const p = this.state.shiftPlan, now = this.now(); if (!p || this.state.paused || (this.state.shift && !this.state.shift.ended) || !due(p, now)) return; p.last = dayName(now);
+    const at = (clock, from) => { const d = new Date(from); d.setHours(0, minutes(clock), 0, 0); if (d <= from) d.setDate(d.getDate() + 1); return d.getTime(); }, begin = new Date(now); begin.setHours(0, minutes(p.time), 0, 0); const until = at(p.end, begin), max = p.maxTime ? at(p.maxTime, begin) : null;
+    if (until - now.getTime() < 11 * 60_000) return await this.changed(); await this.startShift({project: p.project, others: p.others, topics: p.topics, spread: p.spread, until, max: max && max < until ? max : null}).catch(async error => { this.log('error', `Geplanter Dauerlauf: ${error.message}`); await this.notify(`Der geplante Dauerlauf ist nicht gestartet: ${error.message}`); });
+  },
   shiftOf(task) { const s = this.state.shift; return task.shift && s?.id === task.shift && !s.ended ? s : null; },
   /** Immer nur ein Claude-Konto: bis zur gewählten Zeit Pro, danach Max. */
   shiftClaude() { const s = this.state.shift; return s.max && this.now().getTime() >= s.max ? 'claude-max' : 'claude-pro'; },
@@ -112,7 +146,7 @@ export const shift = {
 
   /** Läuft alle paar Sekunden: ist ein Auftrag fertig, kommt der nächste. */
   async shiftStep() {
-    const s = this.state.shift; if (!s || s.ended || this.shifting) return; this.shifting = true;
+    const s = this.state.shift; if (!s || s.ended || this.shifting) return; this.shifting = true; s.bases ??= {[s.project]: s.base}; // begonnen vor dem Update
     try {
       const now = this.now().getTime(); if (now >= s.until) return await this.stopShift('Endzeit erreicht');
       if (!this.state.projects.some(p => p.id === s.project)) { s.ended = now; s.why = 'Das Projekt wurde entfernt'; return await this.changed(); }
@@ -121,15 +155,15 @@ export const shift = {
       const task = s.task && this.state.tasks.find(t => t.id === s.task); if (task && BUSY.includes(task.status)) return;
       if (s.task) {
         const good = task && GOOD.includes(task.status); s.done.push(s.task); s.task = null;
-        if (good) { s.fails = 0; s.tries = 0; if (task.commit) s.base = task.commit; if (task.order) s.next++; }
+        if (good) { s.fails = 0; s.tries = 0; if (task.commit) s.bases[task.project] = task.commit; if (task.order) s.next++; }
         else { s.fails++; if (s.fails >= 3) return await this.stopShift('Drei Aufträge hintereinander sind gescheitert'); if (task?.order && ++s.tries >= 2) { s.held = true; s.notes.push(`«${task.title}» ist zweimal gescheitert, darum ruht die Auftragsdatei`); } }
       }
       const crew = s.spread ? this.shiftCrew().filter(e => e.ready !== false) : [], waits = crew.map(e => e.until ?? this.shiftAhead(e.id)); s.rest = crew.length && waits.every(Boolean) ? Math.min(...waits, s.until) : null; if (s.rest) return await this.changed();
-      const more = s.stages.length > s.stop + 1, last = s.stop + (more ? 1 : 0), order = !s.held && s.stages.length > 0 && s.next <= last; let kind = 'build', text;
+      const more = s.stages.length > s.stop + 1, last = s.stop + (more ? 1 : 0), order = !s.held && s.stages.length > 0 && s.next <= last; let kind = 'build', {project} = s, text;
       if (order) text = s.next > s.stop ? stopText(s) : stageText(s, s.next);
-      else { const topic = TOPICS[s.round % TOPICS.length]; s.round++; kind = topic.kind; const past = s.done.map(id => this.state.tasks.find(t => t.id === id)).filter(t => t && !t.order && GOOD.includes(t.status)).slice(-12).map(t => `${t.title}: ${(t.out.develop ?? '').trim().replace(/\s+/g, ' ').slice(0, 220)}`); text = ideaText(s, topic, past); }
-      const before = s.done.findLast(id => { const t = this.state.tasks.find(x => x.id === id); return t && GOOD.includes(t.status) && t.commit; }) ?? null;
-      const made = await this.addTask({project: s.project, kind, text, after: before, extra: {shift: s.id, order, noSplit: true, start: s.base}}); s.task = made.id; await this.changed();
+      else { const {topic, project: at} = this.shiftIdea(s.round); s.round++; kind = topic.kind; project = at; const {past, taste} = this.shiftPast(at); text = ideaText(s, topic, past, taste); }
+      const before = s.done.findLast(id => { const t = this.state.tasks.find(x => x.id === id); return t && t.project === project && GOOD.includes(t.status) && t.commit; }) ?? null;
+      const made = await this.addTask({project, kind, text, after: before, extra: {shift: s.id, order, noSplit: true, start: s.bases[project]}}); s.task = made.id; await this.changed();
     } catch (error) { this.log('error', `Dauerlauf: ${error.message}`); await this.stopShift(error.message); }
     finally { this.shifting = false; }
   },

@@ -4,14 +4,27 @@ const COUNT = {Gelesen: ['Datei gelesen', 'Dateien gelesen'], Geändert: ['Ände
 const clock = at => new Date(at).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'}), day = at => new Date(at).toLocaleDateString('de-CH', {weekday: 'long', day: 'numeric', month: 'long'});
 const srcOf = (task, p) => p.file ? `/api/tasks/${task}/bild?n=${p.file}` : `/api/tasks/${task}/shot?when=${p.when}&n=${p.n}&v=${p.v}`;
 
-export function createChat({h, api, toast, rich, took, showTask, projectName, now}) {
+export function createChat({h, api, act, toast, rich, took, showTask, projectName, now, printOut}) {
   // ---- Bild gross, mit Blättern
-  const big = h('img', {alt: ''}), under = h('p', {role: 'status'}), prev = h('button', {'aria-label': 'Voriges Bild', onclick: () => step(-1)}, '‹'), next = h('button', {'aria-label': 'Nächstes Bild', onclick: () => step(1)}, '›'), go = h('button', {}, 'Zum Auftrag');
-  const lens = h('dialog', {id: 'lens', 'aria-label': 'Bild gross', onclick: e => { if (e.target === lens) lens.close(); }, onkeydown: e => { const n = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (n) { e.preventDefault(); step(n); } }}, h('div', {className: 'lens-top'}, under, go, h('button', {onclick: () => lens.close()}, 'Schliessen')), h('div', {className: 'lens-body'}, prev, big, next)); document.body.append(lens);
+  const big = h('img', {alt: ''}), under = h('p', {role: 'status'}), prev = h('button', {'aria-label': 'Voriges Bild', onclick: () => step(-1)}, '‹'), next = h('button', {'aria-label': 'Nächstes Bild', onclick: () => step(1)}, '›'), go = h('button', {}, 'Zum Auftrag'), pen = h('button', {onclick: () => sketch ? stopDraw() : startDraw()}, 'Hier stimmt etwas nicht');
+  const lens = h('dialog', {id: 'lens', 'aria-label': 'Bild gross', onclick: e => { if (e.target === lens) lens.close(); }, onkeydown: e => { const n = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (n && !sketch) { e.preventDefault(); step(n); } }}, h('div', {className: 'lens-top'}, under, pen, go, h('button', {onclick: () => lens.close()}, 'Schliessen')), h('div', {className: 'lens-body'}, prev, big, next)); document.body.append(lens); lens.addEventListener('close', () => stopDraw());
   let set = [], at = 0;
+  // ---- Auf dem Bild zeichnen: Der Agent bekommt das Bild mit der roten Stelle und deinem Satz.
+  let sketch = null;
+  function stopDraw() { sketch?.form.remove(); sketch?.canvas.replaceWith(big); if (sketch) sketch = null; pen.textContent = 'Hier stimmt etwas nicht'; prev.hidden = next.hidden = set.length < 2; }
+  function startDraw() {
+    const p = set[at], canvas = h('canvas', {'aria-label': 'Zeichne auf dem Bild, wo etwas nicht stimmt'}), c = canvas.getContext('2d'), lines = [], W = canvas.width = big.naturalWidth, H = canvas.height = big.naturalHeight; if (!W) return toast('Das Bild ist noch nicht da');
+    const paint = () => { c.drawImage(big, 0, 0, W, H); c.strokeStyle = '#ff2d4d'; c.lineWidth = Math.max(4, W / 180); c.lineCap = c.lineJoin = 'round'; for (const l of lines) { c.beginPath(); l.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); if (l.length === 1) c.lineTo(l[0][0] + .1, l[0][1]); c.stroke(); } }, spot = e => { const b = canvas.getBoundingClientRect(), k = Math.min(b.width / W, b.height / H); return [(e.clientX - b.left - (b.width - W * k) / 2) / k, (e.clientY - b.top - (b.height - H * k) / 2) / k]; }; let line = null;
+    canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); lines.push(line = [spot(e)]); paint(); }; canvas.onpointermove = e => { if (line) { line.push(spot(e)); paint(); } }; canvas.onpointerup = canvas.onpointercancel = () => { line = null; };
+    const text = h('input', {name: 'text', required: true, maxLength: 1000, 'aria-label': 'Was ist hier falsch?', placeholder: 'Was ist hier falsch?', autocomplete: 'off'}), send = h('button', {className: 'primary'}, 'Senden'), form = h('form', {className: 'lens-say', onsubmit: act(async () => {
+      if (!lines.length) throw new Error('Zeichne zuerst ein, wo'); send.disabled = true;
+      try { const blob = await new Promise(y => canvas.toBlob(y, 'image/png')), r = await fetch('/api/uploads', {method: 'POST', body: blob}), d = await r.json(); if (!r.ok) throw new Error(d.error); const said = await api('POST', `tasks/${p.task}/sagen`, {text: text.value, images: [d.name]}); toast(HOW[said.how]); lens.close(); if (said.task) showTask(said.task); else kept.get(p.task)?.load(); } finally { send.disabled = false; }
+    })}, text, h('button', {type: 'button', onclick: () => { lines.pop(); paint(); }}, 'Strich zurück'), send);
+    sketch = {canvas, form}; big.replaceWith(canvas); lens.append(form); prev.hidden = next.hidden = true; pen.textContent = 'Abbrechen'; paint(); text.focus({preventScroll: true});
+  }
   function step(n) { at = (at + n + set.length) % set.length; const p = set[at]; big.src = srcOf(p.task, p); const name = p.name.split('/').at(-1); big.alt = name; under.replaceChildren(h('strong', {}, name), ` ${[p.from, set.length > 1 && `${at + 1} von ${set.length}`].filter(Boolean).join(', ')}`); prev.hidden = next.hidden = set.length < 2; go.hidden = !p.title; go.onclick = () => { lens.close(); showTask(p.task); }; }
   // Am Handy: wischen statt drücken. Zwei Finger bleiben zum Vergrössern frei.
-  let from = null; lens.addEventListener('touchstart', e => { from = e.touches.length === 1 && !(globalThis.visualViewport?.scale > 1.05) ? e.touches[0] : null; }, {passive: true}); lens.addEventListener('touchend', e => { const to = e.changedTouches[0]; if (from && set.length > 1 && Math.abs(to.clientX - from.clientX) > 50 && Math.abs(to.clientX - from.clientX) > 1.5 * Math.abs(to.clientY - from.clientY)) step(to.clientX < from.clientX ? 1 : -1); from = null; }, {passive: true});
+  let from = null; lens.addEventListener('touchstart', e => { from = !sketch && e.touches.length === 1 && !(globalThis.visualViewport?.scale > 1.05) ? e.touches[0] : null; }, {passive: true}); lens.addEventListener('touchend', e => { const to = e.changedTouches[0]; if (from && set.length > 1 && Math.abs(to.clientX - from.clientX) > 50 && Math.abs(to.clientX - from.clientX) > 1.5 * Math.abs(to.clientY - from.clientY)) step(to.clientX < from.clientX ? 1 : -1); from = null; }, {passive: true});
   const open = (list, i) => { set = list; at = i; step(0); if (!lens.open) lens.showModal(); };
 
   // ---- Ein Auftrag
@@ -22,12 +35,12 @@ export function createChat({h, api, toast, rich, took, showTask, projectName, no
     const sum = new Map(); for (const t of list) { const v = VERBS[t.name] ?? 'Anderes'; sum.set(v, (sum.get(v) ?? 0) + 1); }
     return h('details', {className: 'did', 'data-k': key}, h('summary', {}, [...sum].map(([v, n]) => `${n} ${COUNT[v][n === 1 ? 0 : 1]}`).join(', ')), h('ul', {}, list.map(t => h('li', {}, h('span', {}, VERBS[t.name] ?? t.name), h('code', {}, t.what || '')))));
   }
-  function runView(task, run, live, all) {
+  function runView(task, run, live, all, stars) {
     const parts = []; let row = [], pics = []; const flush = () => { if (row.length) parts.push(tools(row, `${run.id}-${parts.length}`)); if (pics.length) { const mine = pics; parts.push(h('div', {className: 'pics'}, mine.map(p => h('button', {className: 'pic', 'aria-label': `${p.name} gross ansehen`, onclick: () => open(all, all.findIndex(x => x.run === run.id && x.file === p.file))}, h('img', {src: srcOf(task, p), alt: '', loading: 'lazy'}), h('span', {}, p.seen ? 'Angeschaut' : 'Bekommen'), h('small', {}, p.name.split('/').at(-1)))))); } row = []; pics = []; };
     for (const e of run.items) { if (e.t === 'tool') { if (pics.length) flush(); row.push(e); } else if (e.t === 'pic') { if (row.length) flush(); pics.push(e); } else { flush(); parts.push(h('div', {className: 'said-by'}, rich(e.text))); } } flush();
     if (run.me) return h('li', {className: 'talk mine'}, h('p', {className: 'hint'}, `Du, ${clock(run.at)}`), h('p', {className: 'text'}, run.items[0].text));
     const mark = state(run, live), busy = live && !run.end;
-    return h('li', {className: 'talk', 'data-s': busy ? 'live' : run.end && run.ok ? 'ok' : 'bad'}, h('div', {className: 'talk-head'}, h('span', {className: 'face', 'aria-hidden': 'true'}, nameOf(run).slice(0, 2)), h('strong', {}, nameOf(run)), h('span', {className: 'hint'}, [run.engine, clock(run.at), run.end && took(run.end - run.at)].filter(Boolean).join(' · ')), mark && h('em', {}, mark)),
+    return h('li', {className: 'talk', 'data-s': busy ? 'live' : run.end && run.ok ? 'ok' : 'bad'}, h('div', {className: 'talk-head'}, h('span', {className: 'face', 'aria-hidden': 'true'}, nameOf(run).slice(0, 2)), h('strong', {}, nameOf(run)), h('span', {className: 'hint'}, [run.engine, clock(run.at), run.end && took(run.end - run.at)].filter(Boolean).join(' · ')), mark && h('em', {}, mark), run.end && !run.id.startsWith('alt') && h('button', {className: 'star', 'aria-pressed': String(stars.has(run.id)), 'aria-label': `${nameOf(run)} von ${clock(run.at)} merken`, title: 'Merken', onclick: act(async () => { const on = !stars.has(run.id); await api('POST', `tasks/${task}/stern`, {run: run.id, on}); kept.get(task)?.load(); })}, stars.has(run.id) ? '★' : '☆')),
       run.ask && h('details', {className: 'did', 'data-k': run.id}, h('summary', {}, 'Was der Agent bekommen hat'), rich(run.ask)), ...parts, busy && h('p', {className: 'typing', role: 'status'}, 'Schreibt …'));
   }
   /** Unter dem Gespräch: Was du schreibst, hängt vom Stand ab. Der Knopf sagt immer, was passiert. */
@@ -42,14 +55,14 @@ export function createChat({h, api, toast, rich, took, showTask, projectName, no
   /** Bleibt beim Neuzeichnen des Auftrags dasselbe Feld, damit nichts springt und nichts zuklappt. */
   function view(id) {
     const old = kept.get(id); if (old) { old.box.lastChild.draw(); old.load(); return old.box; }
-    const list = h('ol', {className: 'talks'}), note = h('p', {className: 'hint'}, 'Wird geladen'), send = answerForm(id), box = h('div', {className: 'stack'}, note, list, send); let last = '', busy = false;
+    const list = h('ol', {className: 'talks'}), note = h('p', {className: 'hint'}, 'Wird geladen'), send = answerForm(id), only = h('button', {'aria-pressed': 'false', hidden: true, onclick: () => { only.setAttribute('aria-pressed', String(only.getAttribute('aria-pressed') !== 'true')); last = ''; load(); }}, 'Nur Gemerktes'), pdf = h('button', {hidden: true, onclick: () => { const t = now().state.tasks.find(x => x.id === id); printOut([h('h1', {}, t?.title ?? 'Gespräch'), ...runs.flatMap(r => [h('h2', {}, `${nameOf(r)}, ${clock(r.at)}`), ...r.items.filter(e => e.t === 'say').map(e => rich(e.text))])], `Gespräch ${t?.title ?? ''}`); }}, 'Als PDF'), box = h('div', {className: 'stack'}, h('div', {className: 'talk-bar'}, note, only, pdf), list, send); let runs = [], last = '', busy = false;
     const load = async () => {
       clearTimeout(timer); if (busy) return; busy = true;
       try {
         const t = await api('GET', `tasks/${id}/gespraech`), key = JSON.stringify(t); if (key !== last) {
           last = key; const all = t.runs.flatMap(r => r.items.filter(e => e.t === 'pic').map(p => ({...p, task: id, run: r.id, from: nameOf(r)}))), opened = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.k)), scroll = box.closest('.body'), low = scroll && t.live && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80, was = scroll?.scrollTop;
           note.textContent = !t.runs.length ? words.none : t.old ? words.old : `${t.runs.length} ${t.runs.length === 1 ? 'Durchgang' : 'Durchgänge'}, ${all.length} ${all.length === 1 ? 'Bild' : 'Bilder'}.`;
-          send.draw(); list.replaceChildren(...t.runs.map(r => runView(id, r, t.live, all))); for (const d of list.querySelectorAll('details')) if (opened.has(d.dataset.k)) d.open = true; if (scroll) scroll.scrollTop = low ? scroll.scrollHeight : was;
+          const stars = new Set(t.stars), few = stars.size && only.getAttribute('aria-pressed') === 'true'; runs = few ? t.runs.filter(r => stars.has(r.id)) : t.runs; only.hidden = !stars.size; pdf.hidden = !runs.length; send.draw(); list.replaceChildren(...runs.map(r => runView(id, r, t.live, all, stars))); for (const d of list.querySelectorAll('details')) if (opened.has(d.dataset.k)) d.open = true; if (scroll) scroll.scrollTop = low ? scroll.scrollHeight : was;
         }
         if (t.live) timer = setTimeout(() => box.offsetParent && load(), 2500);
       } catch (error) { note.textContent = error.message; } finally { busy = false; }

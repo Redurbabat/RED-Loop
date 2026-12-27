@@ -269,7 +269,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/projects/:id/files': ({id, url}) => browse(hub.project(id).path, url.searchParams.get('path') ?? ''),
     'POST /api/projects/:id/issues': async ({id}) => ({added: await hub.importIssues(id)}),
     'POST /api/tasks': async ({body, guest}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); if (body.where === 'partner' || (body.where === 'auto' && await hub.partnerBetter(body.project) && !body.images?.length && !body.compare)) return hub.partnerSend(body); const t = await hub.order(body); if (guest) { t.from = body.from; await hub.protocol('Auftrag aus dem Team', t); await hub.changed(); } return {id: t.id}; },
-    'GET /api/tasks/find': ({url}) => ({hits: hub.findTasks(url.searchParams.get('q'))}),
+    'GET /api/tasks/find': async ({url, guest}) => { const q = url.searchParams.get('q'), hits = hub.findTasks(q); return {hits: guest ? hits : [...hits, ...await hub.findTalks(q, hits.map(x => x.id))].slice(0, 60)}; },
     'GET /api/tasks/archive': ({url}) => hub.archiveList(Math.max(0, Number(url.searchParams.get('page')) || 0)),
     'POST /api/tasks/archive': ({body}) => hub.archive(body.ids, body.on !== false),
     'POST /api/tasks/reorder': ({body}) => hub.reorder(body.ids),
@@ -312,7 +312,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/gespraeche': () => hub.talks(),
     'GET /api/heute': ({url}) => hub.day(url.searchParams.get('t')),
     'GET /api/shift/report': () => hub.shiftResult() ?? {},
-    'POST /api/tasks/:id/sagen': ({id, body}) => hub.tell(id, body.text, body.now === true),
+    'POST /api/tasks/:id/sagen': ({id, body}) => hub.tell(id, body.text, body.now === true, body.images ?? []),
+    'POST /api/tasks/:id/stern': ({id, body}) => hub.star(id, String(body.run), body.on === true),
+    'POST /api/tasks/:id/gefaellt': ({id, body}) => hub.likeShift(id, body.how ?? null),
+    'POST /api/shift/plan': ({body}) => hub.planShift(body.off ? null : body),
     'GET /api/tasks/:id/gespraech': ({id}) => hub.talk(id),
     'GET /api/tasks/:id': async ({id}) => {
       const task = hub.task(id), {worktree, before, photos, diffs, ...rest} = task, names = list => (list ?? []).map(x => x.name);
