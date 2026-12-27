@@ -63,4 +63,7 @@ for (const [name, source] of Object.entries(extensionFiles)) {
   await writeFile(`${extensionDirectory}/${name}`, bytes);
 }
 await writeFile('dist/red-loop-browser-extension.zip', zipSync(zip, {level:9}));
+// Installers for the start page. The zip keeps the executable bit, which macOS needs for a double click.
+await copyFile('RED-Loop-Installieren.cmd','dist/RED-Loop-Installieren.cmd');
+await writeFile('dist/red-loop-mac.zip', zipSync({'RED-Loop-Installieren.command': [await readFile('RED-Loop-Installieren.command'), {os: 3, attrs: 0o100755 << 16}]}, {level:9}));
 console.log('Web, Safari extension, unpacked Windows extension and downloadable ZIP prepared.');

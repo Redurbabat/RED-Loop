@@ -92,7 +92,7 @@ test('pausing the display and navigating away never send a server stop', async (
   expect(calls.length).toBe(count);
   await page.getByRole('button', {name: 'Anzeigeaktualisierung fortsetzen', exact: true}).click();
   await expect.poll(() => calls.length).toBeGreaterThan(count);
-  await page.getByRole('link', {name: 'Dashboard', exact: true}).click();
+  await page.getByRole('link', {name: 'Start', exact: true}).click();
   await page.waitForTimeout(100);
   count = calls.length;
   await page.waitForTimeout(6400);
