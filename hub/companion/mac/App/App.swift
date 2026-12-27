@@ -5,7 +5,7 @@ import WidgetKit
 @main struct RedLoopMac: App {
     @NSApplicationDelegateAdaptor(Hand.self) private var hand
     var body: some Scene {
-        Window("RED Loop", id: "haupt") { Page().environmentObject(hand.engine).frame(minWidth: 420, minHeight: 480) }.defaultSize(width: 1280, height: 860)
+        SwiftUI.Window("RED Loop", id: "haupt") { Page().environmentObject(hand.engine).frame(minWidth: 420, minHeight: 480) }.defaultSize(width: 1280, height: 860)
             .commands {
                 CommandGroup(replacing: .newItem) { Button("Neuer Auftrag") { hand.quick.show("") }.keyboardShortcut("n") }
                 CommandGroup(after: .toolbar) { Button("Neu laden") { hand.engine.reload() }.keyboardShortcut("r"); Button("Im Browser öffnen") { hand.engine.browser() }.keyboardShortcut("b", modifiers: [.command, .shift]) }

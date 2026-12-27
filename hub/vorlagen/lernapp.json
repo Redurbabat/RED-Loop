@@ -1,0 +1,22 @@
+{
+  "name": "Lern-App",
+  "does": "Für Apps, mit denen man etwas übt",
+  "by": "RED Loop",
+  "templates": [
+    {
+      "name": "Karteikarten",
+      "kind": "build",
+      "text": "Baue Karteikarten mit Wiederholung in wachsenden Abständen. Falsche Karten kommen am gleichen Tag wieder. Der Stand bleibt nach dem Schliessen. Ergänze Tests für die Abstände.\n\nThema: "
+    },
+    {
+      "name": "Fortschritt zeigen",
+      "kind": "design",
+      "text": "Gestalte eine Ansicht, die den Fortschritt zeigt: heute, diese Woche, insgesamt. Motivierend, ohne Schuldgefühle, wenn man einen Tag auslässt."
+    },
+    {
+      "name": "Fragen erstellen",
+      "kind": "research",
+      "text": "Schreibe zehn Übungsfragen mit je drei Antworten und einer kurzen Erklärung. Prüfe jede Antwort auf Richtigkeit und nenne, wo du unsicher bist.\n\nThema und Alter: "
+    }
+  ]
+}

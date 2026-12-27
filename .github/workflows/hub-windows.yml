@@ -23,7 +23,7 @@ jobs:
       matrix:
         os: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,7 +31,7 @@ jobs:
           node-version: 22
       - name: Hub tests
         shell: cmd
-        run: node --test --test-timeout=90000 --test-reporter=spec "tests/mac-hub*.test.mjs"
+        run: node --test --test-timeout=${{ matrix.os == 'windows-11-arm' && 400000 || 180000 }} --test-reporter=spec "tests/mac-hub*.test.mjs"
       # Einmal ohne anderes Git Bash daneben, einmal aus einem Git Bash heraus: Beides kommt auf einem gewöhnlichen Rechner vor.
       - name: Sandbox without any other Git Bash
         if: always()

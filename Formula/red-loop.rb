@@ -9,7 +9,7 @@ class RedLoop < Formula
 
   def install
     libexec.install "hub"
-    (bin/"red-loop").write_env_script Formula["node"].opt_bin/"node", libexec/"hub/server.mjs", {}
+    (bin/"red-loop").write_env_script formula_opt_bin("node")/"node", libexec/"hub/server.mjs", {}
   end
 
   service do

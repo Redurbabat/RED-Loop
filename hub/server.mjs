@@ -5,7 +5,7 @@ import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
 import {createReadStream, readFileSync} from 'node:fs';
 import {gzip as squeeze} from 'node:zlib';
 import {promisify} from 'node:util';
-import {readFile, readdir, rm, stat} from 'node:fs/promises';
+import {readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -40,10 +40,10 @@ import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} fro
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/probe.js': ['probe.js', 'text/javascript'], '/shield.js': ['shield.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/house.js': ['house.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/fresh.js': ['fresh.js', 'text/javascript'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/probe.js': ['probe.js', 'text/javascript'], '/shield.js': ['shield.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/house.js': ['house.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
-import {Devices, GUEST_PATHS} from './lib/shield.mjs';
+import {Devices, GUEST_PATHS, TEAM, teamBody} from './lib/shield.mjs';
 const gzip = promisify(squeeze), ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); let VERSION = 'unbekannt'; try { VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { /* ohne Paketdatei kopiert */ }
 /** Zweck der Bestätigung für mehrere Freigaben: hängt an genau diesen Ständen. */
 export const manyKey = items => `viele:${createHash('sha256').update(items.map(x => `${x.id}:${x.commit}`).join()).digest('hex').slice(0, 40)}`;
@@ -115,7 +115,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   const routes = {
     'GET /api/devices': ({me}) => devices.list(me.id),
     'POST /api/devices': async ({body, me}) => { const d = config.devices.find(x => x.id === body.id); if (!d) throw fail(404, 'Dieses Gerät ist nicht mehr angemeldet'); if (body.remove) { config.devices = config.devices.filter(x => x !== d); hub.protocol(`${d.name} abgemeldet`); } else { if (typeof body.name === 'string' && body.name.trim()) d.name = body.name.trim().slice(0, 60); if (['voll', 'lesen'].includes(body.role) && body.role !== d.role) { if (d.id === me.id) throw fail(400, 'Dem eigenen Gerät kannst du das Recht nicht nehmen'); if (d.until) throw fail(400, 'Ein Gast bleibt Gast. Gib ihm den Zugangsschlüssel, wenn er alles dürfen soll'); d.role = body.role; hub.protocol(`${d.name}: ${body.role === 'voll' ? 'darf alles' : 'darf nur ansehen'}`); } } for (const s of streams) if (s.device === d.id && (body.remove || d.role !== 'voll')) s.end(); await hub.store.saveConfig(); return devices.list(me.id); },
-    'POST /api/guests': async ({body, me, host}) => { const code = devices.invite(body); await hub.store.saveConfig(); hub.protocol(`Gast eingeladen: ${String(body.name).trim().slice(0, 40)}`); return {link: `${config.remoteHost ? `https://${config.remoteHost}` : `http://${host}`}/#gast=${code}`, far: Boolean(config.remoteHost), ...devices.list(me.id)}; },
+    'POST /api/guests': async ({body, me, host}) => { const code = devices.invite(body); await hub.store.saveConfig(); hub.protocol(`Eingeladen: ${String(body.name).trim().slice(0, 40)}, ${TEAM[body.role ?? 'lesen']}`); return {link: `${config.remoteHost ? `https://${config.remoteHost}` : `http://${host}`}/#gast=${code}`, far: Boolean(config.remoteHost), ...devices.list(me.id)}; },
     'POST /api/guests/remove': async ({body, me}) => { config.invites = config.invites.filter(i => i.id !== body.id); await hub.store.saveConfig(); return devices.list(me.id); },
     'GET /api/projects/:id/probe': ({id}) => { hub.project(id); return {list: hub.flowsOf(id), live: hub.liveOf(id)}; },
     'POST /api/projects/:id/live': async ({id}) => { hub.project(id); await hub.watchLive({force: id}); return hub.liveOf(id); },
@@ -128,7 +128,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/shield/fix': ({body}) => hub.fixHoles(String(body.project)),
     'POST /api/shield/skill': async ({body}) => { await hub.trustSkill(String(body.id), body.trust === true); return hub.shieldReport(); },
     'POST /api/shield/renew': async ({body, host, origin}) => { confirmed(`schluessel:${body.id}`, body.proof, {host, origin}); const r = await hub.renewKey(String(body.id)); if (body.id === 'token') for (const s of streams) if (!config.devices.some(d => d.id === s.device)) s.end(); return r; },
-    'GET /api/boot': async ({guest}) => ({guest, state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: guest ? {...settings(), remoteHost: '', claudeProDir: '', skillFolders: [], reposDir: '', lmUrl: '', paintUrl: '', telegram: {ready: false, chatId: ''}} : settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
+    'GET /api/boot': async ({guest, me}) => ({guest, role: me.role, state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: guest ? {...settings(), remoteHost: '', claudeProDir: '', skillFolders: [], reposDir: '', lmUrl: '', paintUrl: '', telegram: {ready: false, chatId: ''}} : settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
     'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, grades: hub.grades()}),
     'GET /api/estimate': ({url}) => { const kind = url.searchParams.get('kind'), project = url.searchParams.get('project'); if (!Object.hasOwn(KINDS, kind ?? '')) throw fail(400, 'Unbekannte Art'); return hub.estimate({kind, project}); },
     'GET /api/protocol': () => hub.audit.read(),
@@ -252,7 +252,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/projects/:id/status': ({id}) => repoStatus(hub.project(id).path),
     'GET /api/projects/:id/files': ({id, url}) => browse(hub.project(id).path, url.searchParams.get('path') ?? ''),
     'POST /api/projects/:id/issues': async ({id}) => ({added: await hub.importIssues(id)}),
-    'POST /api/tasks': async ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); if (body.where === 'partner' || (body.where === 'auto' && await hub.partnerBetter(body.project) && !body.images?.length && !body.compare)) return hub.partnerSend(body); return {id: (await hub.order(body)).id}; },
+    'POST /api/tasks': async ({body, guest}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); if (body.where === 'partner' || (body.where === 'auto' && await hub.partnerBetter(body.project) && !body.images?.length && !body.compare)) return hub.partnerSend(body); const t = await hub.order(body); if (guest) { t.from = body.from; await hub.protocol('Auftrag aus dem Team', t); await hub.changed(); } return {id: t.id}; },
     'GET /api/tasks/find': ({url}) => ({hits: hub.findTasks(url.searchParams.get('q'))}),
     'GET /api/tasks/archive': ({url}) => hub.archiveList(Math.max(0, Number(url.searchParams.get('page')) || 0)),
     'POST /api/tasks/archive': ({body}) => hub.archive(body.ids, body.on !== false),
@@ -261,6 +261,17 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/arrange': ({id, body}) => hub.arrange(id, body),
     'POST /api/own-templates': ({body}) => hub.saveOwn(body),
     'DELETE /api/own-templates/:id': ({id}) => hub.removeOwn(id),
+    'POST /api/tasks/:id/lesson': ({id}) => hub.teach(id),
+    'POST /api/tasks/:id/lesson/done': ({id, body}) => hub.lessonDone(id, body.right),
+    'POST /api/new-app': ({body}) => hub.newApp(body),
+    'GET /api/market': () => hub.market(),
+    'POST /api/market': ({body}) => hub.marketAdd(body),
+    'GET /api/extensions': () => hub.extensions(),
+    'POST /api/extensions': ({body}) => hub.extensionSet(body),
+    'POST /api/extensions/run': async ({body}) => ({id: (await hub.extensionRun(body)).id}),
+    'GET /api/game': () => ({game: hub.gameView(), scores: hub.state.games ?? {}}),
+    'POST /api/game': ({body}) => hub.gameStart(body),
+    'POST /api/game/play': ({body}) => hub.gamePlay(body),
     'POST /api/tasks/:id/explain': ({id}) => hub.explain(id),
     'POST /api/tasks/:id/replies': ({id}) => hub.sendReplies(id),
     'POST /api/tasks/:id/labels': ({id}) => hub.setLabels(id),
@@ -370,7 +381,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       }
       const me = devices.find(cookie); if (!me) throw fail(401, 'Bitte anmelden'); const guest = me.role !== 'voll';
       if (guest && url.pathname === '/api/logout') { config.devices = config.devices.filter(d => d !== me); await hub.store.saveConfig(); return send(200, {}); }
-      if (guest && (method !== 'GET' || !GUEST_PATHS.test(url.pathname))) throw fail(403, 'Als Gast kannst du nur ansehen');
+      const mayUpload = method === 'POST' && url.pathname === '/api/uploads' && ['auftrag', 'freigeben'].includes(me.role); if (guest && !mayUpload && (method === 'GET' ? !GUEST_PATHS.test(url.pathname) : me.role === 'lesen')) throw fail(403, method === 'GET' || me.role === 'lesen' ? 'Als Gast kannst du nur ansehen' : 'Das darf hier nur der Besitzer');
       if (method === 'GET' && url.pathname === '/api/events') {
         response.writeHead(200, {...HEADERS, 'content-type': 'text/event-stream'});
         const now = hub.snapshot(); if (streams.size) patch(); known = new Map(now.tasks.map(t => [t.id, JSON.stringify(t)])); response.write(`retry: 2000\nevent: state\ndata: ${JSON.stringify(now)}\n\n`);
@@ -397,7 +408,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       }
       const [route, id] = match(method, url.pathname);
       if (!route) throw fail(404, 'Nicht gefunden');
-      const body = ['POST', 'PUT'].includes(method) ? await readBody(request, /board$|templates$|crashes$/.test(url.pathname) ? 6_000_000 : undefined) : {};
+      let body = ['POST', 'PUT'].includes(method) ? await readBody(request, /market$|board$|templates$|crashes$/.test(url.pathname) ? 6_000_000 : undefined) : {}; if (guest && method !== 'GET') { body = teamBody({role: me.role, method, path: url.pathname, body, me, task: id => hub.task(id)}); if (!body) throw fail(403, 'Das darf hier nur der Besitzer'); }
       send(200, await actor.run({by: me.name, device: me.id}, () => route({id, url, body, host, origin: request.headers.origin, guest, me})));
     } catch (error) { if (!response.headersSent) send(error.status ?? 400, {error: error.message, ...(error.secrets ? {secrets: error.secrets} : {})}); else response.destroy(); }
   });

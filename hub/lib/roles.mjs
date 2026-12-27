@@ -73,6 +73,8 @@ export const KINDS = {
   web:      {label: 'Web-Anfrage', steps: ['web', 'report'], hidden: true},
   mail:     {label: 'E-Mail-Entwurf', steps: ['mail', 'report'], hidden: true},
   ja:       {label: 'Warte auf mein Ja', steps: ['ja', 'report'], hidden: true},
+  copy:     {label: 'Nach einem Bild bauen', steps: ['setup', 'plan', 'develop', 'review', 'test', 'match', 'report']},
+  extra:    {label: 'Erweiterung', steps: ['setup', 'extra', 'report'], hidden: true},
   script:   {label: 'Eigenes Skript', steps: ['setup', 'script', 'report'], hidden: true},
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
@@ -121,6 +123,7 @@ export const STEPS = {
   style: {label: 'Stil lernen', role: 'planner'}, bisect: {label: 'Commits durchsuchen', builtin: 'tester'}, gaps: {label: 'Lücken suchen', role: 'planner'}, onlytests: {label: 'Nur Tests geändert?', builtin: 'tester'}, prove: {label: 'Tests auf die Probe stellen', builtin: 'tester'},
   deck: {label: 'Folien schreiben', role: 'research'}, social: {label: 'Beiträge schreiben', role: 'research'}, subs: {label: 'Untertitel schreiben', role: 'research'}, voice: {label: 'Sprechen', role: 'research'}, press: {label: 'Mappe packen', role: 'research'}, logo: {label: 'Logo umrechnen', builtin: 'walker'}, letter: {label: 'Newsletter schreiben', role: 'research'}, guide: {label: 'Schritte fotografieren', builtin: 'walker'}, help: {label: 'Hilfe schreiben', role: 'research'}, replies: {label: 'Antworten schreiben', role: 'research'},
   words: {label: 'Übersetzungen prüfen', builtin: 'tester'}, wish: {label: 'Bild beschreiben', role: 'artist'}, paint: {label: 'Malen', builtin: 'video'}, clip: {label: 'Video aufnehmen', builtin: 'video'}, site: {label: 'Webseite bauen', builtin: 'walker'}, news: {label: 'Neuigkeiten schreiben', role: 'research'}, reviews: {label: 'Bewertungen lesen', role: 'research'}, crashes: {label: 'Abstürze sammeln', builtin: 'tester'},
+  match: {label: 'Mit dem Bild vergleichen', role: 'uicheck'}, extra: {label: 'Erweiterung läuft', builtin: 'tester'},
   phone: {label: 'iPhone-App bauen', builtin: 'walker'}, script: {label: 'Skript läuft', builtin: 'tester'}, web: {label: 'Web-Anfrage', builtin: 'tester'}, mail: {label: 'E-Mail schreiben', builtin: 'tester'}, ja: {label: 'Wartet auf dein Ja', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

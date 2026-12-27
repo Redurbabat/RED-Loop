@@ -64,15 +64,25 @@ export async function licensesOf(folder) {
 
 // ---------------------------------------------------------------- Geräte
 export const GUEST_PATHS = /^\/api\/(?:boot|events|stats|estimate|health|board|calendar|insight|report|admin|export\.csv|tasks\/(?:find|archive|[0-9a-f]{10}(?:\/(?:shot|file))?)|boards\/[0-9a-f]{8}\/replay|projects\/[0-9a-f]{8}\/(?:status|city|quality)|uploads\/[\w.]+)$/;
+/** Was ein Mitglied im Team darf. Ansehen dürfen alle, der Rest steht hier. */
+export const TEAM = {lesen: 'Ansehen', auftrag: 'Aufträge geben', freigeben: 'Aufträge geben und freigeben'};
+const TEAM_KINDS = ['build', 'design', 'research', 'debate', 'copy'], TASK = /^\/api\/tasks\/([0-9a-f]{10})\/(change|answer|approve|discard)$/;
+/** Gibt zurück, was von der Anfrage übrig bleibt, oder null, wenn sie nicht erlaubt ist. Alles Unbekannte fällt weg. */
+export function teamBody({role, method, path, body, task, me}) {
+  if (method !== 'POST' || !['auftrag', 'freigeben'].includes(role)) return null; const text = String(body?.text ?? '');
+  if (path === '/api/tasks') return TEAM_KINDS.includes(body?.kind) ? {text, project: String(body.project), kind: body.kind, night: body.night === true, images: Array.isArray(body.images) ? body.images.slice(0, 5) : [], from: {id: me.id, name: me.name}} : null;
+  const m = path.match(TASK); if (!m) return null; const t = task(m[1]), own = t.from?.id === me.id; if (['change', 'answer'].includes(m[2])) return own || role === 'freigeben' ? {text} : null; if (role !== 'freigeben') return null;
+  return m[2] === 'approve' ? {commit: body?.commit, proof: body?.proof} : {why: String(body?.why ?? '').slice(0, 1000)};
+}
 export class Devices {
   constructor(config, save) { this.config = config; this.save = save; config.devices ??= []; config.invites ??= []; }
   /** Geräte, die 45 Tage nicht da waren, und abgelaufene Gäste fallen heraus. */
   tidy(now = Date.now()) { const c = this.config; c.devices = c.devices.filter(d => now - d.seen < 45 * DAY && !(d.until && d.until < now)); c.invites = c.invites.filter(i => i.dies > now); if (c.devices.length > 60) c.devices = c.devices.sort((a, b) => b.seen - a.seen).slice(0, 60); }
   find(cookie, now = Date.now()) { if (!cookie) return null; const h = sha(cookie), d = this.config.devices.find(x => x.hash === h); if (!d || (d.until && d.until < now) || now - d.seen >= 45 * DAY) return null; if (now - d.seen > 10 * 60_000) { d.seen = now; this.save(); } return d; }
   add({name, role = 'voll', until = null}, now = Date.now()) { this.tidy(now); const cookie = randomBytes(32).toString('hex'), d = {id: randomBytes(4).toString('hex'), hash: sha(cookie), name: String(name).slice(0, 60), role, at: now, seen: now, ...(until ? {until} : {})}; this.config.devices.push(d); return {cookie, device: d}; }
-  invite({name, days = 7}, now = Date.now()) { name = String(name ?? '').trim().slice(0, 40); if (!name) throw new Error('Wie heisst der Gast?'); this.tidy(now); if (this.config.invites.length >= 20) throw new Error('Es sind schon zu viele Einladungen offen'); const code = randomBytes(24).toString('hex'); this.config.invites.push({id: randomBytes(4).toString('hex'), hash: sha(code), name, days: Math.min(90, Math.max(1, Math.round(Number(days)) || 7)), dies: now + DAY}); return code; }
+  invite({name, days = 7, role = 'lesen'}, now = Date.now()) { if (!Object.hasOwn(TEAM, role)) throw new Error('Unbekanntes Recht'); name = String(name ?? '').trim().slice(0, 40); if (!name) throw new Error('Wie heisst der Gast?'); this.tidy(now); if (this.config.invites.length >= 20) throw new Error('Es sind schon zu viele Einladungen offen'); const code = randomBytes(24).toString('hex'); this.config.invites.push({id: randomBytes(4).toString('hex'), hash: sha(code), name, role, days: Math.min(365, Math.max(1, Math.round(Number(days)) || 7)), dies: now + DAY}); return code; }
   /** Ein Einladungs-Code gilt genau einmal und höchstens einen Tag. */
-  redeem(code, now = Date.now()) { const at = this.config.invites.findIndex(i => i.hash === sha(String(code)) && i.dies > now); if (at < 0) return null; const [i] = this.config.invites.splice(at, 1); return this.add({name: `Gast ${i.name}`, role: 'lesen', until: now + i.days * DAY}, now); }
+  redeem(code, now = Date.now()) { const at = this.config.invites.findIndex(i => i.hash === sha(String(code)) && i.dies > now); if (at < 0) return null; const [i] = this.config.invites.splice(at, 1); return this.add({name: i.role && i.role !== 'lesen' ? i.name : `Gast ${i.name}`, role: i.role ?? 'lesen', until: now + i.days * DAY}, now); }
   list(own) { this.tidy(); return {devices: this.config.devices.map(({hash, ...d}) => ({...d, me: d.id === own})).sort((a, b) => b.me - a.me || b.seen - a.seen), invites: this.config.invites.map(({hash, ...i}) => i)}; }
 }
 
