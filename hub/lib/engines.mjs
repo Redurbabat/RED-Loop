@@ -68,20 +68,20 @@ export const codexArgs = ({write, images = [], extra = [], model = null}) => ['e
 const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
 
 /** Liest die Ereigniszeilen von Claude Code und Codex. Unbekannte Zeilen werden ignoriert. */
-export function createParser(kind, onActivity = () => {}) {
+export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
   const result = {text: '', error: '', done: false, limit: null, usage: null};
   const line = raw => {
     let event; try { event = JSON.parse(raw); } catch { return; }
     if (!event || typeof event !== 'object') return;
     if (kind === 'gemini') {
       if (event.type === 'message' && event.role === 'assistant' && typeof event.content === 'string') { result.text = event.delta ? result.text + event.content : event.content; if (!event.delta) onActivity(short(event.content)); }
-      if (event.type === 'tool_use') { result.text = ''; onActivity(`${event.tool_name} ${short(event.parameters?.file_path ?? event.parameters?.pattern ?? '')}`); }
+      if (event.type === 'tool_use') { onEvent({t: 'say', text: result.text}); onEvent({t: 'tool', name: event.tool_name, file: event.parameters?.file_path, what: event.parameters?.pattern ?? event.parameters?.query ?? ''}); result.text = ''; onActivity(`${event.tool_name} ${short(event.parameters?.file_path ?? event.parameters?.pattern ?? '')}`); }
       if (event.type === 'error' && event.severity !== 'warning') result.error = short(event.message);
       if (event.type === 'result') { result.done = event.status === 'success'; if (!result.done) result.error = short(event.error?.message ?? event.status); }
     } else if (kind === 'claude') {
       if (event.type === 'assistant') for (const part of event.message?.content ?? []) {
-        if (part.type === 'text') onActivity(short(part.text));
-        if (part.type === 'tool_use') onActivity(`${part.name} ${short(part.input?.file_path ?? part.input?.pattern ?? part.input?.query ?? '')}`);
+        if (part.type === 'text') { onActivity(short(part.text)); onEvent({t: 'say', text: part.text}); }
+        if (part.type === 'tool_use') { onActivity(`${part.name} ${short(part.input?.file_path ?? part.input?.pattern ?? part.input?.query ?? '')}`); onEvent({t: 'tool', name: part.name, file: part.input?.file_path, what: part.input?.pattern ?? part.input?.query ?? ''}); }
       }
       if (event.type === 'rate_limit_event' && event.rate_limit_info) {
         const info = event.rate_limit_info;
@@ -94,10 +94,10 @@ export function createParser(kind, onActivity = () => {}) {
     } else {
       if (event.type === 'item.completed') {
         const item = event.item ?? {};
-        if (item.type === 'agent_message') { result.text = item.text ?? ''; onActivity(short(item.text)); }
-        else if (item.type === 'command_execution') onActivity(`$ ${short(item.command)}`);
-        else if (item.type === 'mcp_tool_call') onActivity(`App: ${short(item.tool)}`);
-        else if (item.type === 'file_change') onActivity(`Datei geändert: ${short((item.changes ?? []).map(c => c.path).join(', '))}`);
+        if (item.type === 'agent_message') { result.text = item.text ?? ''; onActivity(short(item.text)); onEvent({t: 'say', text: item.text}); }
+        else if (item.type === 'command_execution') { onActivity(`$ ${short(item.command)}`); onEvent({t: 'tool', name: 'Befehl', what: item.command}); }
+        else if (item.type === 'mcp_tool_call') { onActivity(`App: ${short(item.tool)}`); onEvent({t: 'tool', name: 'App', what: item.tool}); }
+        else if (item.type === 'file_change') { onActivity(`Datei geändert: ${short((item.changes ?? []).map(c => c.path).join(', '))}`); for (const c of item.changes ?? []) onEvent({t: 'tool', name: 'Edit', what: c.path}); }
       }
       if (event.type === 'turn.completed') result.done = true;
       if (event.type === 'turn.failed' || event.type === 'error') result.error = short(event.error?.message ?? event.message);
@@ -106,12 +106,12 @@ export function createParser(kind, onActivity = () => {}) {
   return {line, result};
 }
 
-export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, signal, onActivity}) {
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, signal, onActivity, onEvent}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
   if (engine.kind === 'lmstudio') return runLmStudio({config, prompt, model, signal}); if (engine.kind === 'ollama' && model) config = {...config, ollamaModel: model};
   if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
-  const parser = createParser(engine.kind, onActivity), more = engine.kind === 'codex' && mcp?.list ? codexApps(mcp.list) : null; if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
+  const parser = createParser(engine.kind, onActivity, onEvent), more = engine.kind === 'codex' && mcp?.list ? codexApps(mcp.list) : null; if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
   const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !f.endsWith('.pdf')), extra: more?.args, model});
   const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
   const {text, error, usage} = parser.result;

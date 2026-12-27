@@ -64,7 +64,7 @@ export const care = {
   async clutter() {
     const {home} = this.store, known = new Map(this.state.tasks.map(t => [t.id, t])), items = [], add = async (group, folder, label) => items.push({group, folder, label, size: await sizeOf(folder)}), names = async f => (await readdir(path.join(home, f), {withFileTypes: true}).catch(() => [])).filter(e => e.isDirectory()).map(e => e.name);
     for (const id of await names('worktrees')) { const t = known.get(id), folder = path.join(home, 'worktrees', id); if (/^[0-9a-f]{10}$/.test(id) && (!t || (['fertig', 'ausgelassen'].includes(t.status) && !this.running.has(id) && t.worktree !== folder))) await add('Arbeitsordner ohne Auftrag', folder, t?.title ?? id); }
-    for (const place of ['shots', 'entwuerfe', 'ergebnisse']) for (const id of await names(place)) if (/^[0-9a-f]{10}$/.test(id) && !known.has(id)) await add('Bilder und Dateien gelöschter Aufträge', path.join(home, place, id), id);
+    for (const place of ['shots', 'entwuerfe', 'ergebnisse', 'gespraeche']) for (const id of await names(place)) if (/^[0-9a-f]{10}$/.test(id) && !known.has(id)) await add('Bilder und Dateien gelöschter Aufträge', path.join(home, place, id), id);
     for (const id of await names('pakete')) if (/^[0-9a-f]{8}$/.test(id)) await add('Gemerkte Pakete', path.join(home, 'pakete', id), this.state.projects.find(p => p.id === id)?.name ?? 'Entferntes Projekt');
     return items;
   },

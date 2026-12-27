@@ -399,6 +399,14 @@ bash server.sh
 
 Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört auch dort nur auf den eigenen Rechner. Das Skript zeigt, wie du über SSH oder Tailscale darauf kommst. Der Befehl oben geht erst, wenn alles auf `main` ist. Entfernen: `bash server.sh --weg`. Mac- und iPhone-Teile gibt es auf Linux nicht, und **eine Sandbox für Tests auch nicht**.
 
+## Gespräche und Bilder
+
+- **Im Auftrag, Reiter «Gespräch»:** Pro Agent steht da, was er bekommen hat, welche Bilder er angeschaut hat, was er gelesen, geändert und ausgeführt hat und was er geschrieben hat, ungekürzt bis 12 000 Zeichen pro Nachricht. Läuft der Auftrag, geht der Reiter von selbst auf und füllt sich laufend.
+- **Unter «Aufträge»:** «Gespräche» zeigt die letzten Schritte aller Agenten, «Bilder» alle Bilder nach Auftrag. Ein Klick macht ein Bild gross, mit den Pfeiltasten blätterst du.
+- **«Angeschaut» oder «Bekommen»:** Codex bekommt Bilder direkt gezeigt. Claude öffnet sie selbst. Hat es das nicht getan, steht «Bekommen» dabei. Lokale KIs sehen keine Bilder. Öffnet Codex von sich aus eine weitere Bilddatei, erscheint sie hier nicht.
+- **Ältere Aufträge** haben nur ihre Berichte, denn damals wurde das nicht gespeichert.
+- **Wo es liegt:** im Datenordner unter `gespraeche`, nur auf diesem Rechner. Gäste sehen es nicht, und in der täglichen Sicherung ist es nicht dabei. Höchstens 80 Bilder und 3000 Zeilen pro Auftrag. Löschst du den Auftrag, ist es auch weg.
+
 ## Update und Symbol neben der Uhr
 
 - **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.
