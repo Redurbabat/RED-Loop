@@ -190,6 +190,41 @@ Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der 
 - **Als PDF:** Berichte öffnen das Druckfenster. Dort «Als PDF sichern» wählen.
 - **Als Tabelle:** Aufträge und Schritte als CSV für Excel oder Numbers.
 
+## Modelle, zweite Prüfung und Dokumente
+
+- **Weitere KIs:** Gemini (mit der Google-Anmeldung der Gemini CLI) und LM Studio. LM Studio liest nur und beantwortet Fragen. Beide sind nach ihrer Beschreibung gebaut, aber noch nicht mit dem echten Programm geprüft.
+- **Modell pro Rolle** (Seite «Agenten»): zum Beispiel `opus` für den Planer und `sonnet` für den Tester. Leer heisst Standard.
+- **Zweitprüfer:** Ändert ein Auftrag Anmeldung, Zahlung, Schlüssel oder Datenbank, liest vor den Tests eine KI eines anderen Anbieters mit. Weitere Stellen trägst du beim Projekt unter «Schutz und Aufbau» ein.
+- **Drei Lösungen:** Unter «Mehr» bei «Lösungen» wählen. Fehlt eine KI, löst dieselbe die Aufgabe ein zweites Mal bewusst anders.
+- **Anweisungen vergleichen:** zwei Texte, sonst alles gleich.
+- **Wie sicher ist die KI?** Steht bei jedem gebauten Auftrag, mit Grund. Das ist ihre eigene Einschätzung, kein Test.
+- **Einfach erklären:** Was ändert sich in der App, ohne Fachwörter.
+- **Meine Dokumente** (Seite «Projekte»): PDF, Texte und Tabellen ablegen, dann im Chat «Meine Dokumente» wählen. Beantwortet eine KI im Netz die Frage, gehen die gelesenen Dokumente dorthin. Mit Ollama oder LM Studio bleibt alles auf dem Rechner, PDF können diese aber nicht lesen.
+- **KI-Stunden pro Woche:** Ist die Grenze eines Projekts erreicht, warten seine Aufträge. Dringende und lokale laufen weiter.
+- **Lokale KI schont den Rechner:** Pause bei Akku, Spiel im Vollbild und Hitze. Aufträge an Claude oder Codex laufen weiter.
+
+## Code-Qualität
+
+Projekt öffnen, «Code prüfen». Das rechnet auf deinem Rechner und braucht keine KI.
+
+- Doppelter Code, schwer verständliche Funktionen, vermutlich Unbenutztes, alte TODO und ein Netz, das zeigt, welche Datei welche benutzt.
+- **Aufbau-Regeln:** `ui -> datenbank` heisst, «ui» darf «datenbank» nicht benutzen. Neue Verstösse muss die KI beheben, alte bleiben liegen.
+- **Testabdeckung messen:** welche Zeilen die Tests nie ausführen und wo die Zeit bleibt. Geht mit Tests, die in Node laufen.
+- **Speicherlecks suchen:** drückt auf der Startseite in sechs Runden dieselben Knöpfe und misst nach jeder Runde.
+- **Datenbank-Umbau proben:** kopiert die SQLite-Datei, führt den Befehl zweimal aus und vergleicht. Der Befehl findet die Kopie in `$RED_LOOP_DB`.
+
+## Pull Requests und Versionen
+
+Projekt öffnen, Abschnitt «Auf GitHub». Braucht die angemeldete GitHub CLI.
+
+- **Rote Prüfung beheben, Anmerkungen bearbeiten, Konflikte lösen:** Der Auftrag arbeitet auf dem Stand des Pull Requests. Hochgeladen wird auf dessen Branch, aber erst nach deiner Freigabe. Bei fremden Repos und beim Hauptbranch geht es nicht.
+- **Antworten senden:** Die KI schreibt zu jeder Anmerkung eine Antwort. Sie gehen erst auf Knopfdruck hinaus, unter deinem Namen.
+- **Issues ordnen:** schlägt vorhandene Labels vor und nennt doppelte. Gesetzt wird auf Knopfdruck, geschlossen nie.
+- **Neue Version:** schreibt aus den Commits, was neu ist, und legt auf GitHub einen Entwurf an. Veröffentlichen musst du ihn dort selbst.
+- **Alte Branches:** nur solche, die RED Loop angelegt hat. Übernommene sind vorgewählt.
+- **GitLab:** Hochladen und der Link zum Merge Request gehen. Der Rest braucht GitHub.
+- **Tafel** (Seite «Aufträge»): alle Aufträge nach Stand in Spalten.
+
 ## Telegram
 
 Bei `@BotFather` einen Bot anlegen, dem Bot eine Nachricht schreiben und Schlüssel sowie Chat-Nummer in den Einstellungen eintragen. Nur dieser Chat darf steuern: `/status`, `/pause`, `/weiter` und der Freigabe-Knopf. Keinen Gruppenchat eintragen, dort könnten alle freigeben. Berichte enthalten Auftrag, Zusammenfassung und Bildschirmfoto und laufen über Telegrams Server.
