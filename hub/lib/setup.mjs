@@ -12,6 +12,7 @@ export const INSTALL = {
   codex: {label: 'Codex', get: () => ['npm', ['install', '-g', '@openai/codex']]},
   ollama: {label: 'Ollama', get: () => isWin ? winget('Ollama.Ollama') : isMac ? ['brew', ['install', '--cask', 'ollama']] : null},
   gh: {label: 'GitHub CLI', get: () => isWin ? winget('GitHub.cli') : isMac ? ['brew', ['install', 'gh']] : null},
+  cloudflared: {label: 'Cloudflare Tunnel', get: () => isWin ? winget('Cloudflare.cloudflared') : isMac ? ['brew', ['install', 'cloudflared']] : null},
   model: {label: 'Modell für Ollama', get: hub => ['ollama', ['pull', hub.benchView().tip.model]]},
 };
 /** Anmeldungen brauchen ein echtes Fenster, darin öffnet das Programm selbst den Browser. */

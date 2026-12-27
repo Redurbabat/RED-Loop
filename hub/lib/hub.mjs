@@ -53,6 +53,7 @@ import {homebase} from './homebase.mjs';
 import {house} from './house.mjs';
 import {TALKS, trace} from './trace.mjs';
 import {today} from './today.mjs';
+import {away} from './away.mjs';
 
 const minutes = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
 export function inNight({start, end}, date = new Date()) {
@@ -112,6 +113,8 @@ export class Hub extends EventEmitter {
   constructor(store, {engine = runEngine, probeEngine = probe, now = () => new Date(), skillRoots} = {}) {
     super();
     Object.assign(this, {store, config: store.config, state: store.state, runEngine: engine, probeEngine, now, skillRoots, apps: {}, logs: [], engines: {}, audit: new Audit(store.home), running: new Map(), night: null, notify: async () => {}});
+    // Früher lagen iPhones mit Live-Anzeige und geprüfte Live-Seiten im selben Feld und überschrieben sich.
+    if (Array.isArray(this.state.live)) { this.state.livePhones ??= this.state.live; this.state.live = {}; }
     for (const id of Object.keys(ENGINES)) this.engines[id] = {ready: null, note: 'Wird geprüft', usage: this.state.usage?.[id] ?? null, blockedUntil: null};
     this.loadRoles(); for (const text of store.healed ?? []) this.log('warn', text);
     this.finder = new Finder({data: store.local, save: () => store.saveLocal(), now: () => this.now().getTime(), ask: async (prompt, signal) => { const answer = await this.runEngine('ollama', {config: this.config, prompt, cwd: store.home, signal, onActivity() {}}); return answer; }});
@@ -804,12 +807,12 @@ export class Hub extends EventEmitter {
   }
 
   snapshot() {
-    return {partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
+    return {away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects.map(({reviewsSeen, crashSeen, ...p}) => p), engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e, forecast: forecast((this.store.stats.usage ?? []).filter(p => p.id === id), this.now().getTime())})),
       templates: this.ownTemplates(), archived: this.state.tasks.filter(t => t.archived).length, labels: [...new Set(this.state.tasks.flatMap(t => t.labels ?? []))].sort((a, b) => a.localeCompare(b, 'de')),
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

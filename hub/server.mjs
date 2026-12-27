@@ -40,7 +40,7 @@ import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} fro
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/today.js': ['today.js', 'text/javascript'], '/neues.json': ['../neues.json', 'text/plain'], '/chat.js': ['chat.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'], '/shift.js': ['shift.js', 'text/javascript'], '/english.js': ['english.js', 'text/javascript'], '/en.json': ['../sprachen/en.json', 'text/plain'], '/fresh.js': ['fresh.js', 'text/javascript'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/probe.js': ['probe.js', 'text/javascript'], '/shield.js': ['shield.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/house.js': ['house.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/away.js': ['away.js', 'text/javascript'], '/qr.js': ['qr.js', 'text/javascript'], '/today.js': ['today.js', 'text/javascript'], '/neues.json': ['../neues.json', 'text/plain'], '/chat.js': ['chat.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'], '/shift.js': ['shift.js', 'text/javascript'], '/english.js': ['english.js', 'text/javascript'], '/en.json': ['../sprachen/en.json', 'text/plain'], '/fresh.js': ['fresh.js', 'text/javascript'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/probe.js': ['probe.js', 'text/javascript'], '/shield.js': ['shield.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/house.js': ['house.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 import {readOrder} from './lib/shift.mjs';
@@ -58,13 +58,15 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   const confirmed = (purpose, proof, {host, origin}) => { if (!passkeys.list.length) return; if (!passkeys.host(hostName(host)).length) throw fail(403, `Unter dieser Adresse ist ${BIO} nicht eingerichtet. Bitte in den Einstellungen nachholen`); if (!proof) throw fail(403, `Bitte mit ${BIO} bestätigen`); const key = passkeys.check(proof, purpose, {host: hostName(host), origin}); actor.getStore().by += `, bestätigt mit ${key.name}`; hub.store.saveConfig(); };
   const {config} = hub, devices = new Devices(config, () => hub.store.saveConfig());
   const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
+  /** Zugang öffnen und Geräte verbinden geht nur an diesem Rechner, nie von aussen. */
+  const atHome = host => { if (!['127.0.0.1', 'localhost'].includes(hostName(host))) throw fail(403, 'Das geht nur am Rechner selbst'); }; let warned = 0;
   const streams = new Set();
   /** An offene Dashboards geht nur, was sich geändert hat. Bei tausend Aufträgen wäre sonst jeder Schritt ein halbes Megabyte. */
   let known = new Map(); const patch = () => {
     const {tasks, ...rest} = hub.snapshot(), next = new Map(tasks.map(t => [t.id, JSON.stringify(t)])), changed = tasks.filter(t => known.get(t.id) !== next.get(t.id)), gone = [...known.keys()].filter(id => !next.has(id)); known = next; push('patch', {...rest, changed, gone});
   };
   const push = (event, data) => { const text = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; for (const s of streams) s.write(text); };
-  let pending = null, system = null;
+  let pending = null, system = null, polled = 0;
   hub.on('log', entry => push('log', entry));
   hub.on('change', () => { pending ??= setTimeout(() => { pending = null; if (streams.size) patch(); }, 120); });
   // Alle fünf Minuten ein Mittelwert für die Auswertung, auch wenn das Dashboard zu ist.
@@ -116,7 +118,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   const routes = {
     'GET /api/devices': ({me}) => devices.list(me.id),
     'POST /api/devices': async ({body, me}) => { const d = config.devices.find(x => x.id === body.id); if (!d) throw fail(404, 'Dieses Gerät ist nicht mehr angemeldet'); if (body.remove) { config.devices = config.devices.filter(x => x !== d); hub.protocol(`${d.name} abgemeldet`); } else { if (typeof body.name === 'string' && body.name.trim()) d.name = body.name.trim().slice(0, 60); if (['voll', 'lesen'].includes(body.role) && body.role !== d.role) { if (d.id === me.id) throw fail(400, 'Dem eigenen Gerät kannst du das Recht nicht nehmen'); if (d.until) throw fail(400, 'Ein Gast bleibt Gast. Gib ihm den Zugangsschlüssel, wenn er alles dürfen soll'); d.role = body.role; hub.protocol(`${d.name}: ${body.role === 'voll' ? 'darf alles' : 'darf nur ansehen'}`); } } for (const s of streams) if (s.device === d.id && (body.remove || d.role !== 'voll')) s.end(); await hub.store.saveConfig(); return devices.list(me.id); },
-    'POST /api/guests': async ({body, me, host}) => { const code = devices.invite(body); await hub.store.saveConfig(); hub.protocol(`Eingeladen: ${String(body.name).trim().slice(0, 40)}, ${TEAM[body.role ?? 'lesen']}`); return {link: `${config.remoteHost ? `https://${config.remoteHost}` : `http://${host}`}/#gast=${code}`, far: Boolean(config.remoteHost), ...devices.list(me.id)}; },
+    'POST /api/guests': async ({body, me, host}) => { const code = devices.invite(body); await hub.store.saveConfig(); hub.protocol(`Eingeladen: ${String(body.name).trim().slice(0, 40)}, ${TEAM[body.role ?? 'lesen']}`); const out = config.remoteHost || hub.awayHost(); return {link: `${out ? `https://${out}` : `http://${host}`}/#gast=${code}`, far: Boolean(out), ...devices.list(me.id)}; },
     'POST /api/guests/remove': async ({body, me}) => { config.invites = config.invites.filter(i => i.id !== body.id); await hub.store.saveConfig(); return devices.list(me.id); },
     'GET /api/projects/:id/probe': ({id}) => { hub.project(id); return {list: hub.flowsOf(id), live: hub.liveOf(id)}; },
     'POST /api/projects/:id/live': async ({id}) => { hub.project(id); await hub.watchLive({force: id}); return hub.liveOf(id); },
@@ -151,6 +153,11 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/desktop/entries': ({body}) => hub.systemEntries(body.on === true),
     'POST /api/desktop/find': ({body}) => hub.findPlace(body.path),
     'GET /api/autostart': async () => ({on: await autostartOn()}),
+    'GET /api/away': async () => ({...hub.awayView(), ready: (await run('cloudflared', ['--version'], {timeout: 10_000})).code === 0}),
+    'POST /api/away/open': ({body, host}) => { atHome(host); return hub.awayOpen({hours: Number(body.hours ?? 4), port: port || server.address().port}); },
+    'POST /api/away/code': ({host}) => { atHome(host); return hub.awayCode(); },
+    'POST /api/away/own': ({body, host}) => { atHome(host); return hub.awayOwn(body); },
+    'POST /api/away/close': ({host}) => { const far = host.toLowerCase() === hub.awayHost(); if (far) { setTimeout(() => hub.awayClose(), 300); return {}; } return hub.awayClose(); },
     'GET /api/setup': () => ({job: hub.setupView()}),
     'POST /api/setup/install': ({body}) => hub.startInstall(String(body.id)),
     'POST /api/setup/stop': () => hub.stopInstall?.(),
@@ -236,7 +243,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/phone/:id': ({id}) => phone.remove(id),
     'POST /api/phone/approve': async ({body}) => { config.shortcutApprove = body.on === true; await hub.store.saveConfig(); hub.protocol(config.shortcutApprove ? 'Freigeben vom Handy eingeschaltet' : 'Freigeben vom Handy ausgeschaltet'); },
     'POST /api/phone/key': async ({body}) => { config.shortcutKey = body.on === false ? '' : randomBytes(24).toString('hex'); await hub.store.saveConfig(); hub.protocol(config.shortcutKey ? 'Schlüssel für Kurzbefehle neu gemacht' : 'Zugang für Kurzbefehle ausgeschaltet'); },
-    'GET /api/apple': () => { const a = config.apple ?? {}; return {store: Boolean(a.key), issuer: a.issuer ?? '', keyId: a.keyId ?? '', push: Boolean(a.pushKey), team: a.team ?? '', pushKeyId: a.pushKeyId ?? '', live: (hub.state.live ?? []).map(d => d.name)}; },
+    'GET /api/apple': () => { const a = config.apple ?? {}; return {store: Boolean(a.key), issuer: a.issuer ?? '', keyId: a.keyId ?? '', push: Boolean(a.pushKey), team: a.team ?? '', pushKeyId: a.pushKeyId ?? '', live: (hub.state.livePhones ?? []).map(d => d.name)}; },
     'PUT /api/apple': async ({body}) => {
       const a = {...config.apple}, id = (v, re, text) => { v = String(v ?? '').trim(); if (v && !re.test(v)) throw fail(400, text); return v; }, pem = v => { v = String(v ?? '').trim(); if (!v) return ''; try { appleToken({issuer: 'x', keyId: 'x', key: v}); } catch { throw fail(400, 'Das ist kein gültiger Schlüssel. Kopiere den ganzen Inhalt der .p8-Datei'); } return v; };
       const next = {issuer: id(body.issuer, /^[0-9a-f-]{36}$/i, 'Die Aussteller-ID sieht so aus: 12345678-abcd-…'), keyId: id(body.keyId, /^[A-Z0-9]{8,12}$/, 'Die Schlüssel-ID hat 10 Zeichen'), key: pem(body.key) || a.key || '', team: id(body.team, /^[A-Z0-9]{10}$/, 'Die Team-ID hat 10 Zeichen'), pushKeyId: id(body.pushKeyId, /^[A-Z0-9]{8,12}$/, 'Die Schlüssel-ID hat 10 Zeichen'), pushKey: pem(body.pushKey) || a.pushKey || ''};
@@ -351,8 +358,9 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     try {
       // Schutz gegen fremde Webseiten: Host und Herkunft müssen stimmen (DNS-Rebinding, CSRF).
       const host = request.headers.host ?? '', actual = port || server.address().port;
-      if (![`127.0.0.1:${actual}`, `localhost:${actual}`, ...(config.remoteHost ? [config.remoteHost.toLowerCase()] : [])].includes(host.toLowerCase())) throw fail(421, 'Unbekannte Adresse');
-      const url = new URL(request.url, 'http://hub'), {method} = request;
+      if (![`127.0.0.1:${actual}`, `localhost:${actual}`, ...(config.remoteHost ? [config.remoteHost.toLowerCase()] : []), ...(hub.awayHost() ? [hub.awayHost()] : [])].includes(host.toLowerCase())) throw fail(421, 'Unbekannte Adresse');
+      const far = host.toLowerCase() === hub.awayHost();
+      const url = new URL(request.url, 'http://hub'), {method} = request; if (far && /^\/(?:mcp|partner|kurz)(?:\/|$)/.test(url.pathname)) throw fail(404, 'Nicht gefunden');
       if (!['GET', 'HEAD'].includes(method) && url.pathname !== '/mcp' && !url.pathname.startsWith('/kurz/') && !url.pathname.startsWith('/partner/')) {
         const origin = request.headers.origin;
         if (!origin || !URL.canParse(origin) || new URL(origin).host.toLowerCase() !== host.toLowerCase()) throw fail(403, 'Fremde Herkunft');
@@ -362,8 +370,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       if (method === 'POST' && url.pathname === '/api/login') {
         const by = device(request.headers['user-agent'] ?? ''), body = await readBody(request), known = devices.find(cookie); let fresh = null;
         if (body.guest) { if (known?.role === 'voll') throw fail(400, 'Dieses Gerät ist schon angemeldet'); fresh = devices.redeem(body.guest); if (!fresh) { hub.protocol('Ungültige Einladung', null, {by}); throw fail(401, 'Diese Einladung gilt nicht mehr'); } }
-        else if (!same(body.token ?? '', config.token)) { hub.protocol('Anmeldung mit falschem Schlüssel', null, {by}); throw fail(401, 'Falscher Zugangsschlüssel'); } if (!body.guest && known?.role === 'voll') return send(200, {}); fresh ??= devices.add({name: by}); await hub.store.saveConfig(); hub.protocol('Angemeldet', null, {by: fresh.device.name});
-        const secure = host.toLowerCase() === config.remoteHost?.toLowerCase() ? '; Secure' : '';
+        // Von aussen zählt nur der Code vom QR-Bild, nie der Zugangsschlüssel.
+        else if (far) { if (!hub.awayPair(body.pair ?? '')) { if (Date.now() - warned > 60_000) { warned = Date.now(); hub.protocol('Falscher Code von unterwegs', null, {by}); } throw fail(401, 'Dieser Code gilt nicht mehr. Hol am Rechner einen neuen'); } if (known?.role !== 'voll') { fresh = devices.add({name: `${by}, unterwegs`}); fresh.device.far = true; hub.notify(`Neues Gerät von unterwegs verbunden: ${by}`); } }
+        else if (!same(body.token ?? '', config.token)) { hub.protocol('Anmeldung mit falschem Schlüssel', null, {by}); throw fail(401, 'Falscher Zugangsschlüssel'); } if (!body.guest && known?.role === 'voll') return send(200, {}); fresh ??= devices.add({name: by}); if (far) fresh.device.far = true; await hub.store.saveConfig(); hub.protocol('Angemeldet', null, {by: fresh.device.name});
+        const secure = far || host.toLowerCase() === config.remoteHost?.toLowerCase() ? '; Secure' : '';
         return send(200, {}, 'application/json', {'set-cookie': `red_loop=${fresh.cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`});
       }
       if (url.pathname === '/mcp') {
@@ -396,6 +406,11 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       const me = devices.find(cookie); if (!me) throw fail(401, 'Bitte anmelden'); const guest = me.role !== 'voll';
       if (guest && url.pathname === '/api/logout') { config.devices = config.devices.filter(d => d !== me); await hub.store.saveConfig(); return send(200, {}); }
       const mayUpload = method === 'POST' && url.pathname === '/api/uploads' && ['auftrag', 'freigeben'].includes(me.role); if (guest && !mayUpload && (method === 'GET' ? !GUEST_PATHS.test(url.pathname) : me.role === 'lesen')) throw fail(403, method === 'GET' || me.role === 'lesen' ? 'Als Gast kannst du nur ansehen' : 'Das darf hier nur der Besitzer');
+      if (method === 'GET' && url.pathname === '/api/stand') {
+        // Für Netze ohne Dauerverbindung. Hat sich nichts geändert, ist die Antwort winzig.
+        const now = Date.now(), {engines, ...rest} = hub.snapshot(), mark = createHash('sha1').update(JSON.stringify([engines, rest])).digest('hex').slice(0, 16), since = Number(url.searchParams.get('seit')) || now; if (!system || now - polled > 2500) { polled = now; system = await measure(); }
+        return send(200, {now, mark, system, logs: hub.logs.filter(l => l.at >= since && l.at < now), ...(mark === url.searchParams.get('marke') ? {} : {state: {...rest, engines}})});
+      }
       if (method === 'GET' && url.pathname === '/api/events') {
         response.writeHead(200, {...HEADERS, 'content-type': 'text/event-stream'});
         const now = hub.snapshot(); if (streams.size) patch(); known = new Map(now.tasks.map(t => [t.id, JSON.stringify(t)])); response.write(`retry: 2000\nevent: state\ndata: ${JSON.stringify(now)}\n\n`);
@@ -428,7 +443,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       send(200, await actor.run({by: me.name, device: me.id}, () => route({id, url, body, host, origin: request.headers.origin, guest, me})));
     } catch (error) { if (!response.headersSent) send(error.status ?? 400, {error: error.message, ...(error.secrets ? {secrets: error.secrets} : {})}); else response.destroy(); }
   });
-  server.on('close', () => { clearInterval(meter); clearTimeout(pending); for (const s of streams) s.end(); });
+  server.on('close', () => { hub.awayClose(); clearInterval(meter); clearTimeout(pending); for (const s of streams) s.end(); });
   return server;
 }
 
@@ -466,6 +481,7 @@ async function main() {
     // Für die Mac-App: ein Schlüssel nur für diesen Lauf. Er darf Stand, Auftrag, Pause und Stopp.
     if (process.platform === 'darwin') { hub.localKey = randomBytes(32).toString('hex'); writeFile(path.join(home, 'lokal.json'), JSON.stringify({url: `http://127.0.0.1:${port}`, key: hub.localKey}), {mode: 0o600}).catch(error => hub.log('warn', `Mac-App: ${error.message}`)); }
     run('git', ['rev-parse', '--short', 'HEAD'], {cwd: ROOT, timeout: 5000}).then(r => { if (r.code === 0) VERSION += ` (${r.out.trim()})`; hub.noteStart(ready, VERSION); }); if (store.healed.length) hub.notify(`RED Loop hat sich repariert.\n${store.healed.join('\n')}${store.state.paused ? '\nAlles ist pausiert, schau kurz nach.' : ''}`);
+    hub.config.devices = hub.config.devices.filter(d => !d.far || hub.config.away?.host); if (hub.config.away?.auto) hub.awayOpen({port}).catch(error => hub.log('warn', `Zugang von unterwegs: ${error.message}`));
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
     hub.updateStand(); setTimeout(() => hub.updateWatch(), 15_000); setInterval(() => hub.updateWatch(), 20 * 60_000);
     hub.pulse(); setInterval(() => hub.pulse(), 20_000); let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);

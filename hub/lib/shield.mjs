@@ -63,7 +63,7 @@ export async function licensesOf(folder) {
 }
 
 // ---------------------------------------------------------------- Geräte
-export const GUEST_PATHS = /^\/api\/(?:boot|events|stats|estimate|health|board|calendar|insight|report|admin|export\.csv|tasks\/(?:find|archive|[0-9a-f]{10}(?:\/(?:shot|file))?)|boards\/[0-9a-f]{8}\/replay|projects\/[0-9a-f]{8}\/(?:status|city|quality)|uploads\/[\w.]+)$/;
+export const GUEST_PATHS = /^\/api\/(?:boot|events|stand|stats|estimate|health|board|calendar|insight|report|admin|export\.csv|tasks\/(?:find|archive|[0-9a-f]{10}(?:\/(?:shot|file))?)|boards\/[0-9a-f]{8}\/replay|projects\/[0-9a-f]{8}\/(?:status|city|quality)|uploads\/[\w.]+)$/;
 /** Was ein Mitglied im Team darf. Ansehen dürfen alle, der Rest steht hier. */
 export const TEAM = {lesen: 'Ansehen', auftrag: 'Aufträge geben', freigeben: 'Aufträge geben und freigeben'};
 const TEAM_KINDS = ['build', 'design', 'research', 'debate', 'copy'], TASK = /^\/api\/tasks\/([0-9a-f]{10})\/(change|answer|approve|discard)$/;
@@ -86,7 +86,7 @@ export class Devices {
   list(own) { this.tidy(); return {devices: this.config.devices.map(({hash, ...d}) => ({...d, me: d.id === own})).sort((a, b) => b.me - a.me || b.seen - a.seen), invites: this.config.invites.map(({hash, ...i}) => i)}; }
 }
 
-const KEYS = {token: 'Zugangsschlüssel von RED Loop', shortcut: 'Schlüssel für Kurzbefehl und Widget', mcp: 'Schlüssel für andere KI-Programme (MCP)', partner: 'Verbindung zum zweiten Rechner', home: 'Red Home', house: 'Home Assistant', telegram: 'Telegram-Bot', apple: 'Apple-Konto'};
+const KEYS = {token: 'Zugangsschlüssel von RED Loop', shortcut: 'Schlüssel für Kurzbefehl und Widget', mcp: 'Schlüssel für andere KI-Programme (MCP)', partner: 'Verbindung zum zweiten Rechner', home: 'Red Home', house: 'Home Assistant', telegram: 'Telegram-Bot', apple: 'Apple-Konto', away: 'Tunnel von Cloudflare'};
 export const shield = {
   // ---- Freigabe durch zwei
   /** Wer gerade handelt: ein angemeldetes Gerät, Telegram oder ein Kurzbefehl. */
@@ -98,7 +98,7 @@ export const shield = {
   },
 
   // ---- Schlüssel
-  secretsInUse() { const c = this.config; return {token: c.token, shortcut: c.shortcutKey, mcp: c.mcp?.enabled ? c.mcp.token : '', partner: c.partner?.key ?? '', home: c.homeServer?.token, house: c.house?.token, telegram: c.telegram?.botToken, apple: c.apple ? JSON.stringify(c.apple) : '', ...Object.fromEntries((c.apps ?? []).map(a => [`app:${a.id}`, [a.token, ...Object.values(a.env ?? {})].filter(Boolean).join('|')]))}; },
+  secretsInUse() { const c = this.config; return {token: c.token, shortcut: c.shortcutKey, mcp: c.mcp?.enabled ? c.mcp.token : '', partner: c.partner?.key ?? '', home: c.homeServer?.token, house: c.house?.token, away: c.away?.token, telegram: c.telegram?.botToken, apple: c.apple ? JSON.stringify(c.apple) : '', ...Object.fromEntries((c.apps ?? []).map(a => [`app:${a.id}`, [a.token, ...Object.values(a.env ?? {})].filter(Boolean).join('|')]))}; },
   /** Merkt sich einen Fingerabdruck je Schlüssel. Ändert er sich, beginnt das Alter neu. */
   async keyAges(now = Date.now()) {
     const seen = this.config.keyAges ??= {}, use = this.secretsInUse(); let dirty = false; for (const [k, v] of Object.entries(use)) { if (!v) { if (seen[k]) { delete seen[k]; dirty = true; } continue; } const mark = sha(`alter:${v}`).slice(0, 12); if (seen[k]?.mark !== mark) { seen[k] = {mark, at: now, since: !seen[k]}; dirty = true; } }

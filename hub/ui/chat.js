@@ -10,6 +10,8 @@ export function createChat({h, api, toast, rich, took, showTask, projectName, no
   const lens = h('dialog', {id: 'lens', 'aria-label': 'Bild gross', onclick: e => { if (e.target === lens) lens.close(); }, onkeydown: e => { const n = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (n) { e.preventDefault(); step(n); } }}, h('div', {className: 'lens-top'}, under, go, h('button', {onclick: () => lens.close()}, 'Schliessen')), h('div', {className: 'lens-body'}, prev, big, next)); document.body.append(lens);
   let set = [], at = 0;
   function step(n) { at = (at + n + set.length) % set.length; const p = set[at]; big.src = srcOf(p.task, p); const name = p.name.split('/').at(-1); big.alt = name; under.replaceChildren(h('strong', {}, name), ` ${[p.from, set.length > 1 && `${at + 1} von ${set.length}`].filter(Boolean).join(', ')}`); prev.hidden = next.hidden = set.length < 2; go.hidden = !p.title; go.onclick = () => { lens.close(); showTask(p.task); }; }
+  // Am Handy: wischen statt drücken. Zwei Finger bleiben zum Vergrössern frei.
+  let from = null; lens.addEventListener('touchstart', e => { from = e.touches.length === 1 && !(globalThis.visualViewport?.scale > 1.05) ? e.touches[0] : null; }, {passive: true}); lens.addEventListener('touchend', e => { const to = e.changedTouches[0]; if (from && set.length > 1 && Math.abs(to.clientX - from.clientX) > 50 && Math.abs(to.clientX - from.clientX) > 1.5 * Math.abs(to.clientY - from.clientY)) step(to.clientX < from.clientX ? 1 : -1); from = null; }, {passive: true});
   const open = (list, i) => { set = list; at = i; step(0); if (!lens.open) lens.showModal(); };
 
   // ---- Ein Auftrag

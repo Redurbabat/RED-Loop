@@ -13,6 +13,7 @@ import {createFresh} from './fresh.js';
 import {createShift} from './shift.js';
 import {createChat} from './chat.js';
 import {createToday, wipe} from './today.js';
+import {createAway, follow, isFar} from './away.js';
 import {createAccount} from './account.js';
 if (localStorage.getItem('sprache') === 'en') import('./english.js').then(m => m.startEnglish()).catch(error => toast(`Englisch lädt nicht: ${error.message}`));
 import {probeBlock} from './probe.js';
@@ -76,7 +77,7 @@ function render() {
   const select = $('#composer').project, wanted = select.value || localStorage.getItem('project');
   const names = state.projects.map(p => p.id + p.name).join(); if (select.dataset.names !== names) { select.dataset.names = names; select.replaceChildren(...(state.projects.length ? state.projects.map(p => h('option', {value: p.id}, p.name)) : [h('option', {value: ''}, 'Kein Projekt')])); docOption(); renderTree(); if (state.projects.some(p => p.id === wanted)) select.value = wanted; }
 
-  renderVersion(); daily?.draw(); shift?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
+  renderVersion(); daily?.draw(); away?.draw(); shift?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
   keepFocus($('#tasks'), sorted.length ? sorted.map(t => h('li', {}, h('button', {'data-key': t.id, onclick: () => showTask(t.id)}, h('strong', {}, t.title), h('span', {className: 'tag', 'data-s': t.status}, statusText(t)), h('span', {className: 'tag'}, `${projectName(t.project)}${t.variant ? `, Lösung von ${t.variant}` : ''}${t.due && !['fertig', 'ausgelassen'].includes(t.status) ? `, ${dueText(t.due)}` : ''}`)))).concat(every.length > 40 ? [h('li', {className: 'hint'}, `und ${every.length - 40} weitere unter «Alle ansehen»`)] : []) : [h('li', {className: 'hint'}, tasks.length ? 'Sonst nichts offen.' : 'Noch keine Aufträge.')]);
 
   const t = focusTask(), active = current && t, mood = t?.status ?? 'frei', asking = ['freigabe', 'frage'].includes(mood) ? tasks.filter(x => NEEDS.includes(x.status)).length : 0, queued = tasks.filter(x => x.status === 'wartet').length;
@@ -378,7 +379,7 @@ const RESULT = {ok: 'Erledigt', uebersprungen: 'Übersprungen', rot: 'Tests rot'
 /** Zeigt fett und Code aus KI-Texten richtig an. Alles andere bleibt Text. */
 const rich = text => h('p', {className: 'text'}, text.replace(/^( *)[-*] +/gm, '$1• ').replace(/^#{1,6} +(.+)$/gm, '**$1**').split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map(x => /^\*\*.+\*\*$/.test(x) ? h('strong', {}, x.slice(2, -2).replaceAll('`', '')) : /^`.+`$/.test(x) ? h('code', {}, x.slice(1, -1)) : x));
 const JOB = {offen: 'Wird geschrieben', entwurf: 'Wartet auf die Kontrolle', gut: 'Geprüft', drin: 'Übernommen', chef: 'Macht Claude oder Codex fertig'}, CHANGES = ['build', 'design', 'local', 'video', 'update', 'cover', 'translate', 'copy'];
-let tab = null, chat, daily;
+let tab = null, chat, daily, away;
 async function showTask(id, refresh = false, want = null) {
   const known = state.tasks.find(t => t.id === id); if (known) detailKey = `${known.status}${known.updated}`;
   openTask = id; let t; if (!refresh) opening++; try { t = await api('GET', `tasks/${id}`); } catch (error) { openTask = null; return toast(error.message); } finally { if (!refresh) opening--; }
@@ -618,7 +619,7 @@ function commands() {
   const open = view => () => { location.hash = view; }, write = next => () => { location.hash = 'uebersicht'; setMode(next); setTimeout(() => $('#composer').text.focus()); };
   return [['Aktion', 'Neuer Auftrag', write('task')], ['Aktion', 'Frage stellen', write('ask')],
     ['Aktion', state.paused ? 'Fortsetzen' : 'Alles pausieren', act(() => api('POST', 'pause', {paused: !state.paused}))], ['Aktion', 'Not-Stopp: alles sofort anhalten', act(stopAll)],
-    ['Aktion', 'Vorlagen öffnen', openLibrary], ...['claude-pro', 'claude-max'].map(id => ['Aktion', `Bei ${boot.engines[id].label} anmelden`, act(() => account.open(id))]), ['Aktion', 'Neue App aus einem Satz', news.newApp], ...(state.shift && !state.shift.ended ? [] : [['Aktion', 'Dauerlauf einrichten', act(() => shift.openForm())]]), ['Aktion', 'Was ist heute passiert?', () => $('#today').onclick()], ['Aktion', 'Was ist neu?', () => daily.openNews()], ...(state.shift ? [['Aktion', 'Bericht zum Dauerlauf', act(() => daily.report())]] : []), ['Aktion', 'Vorlagen-Pakete', act(news.market)], ['Aktion', 'Vier gewinnt gegen eine KI', act(news.game)], ['Aktion', 'Grossansicht für den Fernseher', () => $('#tv-open').click()], ['Aktion', 'Einrichtung prüfen', () => { location.hash = 'einstellungen'; act(runCheck)(); }], ['Aktion', 'Alle Projekte testen', () => $('#test-all').click()], ['Aktion', 'Jetzt sichern', () => $('#backup').click()], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
+    ['Aktion', 'Vorlagen öffnen', openLibrary], ...['claude-pro', 'claude-max'].map(id => ['Aktion', `Bei ${boot.engines[id].label} anmelden`, act(() => account.open(id))]), ['Aktion', 'Neue App aus einem Satz', news.newApp], ...(state.shift && !state.shift.ended ? [] : [['Aktion', 'Dauerlauf einrichten', act(() => shift.openForm())]]), ['Aktion', 'Von unterwegs öffnen', () => { location.hash = 'einstellungen'; setTimeout(() => $('#away').scrollIntoView({block: 'center'})); }], ['Aktion', 'Was ist heute passiert?', () => $('#today').onclick()], ['Aktion', 'Was ist neu?', () => daily.openNews()], ...(state.shift ? [['Aktion', 'Bericht zum Dauerlauf', act(() => daily.report())]] : []), ['Aktion', 'Vorlagen-Pakete', act(news.market)], ['Aktion', 'Vier gewinnt gegen eine KI', act(news.game)], ['Aktion', 'Grossansicht für den Fernseher', () => $('#tv-open').click()], ['Aktion', 'Einrichtung prüfen', () => { location.hash = 'einstellungen'; act(runCheck)(); }], ['Aktion', 'Alle Projekte testen', () => $('#test-all').click()], ['Aktion', 'Jetzt sichern', () => $('#backup').click()], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
     ['Aktion', 'Rundgang starten', () => tour.start()], ['Aktion', look.simple ? 'Alles zeigen' : 'Einfache Ansicht', () => { setLook({simple: !look.simple}); lookPanel.draw(); }], ['Aktion', 'Aussehen und Farben', () => { location.hash = 'einstellungen'; setTimeout(() => $('#look').scrollIntoView({block: 'center'})); }],
     ['Aktion', document.documentElement.dataset.theme === 'light' ? 'Dunkle Darstellung' : 'Helle Darstellung', () => $('#light').click()],
     ...[['uebersicht', 'Übersicht'], ['whiteboard', 'Whiteboard'], ['projekte', 'Projekte'], ['auswertung', 'Dashboard und Auswertung'], ['agenten', 'Agenten und lokale KI'], ['verbindungen', 'Verbindungen, GitHub, Apps und Skills'], ['einstellungen', 'Einstellungen'], ['auftraege', 'Aufträge ordnen und suchen']].map(([id, name]) => ['Bereich', name, open(id)]),
@@ -669,7 +670,7 @@ async function start() {
   if (!board) {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
     account = createAccount({...ctx, now: () => ({state, boot})}); shift = createShift({...ctx, account, clock, confirmed, report: () => daily.report(), now: () => ({state, boot})}); board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); shield = createShield($('#shield'), ctx); if (boot.guest) guestMode(h, api, boot.role); news = createFresh($('#fresh-box'), ctx); $('#new-app').onclick = news.newApp; phone = createPhone($('#phone'), ctx); apple = createApple($('#apple'), ctx); talk = createTalk($('#talk'), {...ctx, chosen: () => $('#composer').project.value}); partner = createPartner({settings: $('#partner'), card: $('#partner-card'), about: $('#about')}, ctx); setupGuide = createSetup($('#guided'), ctx);
-    chat = createChat({...ctx, rich, took, projectName}); daily = createToday({...ctx, rich, took, projectName}); $('#today').onclick = () => { location.hash = 'auftraege'; orders.open('heute'); };
+    away = createAway({settings: $('#away'), card: $('#away-card')}, ctx); chat = createChat({...ctx, rich, took, projectName}); daily = createToday({...ctx, rich, took, projectName}); $('#today').onclick = () => { location.hash = 'auftraege'; orders.open('heute'); };
     orders = createTasks($('#auftraege'), {...ctx, chat, daily, prove, projectName, keepFocus, calendar: createCalendar({...ctx, projectName}), newTask: () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); }});
     docs = createDocs($('#docs'), {...ctx, changed: n => { docCount = n; docOption(); }}); docs.load().catch(() => {}); insight = createInsight($('#insight'), {...ctx, clock: soon}); tour = createTour({h}); lookPanel = lookForm($('#look'), {h, theme, startTour: () => tour.start()});
     $('#guided').addEventListener('close', () => { if (!localStorage.getItem('rundgang')) tour.start(); });
@@ -678,16 +679,20 @@ async function start() {
   }
   renderSystem(boot.system); render(); setMode(mode); followLink() || route();
   if (!state.projects.length && !state.tasks.length && !localStorage.getItem('eingerichtet')) setupGuide.open();
+  let seenAt = Date.now(); const gone = () => link(`Rechner nicht erreichbar, zuletzt ${clock(seenAt)}`, true), addLog = entry => { logs.push(entry); board?.log(entry); wave.hit(); if (logs.length > 500) logs.shift(); renderLog(); };
+  if (isFar) return follow({onopen: () => link('Verbunden'), onlost: gone, onstate: s => { state = s; render(); }, onsystem: s => { seenAt = Date.now(); renderSystem(s); }, onlog: addLog});
   const events = new EventSource('/api/events'); let lost = false;
   events.onopen = async () => { link('Verbunden'); if (lost) { lost = false; try { const fresh = await api('GET', 'boot'); boot.settings = fresh.settings; logs = fresh.logs; renderLog(true); } catch { /* nächster Versuch folgt */ } } };
   events.onerror = () => { lost = true; link('Verbindung verloren', true); if (events.readyState === 2) setTimeout(() => location.reload(), 4000); };
   events.addEventListener('state', e => { state = JSON.parse(e.data); render(); });
   events.addEventListener('patch', e => { const {changed, gone, ...rest} = JSON.parse(e.data), all = new Map(state.tasks.map(t => [t.id, t])); for (const id of gone) all.delete(id); for (const t of changed) all.set(t.id, t); state = {...rest, tasks: [...all.values()]}; render(); });
   events.addEventListener('system', e => renderSystem(JSON.parse(e.data)));
-  events.addEventListener('log', e => { const entry = JSON.parse(e.data); logs.push(entry); board?.log(entry); wave.hit(); if (logs.length > 500) logs.shift(); renderLog(); });
+  events.addEventListener('log', e => addLog(JSON.parse(e.data)));
 }
 $('#login-form').onsubmit = act(async form => { await api('POST', 'login', {token: form.elements.token.value.trim()}); form.reset(); await start(); });
 theme(localStorage.getItem('theme'));
+if (isFar) { $('#login p').textContent = 'Am Rechner in den Einstellungen unter «Von unterwegs» auf «Handy verbinden» drücken und den Code scannen.'; $('#login-form').hidden = true; }
 const token = location.hash.match(/^#token=([0-9a-f]+)$/)?.[1]; const guestCode = location.hash.match(/^#gast=([0-9a-f]+)$/)?.[1]; if (guestCode) { history.replaceState(null, '', '/'); await api('POST', 'login', {guest: guestCode}).catch(error => toast(error.message)); }
+const pairCode = location.hash.match(/^#koppeln=([0-9a-f]+)$/)?.[1]; if (pairCode) { history.replaceState(null, '', '/'); await api('POST', 'login', {pair: pairCode}).catch(error => toast(error.message)); }
 if (token) { history.replaceState(null, '', '/'); await api('POST', 'login', {token}).catch(error => toast(error.message)); }
 await start();

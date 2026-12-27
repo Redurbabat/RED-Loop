@@ -532,6 +532,23 @@ Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `
 
 Unter «Agenten», Abschnitt «Konten», «Anmelden» drücken. Es braucht kein Terminal-Fenster: Der Browser öffnet die Seite von Claude, danach zeigt RED Loop, welches Konto angemeldet ist. Ist dort noch das andere Konto offen, den Link kopieren, in einem privaten Fenster öffnen und den Code von der Seite einfügen. Sind Pro und Max dasselbe Konto, warnt RED Loop. Dein Passwort sieht nur die Seite von Claude, die Anmeldung speichert Claude Code in seinem eigenen Ordner.
 
+## Von unterwegs über Cloudflare
+
+Unter «Einstellungen», «Von unterwegs» öffnest du RED Loop für dein Handy. Es braucht das kostenlose Programm `cloudflared`, der Knopf installiert es
+unter Windows mit winget und auf dem Mac mit Homebrew. Ein Konto bei Cloudflare ist nicht nötig.
+
+1. Dauer wählen und «Von unterwegs öffnen» drücken.
+2. Den QR-Code mit der Handykamera scannen. Er gilt einmal und höchstens zehn Minuten.
+3. «Zugang schliessen» beendet alles sofort, auch vom Handy aus. Sonst schliesst er sich nach der gewählten Zeit.
+
+- **Sicherheit:** Von aussen zählt nur der Code vom QR-Bild, nie der Zugangsschlüssel. Öffnen und Geräte verbinden geht nur am Rechner selbst. Die
+  Eingänge für andere Programme, Kurzbefehle und den zweiten Rechner sind von aussen zu. Bei jedem neuen Gerät kommt eine Meldung.
+- **Grenzen:** Der Rechner muss laufen. Die Adresse ist jedes Mal neu, nach dem Schliessen oder einem Neustart verbindest du das Handy wieder. Statt
+  einer Dauerverbindung fragt die Seite alle drei Sekunden nach, bei schwachem Netz alle fünfzehn. Sind Freigaben mit Windows Hello, Touch ID oder Face
+  ID geschützt, gehen sie nur dort, wo das eingerichtet ist, also nicht unter einer zufälligen Adresse.
+- **Feste Adresse:** Mit eigener Domain bei Cloudflare einen Tunnel anlegen und Adresse und Schlüssel eintragen. Dann bleibt das Handy angemeldet. Als
+  zweites Schloss lässt sich dort «Cloudflare Access» davorschalten.
+
 ## Dauerlauf: bis zu einer Uhrzeit selbständig arbeiten
 
 Unter «Vorlagen», Abschnitt «Automationen», «Dauerlauf» einrichten. Du wählst Projekt, Auftragsdatei (Markdown), Start-Branch und Endzeit.
