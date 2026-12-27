@@ -49,9 +49,14 @@ async function api(method, url, body) {
   // Ein Gast darf vieles nicht lesen. Beim blossen Öffnen einer Seite soll dafür keine Meldung kommen.
   if (response.status === 403 && boot?.guest && method === 'GET') throw Object.assign(new Error(''), {status: 403});
   if (!response.ok) throw Object.assign(new Error(data.error ?? 'Unbekannter Fehler'), {status: response.status});
+  if (data.papierkorb) { const gone = data.papierkorb; delete data.papierkorb; setTimeout(() => offerUndo(gone)); }
   return data;
 }
 function toast(text) { $('#toast').textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 5000); }
+/** Nach dem Löschen: zehn Sekunden lang mit einem Tipp zurück. Danach liegt es noch 30 Tage im Papierkorb. */
+function offerUndo({id, name}) { clearTimeout(toastTimer); $('#toast').replaceChildren(h('span', {}, `«${name}» gelöscht`), h('button', {type: 'button', onclick: act(async () => { clearTimeout(toastTimer); $('#toast').replaceChildren(); await takeBack(id); })}, 'Rückgängig')); toastTimer = setTimeout(() => { $('#toast').replaceChildren(); }, 10_000); }
+async function takeBack(id) { const r = await api('POST', `papierkorb/${id}`, {}); if (r.kind === 'role') { boot.roles = r.roles; boot.settings = r.settings; renderAgents(); } toast(`«${r.name}» ist zurück`); if (r.kind === 'board' || r.kind === 'flow') window.dispatchEvent(new Event('tafeln')); loadBin(); }
+const loadBin = () => api('GET', 'papierkorb').then(({list}) => { $('#bin').replaceChildren(...(list.length ? list.map(x => h('li', {}, h('div', {}, h('strong', {}, x.name), h('p', {className: 'hint'}, `${x.label}, ${new Date(x.at).toLocaleString('de-CH', {day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit'})}`)), h('button', {type: 'button', 'aria-label': `${x.name} zurückholen`, onclick: act(() => takeBack(x.id))}, 'Zurückholen'))) : [h('li', {className: 'hint'}, 'Der Papierkorb ist leer.')])); }, () => {});
 /** Sperrt den Knopf, solange die Aktion läuft, und zeigt Fehler im Klartext. */
 const act = fn => async event => {
   event?.preventDefault(); const form = event?.currentTarget, button = event?.submitter ?? (form?.tagName === 'BUTTON' ? form : null);
@@ -520,7 +525,7 @@ $('#clutter').onclick = act(async () => {
 });
 $('#report').onclick = act(async () => { const {text} = await api('GET', 'report'); if (await confirmed('Lies den Bericht kurz durch, bevor du ihn weitergibst.', 'Kopieren', [h('pre', {tabIndex: 0, className: 'wrap'}, text)])) { await navigator.clipboard.writeText(text); toast('Bericht kopiert'); } });
 function showBackups(list) { $('#backups').replaceChildren(...(list.length ? list.slice(0, 15).map(name => h('li', {}, h('span', {}, /\D$/.test(name) ? `${new Date(`${name.slice(0, 10)}T12:00`).toLocaleDateString('de-CH')}, ${name.endsWith('-redhome') ? 'von Red Home' : 'vor dem Zurückholen'}` : new Date(`${name}T12:00`).toLocaleDateString('de-CH')), h('button', {onclick: act(async () => { if (!await confirmed('Diesen Stand zurückholen? Der jetzige wird vorher gesichert. Danach ist alles pausiert.', 'Zurückholen')) return; boot.settings = (await api('POST', 'backups/restore', {name})).settings; fillSettings(); toast('Stand zurückgeholt, alles ist pausiert'); })}, 'Zurückholen'))) : [h('li', {className: 'hint'}, 'Noch keine Sicherung.')])); }
-const loadBackups = () => api('GET', 'backups').then(x => showBackups(x.list), () => {});
+const loadBackups = () => api('GET', 'backups').then(x => showBackups(x.list), () => {}).then(loadBin);
 $('#backup').onclick = act(async () => { showBackups((await api('POST', 'backups', {})).list); toast('Gesichert'); });
 $('#telegram-test').onclick = act(async () => { await api('POST', 'telegram/test', {}); toast('Testnachricht gesendet'); });
 $('#telegram-off').onclick = act(async () => { if (await confirmed('Bot-Schlüssel von diesem Rechner entfernen?', 'Entfernen')) { boot.settings = await api('PUT', 'settings', {telegram: {remove: true}}); setTimeout(fillSettings); } });

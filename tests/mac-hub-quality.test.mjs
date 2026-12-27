@@ -5,7 +5,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {good, program, settle, setup, sh, tempDir, clear} from './mac-hub-helfer.mjs';
 import {blank, breaks, duplicatesOf, functionsOf, linksOf, readLayers} from '../hub/lib/quality.mjs';
-import {changelog, nextVersion, readReplies, readSorting} from '../hub/lib/forge.mjs';
+import {blockedWhy, changelog, nextVersion, readReplies, readSorting} from '../hub/lib/forge.mjs';
 import {judgeLeaks} from '../hub/lib/walk.mjs';
 
 test('Code lesen: Texte und Regex zählen nicht, Funktionen, Doppeltes, Verbindungen', () => {
@@ -45,4 +45,11 @@ if (a.includes('POST')) { writeFileSync(process.env.GH_OUT, url + readFileSync(0
   const a = await hub.pullTask(p.id, 7, 'anmerkungen'); assert.match(a.text, /ANMERKUNG 5/); assert.ok(!a.text.includes('ANMERKUNG 6')); await assert.rejects(hub.pullTask(p.id, 7, 'anmerkungen'), /schon einen/); let task = await settle(hub, a.id, 'freigabe'); await hub.approve(a.id, task.commit); assert.match(sh(root, 'ls-remote', 'origin', 'idee'), new RegExp(`^${task.commit}`)); assert.deepEqual(await hub.sendReplies(a.id), {sent: 1}); assert.match(readFileSync(out, 'utf8'), /pulls\/7\/comments\/5\/replies\{"body":"Ist erledigt\."\}/); await assert.rejects(hub.sendReplies(a.id), /keine Antworten/);
   const c = await hub.pullTask(p.id, 7, 'konflikte'); task = await settle(hub, c.id, 'freigabe', 'fehler'); assert.equal(task.error, null); assert.deepEqual(task.conflicts, ['a.js']); await hub.approve(c.id, task.commit); const at = sh(root, 'ls-remote', 'origin', 'idee').slice(0, 40); assert.equal(sh(root, 'log', '-1', '--format=%P', at).split(' ').length, 2); assert.equal(sh(root, 'show', `${at}:a.js`), 'gelöst beide');
   const list = await hub.oldBranches(p.id); assert.ok(list.length >= 2); assert.ok(list.every(b => b.name.startsWith('red-loop/'))); const r = await hub.dropBranches(p.id, [list[0], {name: 'main', where: 'hier', commit: at}]); assert.equal(r.n, 1);
+});
+test('Prüfung, die GitHub nie gestartet hat, ist nicht rot und bekommt keine KI', async t => {
+  const {hub, p} = await setup(t, good), at = '2026-12-27T15:22:23Z', run = (id, seconds, more) => ({id, name: `P${id}`, status: 'completed', conclusion: 'failure', started_at: at, completed_at: new Date(Date.parse(at) + seconds * 1000).toISOString(), app: {slug: 'github-actions'}, output: {annotations_count: 1}, ...more}); let runs = [run(1, 2)]; const asked = [];
+  hub.gh = async (root, [url]) => { asked.push(url); if (/check-runs\/\d+\/annotations/.test(url)) return [{message: url.includes('/1/') ? 'The job was not started because an Actions budget is preventing further use.' : 'Process completed with exit code 1.'}]; if (url.includes('/check-runs?')) return {check_runs: runs}; if (url.includes('/comments?')) return []; const one = {number: 5, title: 'T', head: {ref: 'red-loop/a', sha: 'a'.repeat(40), repo: {full_name: 'x/y'}}, base: {ref: 'main', repo: {full_name: 'x/y', default_branch: 'main'}}}; return url.includes('?state=open') ? [one] : one; };
+  let [one] = await hub.pulls(p.id); assert.deepEqual(one.red, []); assert.match(one.blocked, /Guthaben/); await assert.rejects(hub.pullTask(p.id, 5, 'pruefung'), /Am Code liegt es nicht/); assert.equal(hub.state.tasks.length, 0);
+  runs = [run(1, 2), run(2, 5), run(3, 400)]; [one] = await hub.pulls(p.id); assert.deepEqual(one.red.map(r => r.id), [2, 3]); assert.match(one.blocked, /Guthaben/); assert.ok(!asked.some(u => u.includes('/3/')), 'lange Läufe werden nicht nachgefragt');
+  assert.equal(blockedWhy('exit code 1'), null); assert.match(blockedWhy('The job was not started because of an incident'), /nicht gestartet/);
 });

@@ -459,6 +459,11 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
 - **Zweiten Rechner aufwecken:** Ist er nicht erreichbar, gibt es auf der Übersicht «Aufwecken». Beide müssen im gleichen Heimnetz sein und einmal
   verbunden gewesen sein. Beim anderen muss «Wake on LAN» im BIOS und in Windows eingeschaltet sein, am besten mit Netzwerkkabel. Den Rechner, auf
   dem RED Loop selbst läuft, kann RED Loop nicht wecken, wenn er aus ist.
+- **Papierkorb:** Gelöschte Vorlagen, Rollen, Zeitpläne, Tafeln, Projekt-Einträge, Erinnerungen und Chats liegen 30 Tage unter Einstellungen im
+  Papierkorb. Direkt nach dem Löschen genügt «Rückgängig». Schlüssel und Verbindungen kommen nicht hinein. Bei einer zurückgeholten Tafel sind die
+  Auslöser aus, damit nichts von selbst startet, und ihre alten Stände fehlen.
+- **Prüfung nicht gestartet:** Ist das Guthaben für GitHub Actions aufgebraucht, meldet GitHub trotzdem «rot». RED Loop erkennt das bei offenen Pull
+  Requests, sagt es und lässt keine KI daran arbeiten. Das Guthaben stellst du auf GitHub unter «Billing and licensing» ein.
 - **Neues Gerät:** Meldet sich ein weiteres Gerät an, kommt eine Meldung, auch in der Ruhezeit.
 - **Lampe:** Kommt etwas zum Freigeben dazu, blinkt sie kurz, ausser in der Ruhezeit. Das lässt sich ausschalten.
 

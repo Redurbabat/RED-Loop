@@ -4,11 +4,11 @@
     ["Handy, Tablet und Computer nebeneinander", "Bei Web-Projekten siehst du jede Seite auf drei Geräten in einer Reihe."],
     ["Projekt auf einen Blick", "Oben auf der Projektseite steht, was wartet, läuft und fertig wurde. Von dort startest du einen neuen Auftrag."],
     ["Tipp beim Schreiben eines Auftrags", "RED Loop sagt dir, wenn ein Auftrag zu gross oder zu ungenau klingt."],
+    ["Papierkorb", "Gelöschte Vorlagen, Rollen, Tafeln, Zeitpläne und Chats holst du mit «Rückgängig» oder unter Einstellungen zurück."],
+    ["GitHub-Prüfung nicht gestartet", "Ist dein Guthaben bei GitHub aufgebraucht, sagt RED Loop das und lässt keine KI daran arbeiten."],
     ["Whiteboard: ordnen und einklappen", "«Mehr», «Karten ordnen» stellt alles sauber von links nach rechts. Der kleine Pfeil auf einer Karte klappt sie ein."],
     ["Fehler gleich auf der Karte beheben", "Scheitert eine Karte, steht dort in einfachen Worten warum. «Beheben» lässt die KI die Ursache suchen."],
     ["Note für jedes Projekt", "Auf der Projektseite steht eine Note von 1 bis 6 mit Gründen und Tipps."],
-    ["Prüfliste vor der Freigabe", "Bei jedem fertigen Auftrag siehst du oben, was geprüft ist und wo du genau hinsehen solltest."],
-    ["Heute alles zurücknehmen", "Unter «Heute» nimmst du alle Freigaben des Tages auf einmal zurück."],
-    ["Ruhezeit und Erinnerungen", "In den Einstellungen legst du fest, wann keine Meldungen kommen. Unter «Heute» kannst du dich an etwas erinnern lassen."]
+    ["Prüfliste vor der Freigabe", "Bei jedem fertigen Auftrag siehst du oben, was geprüft ist und wo du genau hinsehen solltest."]
   ]
 }

@@ -2903,5 +2903,21 @@
  "Projekt auf einen Blick": "Project at a glance",
  "Oben auf der Projektseite steht, was wartet, läuft und fertig wurde. Von dort startest du einen neuen Auftrag.": "The top of the project page shows what is waiting, running and done. Start a new task from there.",
  "Tipp beim Schreiben eines Auftrags": "A tip while writing a task",
- "RED Loop sagt dir, wenn ein Auftrag zu gross oder zu ungenau klingt.": "RED Loop tells you when a task sounds too big or too vague."
+ "RED Loop sagt dir, wenn ein Auftrag zu gross oder zu ungenau klingt.": "RED Loop tells you when a task sounds too big or too vague.",
+ "Prüfung nicht gestartet": "Check did not start",
+ "Am Code liegt es nicht.": "The code is not the reason.",
+ "Das Guthaben für GitHub Actions ist aufgebraucht oder die Zahlung ging nicht durch": "The GitHub Actions budget is used up or the payment failed",
+ "GitHub hat die Prüfung nicht gestartet": "GitHub did not start the check",
+ "{0}. Am Code liegt es nicht, eine KI kann das nicht beheben": "{0}. The code is not the reason, an AI cannot fix this",
+ "«{0}» gelöscht": "“{0}” deleted",
+ "«{0}» ist zurück": "“{0}” is back",
+ "Papierkorb": "Bin",
+ "Gelöschte Vorlagen, Rollen, Zeitpläne, Tafeln, Projekte, Erinnerungen und Chats. Nach 30 Tagen sind sie ganz weg.": "Deleted templates, roles, schedules, boards, projects, reminders and chats. After 30 days they are gone for good.",
+ "Der Papierkorb ist leer.": "The bin is empty.",
+ "Das gibt es schon wieder": "This already exists again",
+ "Das liegt nicht mehr im Papierkorb": "This is no longer in the bin",
+ "Der Zeitpunkt ist schon vorbei": "That time has already passed",
+ "Gelöschte Vorlagen, Rollen, Tafeln, Zeitpläne und Chats holst du mit «Rückgängig» oder unter Einstellungen zurück.": "Restore deleted templates, roles, boards, schedules and chats with Undo or in Settings.",
+ "GitHub-Prüfung nicht gestartet": "GitHub check did not start",
+ "Ist dein Guthaben bei GitHub aufgebraucht, sagt RED Loop das und lässt keine KI daran arbeiten.": "If your GitHub budget is used up, RED Loop says so and does not let an AI work on it."
 }
