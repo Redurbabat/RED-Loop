@@ -40,6 +40,8 @@ async function api(method, url, body) {
   try { response = await fetch(`/api/${url}`, {method, headers: body ? {'content-type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined}); }
   catch { throw new Error('RED Loop ist nicht erreichbar. Läuft das Programm noch?'); }
   const data = await response.json().catch(() => ({}));
+  // Ein Gast darf vieles nicht lesen. Beim blossen Öffnen einer Seite soll dafür keine Meldung kommen.
+  if (response.status === 403 && boot?.guest && method === 'GET') throw Object.assign(new Error(''), {status: 403});
   if (!response.ok) throw Object.assign(new Error(data.error ?? 'Unbekannter Fehler'), {status: response.status});
   return data;
 }
