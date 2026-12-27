@@ -418,6 +418,20 @@ bash server.sh
 
 Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört auch dort nur auf den eigenen Rechner. Das Skript zeigt, wie du über SSH oder Tailscale darauf kommst. Der Befehl oben geht erst, wenn alles auf `main` ist. Entfernen: `bash server.sh --weg`. Mac- und iPhone-Teile gibt es auf Linux nicht, und **eine Sandbox für Tests auch nicht**.
 
+## Zusammen: Claude und ChatGPT
+
+Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sich und teilen die Arbeit.
+
+- **Chats wählen:** Von beiden kannst du einen früheren Chat nehmen oder neu beginnen. RED Loop findet die Chats von Claude Code und Codex auf diesem Rechner. Chats, die es nur auf claude.ai oder chatgpt.com gibt, findet es nicht.
+- **Kopie:** Geredet wird in einer Kopie. Dein ursprünglicher Chat bleibt unverändert, bis du am Schluss alles übernimmst.
+- **Reden:** Du liest mit und kannst jederzeit schreiben, auch während sie arbeiten. Sie hören auf, wenn sie einig sind oder dich entscheiden lassen. Von sich aus gibt es keine Grenze, das kann viel Kontingent brauchen. Unter «Nachrichten pro KI» setzt du eine.
+- **Einig:** Einer fasst zusammen, der andere prüft es. Dann legen sie selbst los, ausser du hast das Häkchen weggenommen. Sind sie uneinig, wird nichts gebaut, bis du entschieden hast.
+- **Arbeiten:** Jeder Teil ist ein Auftrag in einer eigenen Kopie des Projekts. Der andere prüft ihn. Die Teile laufen nacheinander und bauen aufeinander auf, damit am Schluss alles zusammenpasst.
+- **Ins Original:** Ein Klick bringt die fertige Arbeit in dein Projekt auf diesem Rechner und das Ergebnis in die ursprünglichen Chats. Zu GitHub geht dabei nichts. Passt etwas nicht zusammen oder hast du ungespeicherte Änderungen an denselben Dateien, bleibt dein Original, wie es ist. In einen Chat, in dem in der letzten Minute gearbeitet wurde, schreibt RED Loop nicht. Ist der Chat in einem anderen Programm noch offen, siehst du das Ergebnis dort vielleicht erst nach dem Neuöffnen.
+- **Private Projekte:** Ihre Chats sind gesperrt, auch aus Unterordnern und Worktrees, denn beide KIs laufen im Internet.
+- **Bei einem Limit** wartet das Gespräch und geht danach von selbst weiter. Das Konto wird nie gewechselt.
+- **Wo es liegt:** im Datenordner unter `zusammen`, nur auf diesem Rechner. Gäste sehen es nicht, und in der täglichen Sicherung ist es nicht dabei.
+
 ## Gespräche und Bilder
 
 - **Im Auftrag, Reiter «Gespräch»:** Pro Agent steht da, was er bekommen hat, welche Bilder er angeschaut hat, was er gelesen, geändert und ausgeführt hat und was er geschrieben hat, ungekürzt bis 12 000 Zeichen pro Nachricht. Läuft der Auftrag, geht der Reiter von selbst auf und füllt sich laufend.

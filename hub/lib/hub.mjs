@@ -58,6 +58,7 @@ import {grade} from './grade.mjs';
 import {everyday} from './everyday.mjs';
 import {bin} from './bin.mjs';
 import {council} from './council.mjs';
+import {duo} from './duo.mjs';
 import {trial} from './trial.mjs';
 import {papers, plainText} from './papers.mjs';
 import {away} from './away.mjs';
@@ -220,7 +221,7 @@ export class Hub extends EventEmitter {
   tick() {
     const now = this.now().getTime();
     for (const task of this.state.tasks) if (task.status === 'limit' && task.resumeAt && task.resumeAt <= now) { task.status = 'wartet'; task.resumeAt = null; task.error = null; this.log('info', task.offline ? 'Neuer Versuch nach der Internet-Pause' : 'Limit ist zurückgesetzt, geht weiter', task); }
-    this.watchNight(); this.settle(); this.updateGo(); if (this.updateWanted || this.updating || this.restarting) return;
+    this.watchNight(); this.settle(); this.duoClock(); this.updateGo(); if (this.updateWanted || this.updating || this.restarting || this.duoBuilds?.size) return;
     // Die lokale KI hat eine eigene Spur: sie braucht lange und soll die anderen nicht aufhalten.
     for (const local of [false, true]) while (!this.state.paused) {
       const lane = [...this.running.values()].filter(r => (r.task.kind === 'local') === local); if (lane.length >= (local ? 1 : this.lanes())) break;
@@ -344,7 +345,7 @@ export class Hub extends EventEmitter {
     Object.assign(task, end, {updated: Date.now()});
     this.log(end.status === 'fehler' ? 'error' : end.status === 'limit' ? 'warn' : 'done', LABEL[end.status] + (end.error ? `: ${end.error}` : ''), task);
     if (end.status === 'fertig' || task.kind === 'check') await this.dropWorktree(task, true).catch(() => {});
-    this.report(task); this.notesAfter(task).catch(error => this.log('warn', `Redion: ${error.message}`, task)); this.notesTicked = 0;
+    this.duoAfter(task).catch(error => this.log('warn', `Zusammen: ${error.message}`, task)); this.report(task); this.notesAfter(task).catch(error => this.log('warn', `Redion: ${error.message}`, task)); this.notesTicked = 0;
     this.running.delete(task.id);
     await this.changed();
     this.tick();
@@ -355,6 +356,7 @@ export class Hub extends EventEmitter {
     const name = this.state.projects.find(p => p.id === task.project)?.name ?? '';
     if (task.kind === 'check' && task.status === 'fertig') return;
     if (task.proposal && task.status === 'freigabe') return this.notify(`Vorschlag bereit: ${task.title}\n${name}\n\n${task.proposal.map((x, i) => `${i + 1}. ${x.text.split('\n')[0]}`).join('\n')}\n\nIm Dashboard bestätigen.`, to);
+    if (task.duo && task.status === 'freigabe') return; // «Zusammen» meldet sich einmal, wenn alle Teile da sind
     if (task.status === 'freigabe') return this.notify(`Freigabe nötig: ${task.title}\n${name}\n\n${testLine(task)}\n${cut(task.out.stat ?? '', 700)}\n\n${cut(task.out.develop ?? '', 1500)}${task.notes.length ? `\n\nHinweise:\n${task.notes.join('\n')}` : ''}`, {...to, buttons: [{text: 'Freigeben und pushen', callback_data: `ok:${task.id}:${task.commit}`}], photo: task.photo});
     if (task.status === 'frage') return this.notify(`Frage an dich: ${task.title}\n${name}\n\n${task.questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n\nIm Dashboard antworten.`, to);
     if (task.status === 'fertig') return this.notify(`Fertig: ${task.title}\n\n${cut(task.out.research ?? '', 3000)}`, to);
@@ -818,12 +820,12 @@ export class Hub extends EventEmitter {
   }
 
   snapshot() {
-    return {away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), shiftPlan: this.state.shiftPlan ?? null, update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
+    return {duos: [...this.duoAll().values()].map(d => ({id: d.id, rev: d.rev, status: this.duoPhase(d)})), away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), shiftPlan: this.state.shiftPlan ?? null, update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects.map(({reviewsSeen, crashSeen, ...p}) => p), engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e, forecast: forecast((this.store.stats.usage ?? []).filter(p => p.id === id), this.now().getTime())})),
       templates: this.ownTemplates(), archived: this.state.tasks.filter(t => t.archived).length, labels: [...new Set(this.state.tasks.flatMap(t => t.labels ?? []))].sort((a, b) => a.localeCompare(b, 'de')),
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, second, brief, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo), work: (history ?? []).reduce((n, x) => n + (x.engine ? x.ms : 0), 0), ...(t.status === 'fehler' ? {plain: plainError(t.error)} : {})}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, duo, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';
