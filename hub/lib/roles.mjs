@@ -43,6 +43,16 @@ export const KINDS = {
   news:     {label: 'Neuigkeiten schreiben', steps: ['setup', 'news', 'report']},
   reviews:  {label: 'Bewertungen lesen', steps: ['setup', 'reviews', 'report']},
   crashes:  {label: 'Abstürze sammeln', steps: ['setup', 'crashes', 'report']},
+  deck:     {label: 'Präsentation', steps: ['setup', 'snap', 'deck', 'report']},
+  social:   {label: 'Beiträge für soziale Netze', steps: ['setup', 'snap', 'social', 'report']},
+  subs:     {label: 'Untertitel', steps: ['setup', 'subs', 'report']},
+  voice:    {label: 'Sprecherstimme', steps: ['setup', 'voice', 'report']},
+  press:    {label: 'Pressemappe', steps: ['setup', 'snap', 'storetext', 'press', 'report']},
+  logo:     {label: 'Logo in allen Grössen', steps: ['setup', 'logo', 'report']},
+  letter:   {label: 'Newsletter', steps: ['setup', 'letter', 'report']},
+  guide:    {label: 'Anleitung mit Bildern', steps: ['setup', 'guide', 'report']},
+  help:     {label: 'Hilfe-Seite', steps: ['setup', 'help', 'report']},
+  replies:  {label: 'Bewertungen beantworten', steps: ['setup', 'replies', 'report']},
   release:  {label: 'TestFlight', steps: ['setup', 'publish', 'report'], hidden: true},
   update:   {label: 'Pakete aktualisieren', steps: ['setup', 'update', 'test', 'report']},
   learn:    {label: 'Projekt kennenlernen', steps: ['setup', 'learn', 'report']},
@@ -67,7 +77,7 @@ export const KINDS = {
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
 /** Diese Arten brauchen keinen Text. Bleibt das Feld leer, steht das hier. */
-export const EMPTY = {measure: 'Testabdeckung und langsame Stellen messen', dbtest: 'Datenbank-Umbau an einer Kopie proben', leak: 'Speicherlecks suchen', tough: 'App hart prüfen', links: 'Kaputte Links suchen', record: 'Klick-Test aufnehmen', flows: 'Klick-Tests abspielen', issues: 'Issues auf GitHub sortieren', check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
+export const EMPTY = {measure: 'Testabdeckung und langsame Stellen messen', dbtest: 'Datenbank-Umbau an einer Kopie proben', leak: 'Speicherlecks suchen', tough: 'App hart prüfen', links: 'Kaputte Links suchen', record: 'Klick-Test aufnehmen', flows: 'Klick-Tests abspielen', issues: 'Issues auf GitHub sortieren', deck: 'Präsentation über diese App', social: 'Beiträge über die neusten Funktionen dieser App', press: 'Pressemappe für diese App', logo: 'Logo in allen Grössen', letter: 'Newsletter über die neusten Änderungen', guide: 'Anleitung mit Bildern', help: 'Hilfe-Seite für die Nutzer', replies: 'Bewertungen im App Store beantworten', check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
 /** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
 export const SKILLS = [
   {kind: 'build', name: 'Fehler beheben', does: 'Ursache suchen statt Symptom überdecken', text: 'Suche die Ursache für diesen Fehler und behebe sie. Ergänze einen Test, der den Fehler ohne die Änderung zeigt.\n\nFehler: '},
@@ -109,6 +119,7 @@ export const STEPS = {
   walk: {label: 'Durchklicken', builtin: 'walker'}, look: {label: 'Bilder ansehen', role: 'uicheck'}, draw: {label: 'Zeichnen', role: 'artist'},
   snap: {label: 'Fotografieren', builtin: 'walker'}, storetext: {label: 'Texte schreiben', role: 'research'}, storepics: {label: 'Bilder rahmen', builtin: 'walker'}, publish: {label: 'Zu Apple senden', builtin: 'tester'},
   style: {label: 'Stil lernen', role: 'planner'}, bisect: {label: 'Commits durchsuchen', builtin: 'tester'}, gaps: {label: 'Lücken suchen', role: 'planner'}, onlytests: {label: 'Nur Tests geändert?', builtin: 'tester'}, prove: {label: 'Tests auf die Probe stellen', builtin: 'tester'},
+  deck: {label: 'Folien schreiben', role: 'research'}, social: {label: 'Beiträge schreiben', role: 'research'}, subs: {label: 'Untertitel schreiben', role: 'research'}, voice: {label: 'Sprechen', role: 'research'}, press: {label: 'Mappe packen', role: 'research'}, logo: {label: 'Logo umrechnen', builtin: 'walker'}, letter: {label: 'Newsletter schreiben', role: 'research'}, guide: {label: 'Schritte fotografieren', builtin: 'walker'}, help: {label: 'Hilfe schreiben', role: 'research'}, replies: {label: 'Antworten schreiben', role: 'research'},
   words: {label: 'Übersetzungen prüfen', builtin: 'tester'}, wish: {label: 'Bild beschreiben', role: 'artist'}, paint: {label: 'Malen', builtin: 'video'}, clip: {label: 'Video aufnehmen', builtin: 'video'}, site: {label: 'Webseite bauen', builtin: 'walker'}, news: {label: 'Neuigkeiten schreiben', role: 'research'}, reviews: {label: 'Bewertungen lesen', role: 'research'}, crashes: {label: 'Abstürze sammeln', builtin: 'tester'},
   phone: {label: 'iPhone-App bauen', builtin: 'walker'}, script: {label: 'Skript läuft', builtin: 'tester'}, web: {label: 'Web-Anfrage', builtin: 'tester'}, mail: {label: 'E-Mail schreiben', builtin: 'tester'}, ja: {label: 'Wartet auf dein Ja', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},

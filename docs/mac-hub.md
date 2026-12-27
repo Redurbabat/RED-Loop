@@ -361,6 +361,16 @@ Der andere Rechner hat einen eigenen Schlüssel. Er kann hier Aufträge anlegen,
 - **Neuigkeiten:** Text für den App Store aus den Änderungen seit der letzten Version.
 - **Bewertungen:** liest die Bewertungen aus fünf App Stores und schlägt Aufträge vor. Braucht die Nummer der App (Projekte).
 - **Abstürze:** sammelt Berichte aus Xcode und TestFlight, fasst gleiche zusammen und schlägt Aufträge vor. TestFlight braucht einen Schlüssel von App Store Connect.
+- **Präsentation:** als PowerPoint zum Bearbeiten, als PDF und als Webseite zum Vorführen, mit Notizen und Bildern der App.
+- **Beiträge für soziale Netze:** drei Vorschläge für X, Instagram, LinkedIn und TikTok samt Bildern in zwei Grössen. Veröffentlicht wird nie etwas.
+- **Newsletter:** als Webseite, Text und E-Mail-Entwurf. Name, Adresse und Abmelde-Link trägst du selbst ein.
+- **Hilfe-Seite:** Fragen und Antworten aus dem echten Code, mit Suche, in einer einzigen Datei.
+- **Anleitung mit Bildern:** entsteht aus deinen Klick-Tests, ohne KI. Jeder Schritt zeigt, wo man klickt.
+- **Pressemappe:** Pressetext auf Deutsch und Englisch, Fakten, Bilder und Logo in einer ZIP-Datei.
+- **Logo in allen Grössen:** Webseite, iPhone, Android, Vorschaubild, dazu schwarz, weiss und auf Farbe. Ohne KI.
+- **Sprecherstimme:** mit der Stimme deines Rechners, dazu passende Untertitel. «Wörtlich: …» spricht genau diesen Text. MP3 braucht `ffmpeg`.
+- **Untertitel:** aus einem Text oder aus einem Video im Projekt, auf Wunsch übersetzt. Zum Zuhören braucht es `ffmpeg` und `whisper-cli` mit einem Modell in `~/.red-loop/whisper`. Alles bleibt auf deinem Rechner.
+- **Bewertungen beantworten:** schreibt Entwürfe. Mit einem Schlüssel von App Store Connect schickst du jede einzeln ab.
 - **Monatsbericht:** am Ersten unter Auswertung und über Telegram.
 
 Vorschläge starten nie von selbst, du bestätigst sie zuerst.
@@ -417,7 +427,7 @@ Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschu
 
 GitHub prüft bei jeder Änderung auf echten Rechnern: **Mac** (alle Tests, Installer, App-Start, Symbol in der Menüleiste, Dashboard in Safari), **Windows** (alle Tests, Installer, Symbol, Update, doppelter Start, Firefox), **iPhone, Apple Watch und Android** (die Begleiter-Apps werden gebaut und im Simulator fotografiert). Die iPhone-Prüfung aus «Apps durchklicken» ist im Simulator mit einer echten App gelaufen.
 
-**Noch nicht geprüft:** ein echtes iPhone, eine echte Watch und ein echtes Android-Gerät, die Live-Anzeige über Apple, Face ID, Touch ID und Windows Hello, Mikrofon und Sprache, Schlüsselbund mit Rückfrage, Internet-Sperre der Mac-Sandbox. Nicht mit den echten Diensten geprüft: **Codex, Ollama, Telegram, Pull Request über `gh`, Tailscale zwischen zwei Rechnern, Bewertungen aus dem App Store, Abstürze aus TestFlight, Draw Things, Stable Diffusion und RED-Atlas.**
+**Noch nicht geprüft:** ein echtes iPhone, eine echte Watch und ein echtes Android-Gerät, die Live-Anzeige über Apple, Face ID, Touch ID und Windows Hello, Mikrofon und Sprache, Schlüsselbund mit Rückfrage, Internet-Sperre der Mac-Sandbox. Nicht mit den echten Diensten geprüft: **Codex, Ollama, Telegram, Pull Request über `gh`, Tailscale zwischen zwei Rechnern, Bewertungen aus dem App Store, Abstürze aus TestFlight, Draw Things, Stable Diffusion, RED-Atlas, Whisper, Antworten im App Store und Android über `adb`.** PowerPoint-Dateien sind in LibreOffice geöffnet, nicht in PowerPoint.
 
 ### Geräte, Gäste und Sicherheitsbericht
 

@@ -19,18 +19,18 @@ export async function record(browser, start, {signal, done, log = () => {}, time
 const say = s => ({click: `«${s.label}» drücken`, type: `in «${s.label}» tippen`, enter: 'Eingabetaste', see: `«${(s.text ?? '').slice(0, 60)}» muss da stehen`, geheim: `Passwort in «${s.label}»`})[s.do];
 export {say as stepText};
 /** Spielt eine Aufnahme nach. Auf jedes Element wird bis zu acht Sekunden gewartet. */
-export async function replay(browser, start, flow, {signal, wait = 8000} = {}) {
+export async function replay(browser, start, flow, {signal, wait = 8000, before, after} = {}) {
   const page = await browser.page(), errors = []; await page.ask('Page.addScriptToEvaluateOnNewDocument', {source: `addEventListener('DOMContentLoaded', () => ${TOOLS}, {once: true})`}); page.on((m, p) => { if (m === 'Runtime.exceptionThrown') errors.push((p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).split('\n')[0].slice(0, 200)); });
   const until = async f => { const end = Date.now() + wait; for (;;) { if (signal?.aborted) return null; const r = await f().catch(() => null); if (r) return r; if (Date.now() > end) return null; await sleep(120); } };
   const F = `'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=file]),textarea,select'`, find = s => `[...document.querySelectorAll(${F})].filter(e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || e.placeholder || e.name || e.type || '').replace(/\\s+/g, ' ').trim().slice(0, 60) === ${JSON.stringify(s.label)})[${Number(s.nth) || 0}]`;
   try {
     await page.go(start); for (const [i, s] of flow.steps.entries()) {
-      if (signal?.aborted) return null; let good = true; if (s.do === 'click') { const aim = await until(async () => { await page.run(TOOLS); const a = await page.run(`__red.aim(${JSON.stringify(s.key)})`); return a?.free ? a : null; }); if (aim) await page.click(aim.x, aim.y); else good = false; }
+      if (signal?.aborted) return null; let good = true; if (s.do === 'click') { const aim = await until(async () => { await page.run(TOOLS); const a = await page.run(`__red.aim(${JSON.stringify(s.key)})`); return a?.free ? a : null; }); if (aim) { await before?.(s, page, aim); await page.click(aim.x, aim.y); } else good = false; }
       else if (s.do === 'type') { good = Boolean(await until(() => page.run(`(() => { const e = ${find(s)}; if (!e) return false; if (e.tagName === 'SELECT') { e.value = ${JSON.stringify(s.text)}; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); return 2; } e.focus(); e.select?.(); return 1; })()`))); if (good && await page.run(`document.activeElement?.tagName !== 'SELECT' && document.activeElement !== document.body`)) { if (s.text) await page.ask('Input.insertText', {text: s.text}); else await page.run(`document.activeElement.value = '', document.activeElement.dispatchEvent(new Event('input', {bubbles: true}))`); } }
       else if (s.do === 'enter') for (const type of ['keyDown', 'keyUp']) await page.ask('Input.dispatchKeyEvent', {type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? {text: '\r'} : {})});
       else if (s.do === 'see') good = Boolean(await until(() => page.run(`document.body.innerText.replace(/\\s+/g, ' ').includes(${JSON.stringify(s.text.replace(/\s+/g, ' '))}) || document.title === ${JSON.stringify(s.text)}`)));
       else if (s.do === 'geheim') return {ok: false, at: i, why: 'Hier braucht es ein Passwort. RED Loop nimmt keine auf. Nimm eine Test-Anmeldung ohne Passwort', photo: await page.photo(), errors};
-      if (!good) return {ok: false, at: i, why: `${say(s)}: ${s.do === 'see' ? 'Der Text ist nicht da' : 'nicht gefunden oder verdeckt'}`, photo: await page.photo(), errors}; await page.calm(80, 3000);
+      if (!good) return {ok: false, at: i, why: `${say(s)}: ${s.do === 'see' ? 'Der Text ist nicht da' : 'nicht gefunden oder verdeckt'}`, photo: await page.photo(), errors}; await page.calm(80, 3000); await after?.(s, page);
     }
     return {ok: errors.length === 0, at: flow.steps.length, why: errors.length ? `Fehler im Code: ${errors[0]}` : null, photo: await page.photo(), errors};
   } finally { await page.close().catch(() => {}); }

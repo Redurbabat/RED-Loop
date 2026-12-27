@@ -9,7 +9,7 @@ export const guard = {
   may(task, right) { const p = this.state.projects.find(x => x.id === (task.project ?? task)); return p?.rights?.[right] !== false; },
   checkRights(project, kind) {
     if (!this.may(project, 'change') && !READS.includes(kind) && !PLANS.includes(kind)) throw new Error('In diesem Projekt dürfen KIs nichts ändern. Das stellst du unter Projekte bei den Rechten um');
-    if (!this.may(project, 'run') && ['check', 'walk', 'store', 'release', 'update', 'bisect', 'cover', 'script', 'phone', 'clip', 'site', 'translate', 'tough', 'links', 'record', 'flows', 'leak', 'measure', 'dbtest'].includes(kind)) throw new Error('In diesem Projekt dürfen keine Befehle laufen. Das stellst du unter Projekte bei den Rechten um');
+    if (!this.may(project, 'run') && ['check', 'walk', 'store', 'release', 'update', 'bisect', 'cover', 'script', 'phone', 'clip', 'site', 'translate', 'tough', 'links', 'record', 'flows', 'leak', 'measure', 'dbtest', 'guide'].includes(kind)) throw new Error('In diesem Projekt dürfen keine Befehle laufen. Das stellst du unter Projekte bei den Rechten um');
   },
   /** Hält alles sofort an: laufende Aufträge, Installationen und Vergleiche. Nichts geht verloren, jeder Auftrag lässt sich fortsetzen. */
   async stopAll() {

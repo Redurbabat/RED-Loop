@@ -120,6 +120,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/projects/:id/live': async ({id}) => { hub.project(id); await hub.watchLive({force: id}); return hub.liveOf(id); },
     'GET /api/flows/:id': ({id}) => hub.flowFile(id),
     'POST /api/flows/:id': ({id, body}) => hub.changeFlow(id, body),
+    'POST /api/tasks/:id/reply': ({id, body}) => hub.sendReply(id, body),
     'POST /api/tasks/:id/recorded': ({id}) => hub.finishRecording(id),
     'GET /api/shield': () => hub.shieldReport(),
     'POST /api/shield': ({body}) => hub.shieldRun(body.project ?? null),
