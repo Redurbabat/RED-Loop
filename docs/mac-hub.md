@@ -190,6 +190,19 @@ Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der 
 - **Als PDF:** Berichte öffnen das Druckfenster. Dort «Als PDF sichern» wählen.
 - **Als Tabelle:** Aufträge und Schritte als CSV für Excel oder Numbers.
 
+## Whiteboard: besondere Karten, Verlauf und Abspielen
+
+Unter «Mehr» liegen Karten, die keine KI brauchen:
+
+- **Warte auf mein Ja** hält den Ablauf an und zeigt, was davor herauskam. Bei Nein werden die Karten dahinter ausgelassen, oder der Nein-Weg einer Bedingung läuft.
+- **Web-Anfrage** holt oder sendet Daten. Erste Zeile `GET https://…`, darunter Kopfzeilen, nach einer Leerzeile der Inhalt. Sperrt ein Projekt das Internet, bleibt auch diese Karte gesperrt. Schreib keine Passwörter hinein, die Karte wird mit der Tafel gespeichert.
+- **E-Mail-Entwurf** legt nur einen Entwurf an. RED Loop sendet nie selbst, das machst du im Mailprogramm.
+- **Andere Tafel** startet alle KIs einer anderen Tafel, höchstens dreimal ineinander.
+
+`$EINGABE` setzt das Ergebnis der Karten davor ein. PDF lassen sich wie Bilder auf die Tafel ziehen, Ollama und LM Studio können sie nicht lesen.
+
+Ändern zwei Geräte dieselbe Tafel, werden beide Stände zusammengeführt. Haben beide dasselbe Feld geändert, gilt die spätere Speicherung. «Verlauf» merkt sich bis zu 40 Stände. «Letzten Lauf abspielen» zeigt der Reihe nach, was wann lief, «Als Bild speichern» macht ein PNG.
+
 ## Modelle, zweite Prüfung und Dokumente
 
 - **Weitere KIs:** Gemini (mit der Google-Anmeldung der Gemini CLI) und LM Studio. LM Studio liest nur und beantwortet Fragen. Beide sind nach ihrer Beschreibung gebaut, aber noch nicht mit dem echten Programm geprüft.

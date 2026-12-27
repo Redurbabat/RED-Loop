@@ -56,6 +56,9 @@ export const KINDS = {
   issues:   {label: 'Issues sortieren', steps: ['setup', 'issues', 'report']},
   undo:     {label: 'Rückgängig machen', steps: ['setup', 'undo', 'test', 'report'], hidden: true},
   phone:    {label: 'iPhone-Bilder für den zweiten Rechner', steps: ['setup', 'phone', 'report'], hidden: true},
+  web:      {label: 'Web-Anfrage', steps: ['web', 'report'], hidden: true},
+  mail:     {label: 'E-Mail-Entwurf', steps: ['mail', 'report'], hidden: true},
+  ja:       {label: 'Warte auf mein Ja', steps: ['ja', 'report'], hidden: true},
   script:   {label: 'Eigenes Skript', steps: ['setup', 'script', 'report'], hidden: true},
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
@@ -103,6 +106,6 @@ export const STEPS = {
   snap: {label: 'Fotografieren', builtin: 'walker'}, storetext: {label: 'Texte schreiben', role: 'research'}, storepics: {label: 'Bilder rahmen', builtin: 'walker'}, publish: {label: 'Zu Apple senden', builtin: 'tester'},
   style: {label: 'Stil lernen', role: 'planner'}, bisect: {label: 'Commits durchsuchen', builtin: 'tester'}, gaps: {label: 'Lücken suchen', role: 'planner'}, onlytests: {label: 'Nur Tests geändert?', builtin: 'tester'}, prove: {label: 'Tests auf die Probe stellen', builtin: 'tester'},
   words: {label: 'Übersetzungen prüfen', builtin: 'tester'}, wish: {label: 'Bild beschreiben', role: 'artist'}, paint: {label: 'Malen', builtin: 'video'}, clip: {label: 'Video aufnehmen', builtin: 'video'}, site: {label: 'Webseite bauen', builtin: 'walker'}, news: {label: 'Neuigkeiten schreiben', role: 'research'}, reviews: {label: 'Bewertungen lesen', role: 'research'}, crashes: {label: 'Abstürze sammeln', builtin: 'tester'},
-  phone: {label: 'iPhone-App bauen', builtin: 'walker'}, script: {label: 'Skript läuft', builtin: 'tester'},
+  phone: {label: 'iPhone-App bauen', builtin: 'walker'}, script: {label: 'Skript läuft', builtin: 'tester'}, web: {label: 'Web-Anfrage', builtin: 'tester'}, mail: {label: 'E-Mail schreiben', builtin: 'tester'}, ja: {label: 'Wartet auf dein Ja', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

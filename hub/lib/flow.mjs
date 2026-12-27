@@ -1,19 +1,22 @@
 /** Alles, was auf dem Whiteboard läuft: Tafeln, Bedingungen, Auslöser und der Entwurf aus einem Satz. */
 import {randomBytes} from 'node:crypto';
-import {cleanBoard, folders, planBoard, readDraft, targets} from './board.mjs';
+import {BARE, cleanBoard, folders, planBoard, readDraft, targets} from './board.mjs';
 import {ENGINES} from './engines.mjs';
 import {pickSkills} from './skills.mjs';
 import * as repo from './git.mjs';
 import {HUB_EVENTS, newsText} from './loops.mjs';
+import {readMail, readRequest} from './canvas.mjs';
 import {dayName, due, OPEN} from './hub.mjs';
 
 const DONE = ['freigabe', 'fertig'], newId = () => randomBytes(4).toString('hex'), report = t => t.out.research ?? t.out.develop ?? '';
+/** Findet Schreibfehler schon vor dem Start. */
+export const checkCard = n => n.kind === 'web' ? readRequest(n.text) : readMail(n.text.replaceAll('$EINGABE', 'x'));
 export const flow = {
   board(id) { const {boards} = this.store.board, b = id ? boards.find(x => x.id === id) : boards[0]; if (!b) throw Object.assign(new Error('Diese Tafel gibt es nicht mehr'), {status: 404}); return b; },
   readBoard(id) { const {boards, saved} = this.store.board; return {...(boards.find(b => b.id === id) ?? boards[0]), saved, list: boards.map(({id, name, project}) => ({id, name, project}))}; },
   async saveBoard(input) {
     const board = this.board(input.id); if (input.rev !== board.rev) throw Object.assign(new Error('Das Whiteboard wurde woanders geändert'), {status: 409});
-    const old = Object.fromEntries(board.nodes.map(n => [n.id, n])); Object.assign(board, cleanBoard(input, board), {rev: board.rev + 1});
+    const old = Object.fromEntries(board.nodes.map(n => [n.id, n])); const next = cleanBoard(input, board); this.keepBoard(board, next); Object.assign(board, next, {rev: board.rev + 1});
     // Ein neu eingeschalteter Auslöser holt nichts nach, was vorher war.
     for (const n of board.nodes) if (n.type === 'clock') { const o = old[n.id], same = o?.on && n.on && ['event', 'time'].every(k => o[k] === n[k]) && String(o.days) === String(n.days); if (!same) n.last = n.on && n.event === 'zeit' && due({...n, last: null}, this.now()) ? dayName(this.now()) : null; }
     await this.store.saveBoard(); this.emit('change'); return {rev: board.rev};
@@ -23,16 +26,16 @@ export const flow = {
     const board = {id: newId(), name, project, rev: 0, nodes: [], edges: [], strokes: []}; boards.push(board); await this.store.saveBoard(); return {id: board.id};
   },
   async changeBoard(id, {name, project}) { const board = this.board(id); if (name !== undefined) board.name = String(name).trim().slice(0, 60) || board.name; if (project !== undefined) { if (project) this.project(project); board.project = project || null; } await this.store.saveBoard(); this.emit('change'); },
-  async removeBoard(id) { const {boards} = this.store.board, board = this.board(id); if (boards.length < 2) throw new Error('Die letzte Tafel bleibt. Du kannst sie leeren'); boards.splice(boards.indexOf(board), 1); await this.store.saveBoard(); this.emit('change'); },
+  async removeBoard(id) { const {boards} = this.store.board, board = this.board(id); if (boards.length < 2) throw new Error('Die letzte Tafel bleibt. Du kannst sie leeren'); boards.splice(boards.indexOf(board), 1); await this.dropHistory(id); await this.store.saveBoard(); this.emit('change'); },
   async runBoard(start, id, extra = {}, news = '') {
-    const board = this.board(id), plans = planBoard(board, {start, projects: this.state.projects, skills: await this.skillList(), apps: this.config.apps, tasks: this.state.tasks, engines: this.engines, pick: o => this.config.autoSkills ? pickSkills(this.skillCache.list, {...o, marks: this.skillMarks()}) : []});
+    const board = this.board(id), flat = this.flatten(board); if (start !== null) start = [start].flat().flatMap(x => flat.starts?.get(x) ?? [x]); const plans = planBoard(flat, {start, check: checkCard, projects: this.state.projects, skills: await this.skillList(), apps: this.config.apps, tasks: this.state.tasks, engines: this.engines, pick: o => this.config.autoSkills ? pickSkills(this.skillCache.list, {...o, marks: this.skillMarks()}) : []});
     const ids = [], paused = this.state.paused; this.state.paused = true;
     try {
       for (const p of plans) {
         // Kann die KI selbst nichts ändern, schreibt sie Entwürfe und Claude oder Codex kontrolliert.
-        const reads = ['research', 'debate', 'image', 'walk', 'script'].includes(p.kind), local = ENGINES[p.engine].readOnly && !reads, e = p.engine, other = this.otherVendor(e), check = other && this.engines[other].ready ? {reviewer: other} : {};
-        const engines = p.kind === 'script' ? null : local ? {coder: e} : p.kind === 'debate' ? {research: e} : p.kind === 'image' ? {artist: e} : p.kind === 'walk' ? {uicheck: e} : {planner: e, designer: e, developer: e, fixer: e, research: e, ...check}, inputs = p.inputs.map(n => n.task).filter(Boolean);
-        const task = await this.addTask({text: news && p.kind !== 'script' && start.includes(p.node.id) ? p.text.slice(0, 20_000 - news.length) + news : p.text, project: p.project, kind: local ? 'local' : p.kind, engines, skills: p.skills, apps: p.apps, images: p.images, after: p.base?.task ?? null, inputs, extra: {...extra, board: board.id, noSplit: true, ...(p.loop ? {loop: p.loop} : {}), gates: p.gates.map(({ai, when, side}) => ({task: ai.task, when, side}))}}); p.node.task = task.id; ids.push(task.id);
+        const reads = ['research', 'debate', 'image', 'walk', ...BARE].includes(p.kind), local = ENGINES[p.engine].readOnly && !reads, e = p.engine, other = this.otherVendor(e), check = other && this.engines[other].ready ? {reviewer: other} : {};
+        const engines = BARE.includes(p.kind) ? null : local ? {coder: e} : p.kind === 'debate' ? {research: e} : p.kind === 'image' ? {artist: e} : p.kind === 'walk' ? {uicheck: e} : {planner: e, designer: e, developer: e, fixer: e, research: e, ...check}, inputs = p.inputs.map(n => n.task).filter(Boolean);
+        const task = await this.addTask({text: news && !BARE.includes(p.kind) && start.includes(p.node.id) ? p.text.slice(0, 20_000 - news.length) + news : p.text, project: p.project, kind: local ? 'local' : p.kind, engines, skills: p.skills, apps: p.apps, images: p.images, after: p.base?.task ?? null, inputs, extra: {...extra, board: board.id, noSplit: true, ...(p.loop ? {loop: p.loop} : {}), gates: p.gates.map(({ai, when, side}) => ({task: ai.task, when, side}))}}); this.tie(p.node, task.id); ids.push(task.id);
       }
     } finally { this.state.paused = paused; }
     board.rev++; await this.store.saveBoard(); await this.changed(); this.tick(); return {ids, rev: board.rev};
@@ -92,7 +95,7 @@ export const flow = {
     for (const board of this.store.board.boards) if (task.board !== board.id) for (const c of board.nodes) if (c.type === 'clock' && c.on && c.event === 'freigabe' && targets(board, c).some(n => folders(board, this.state.projects).get(n)?.id === task.project)) await this.fire(board, c);
   },
   async fire(board, c, news = '') {
-    const starts = targets(board, c), wait = starts.map(n => this.state.tasks.find(t => t.id === n.task)).find(t => t && [...OPEN, 'freigabe'].includes(t.status));
+    const starts = targets(board, c), wait = starts.flatMap(n => [n.task, ...Object.values(n.inner ?? {})]).map(x => this.state.tasks.find(t => t.id === x)).find(t => t && [...OPEN, 'freigabe'].includes(t.status));
     if (!starts.length) this.log('warn', `Tafel «${board.name}»: Der Auslöser ist mit keiner KI verbunden`); else if (wait) this.log('warn', `Tafel «${board.name}»: übersprungen, «${wait.title}» ist noch offen`);
     else await this.runBoard(starts.map(n => n.id), board.id, {schedule: c.id}, news).then(() => this.log('info', `Tafel «${board.name}» gestartet`), error => this.log('error', `Tafel «${board.name}»: ${error.message}`));
     await this.store.saveBoard();
@@ -108,5 +111,5 @@ export const flow = {
       if (a.usage) this.noteUsage(id, a.usage); if (!a.ok) throw new Error(a.limit ? `Limit von ${ENGINES[id].label} erreicht` : a.stopped ? 'Keine Antwort innert 4 Minuten' : a.error); const draft = readDraft(a.text, newId); if (!draft) throw new Error('Die KI hat keinen lesbaren Ablauf gezeichnet. Bitte nochmals, etwas genauer'); return draft;
     } finally { this.drafting = false; }
   },
-  boardImages() { return [...this.store.board.boards, ...this.store.board.saved].flatMap(b => b.nodes.filter(n => n.type === 'image').map(n => n.ref)); },
+  boardImages() { return [...this.store.board.boards, ...this.store.board.saved].flatMap(b => b.nodes.filter(n => ['image', 'file'].includes(n.type) && n.ref).map(n => n.ref)); },
 };

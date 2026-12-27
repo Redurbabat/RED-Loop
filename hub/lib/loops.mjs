@@ -2,11 +2,12 @@
 import {randomBytes} from 'node:crypto';
 import {mkdir, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {cleanBoard, kindLabel, planBoard, TESTS} from './board.mjs';
+import {BARE, cleanBoard, kindLabel, planBoard, TESTS} from './board.mjs';
 import {ENGINES} from './engines.mjs';
 import {run} from './exec.mjs';
 import {READS} from './hub.mjs';
 import * as repo from './git.mjs';
+import {checkCard} from './flow.mjs';
 
 const TRUST = ['OWNER', 'MEMBER', 'COLLABORATOR'], POLL = 5 * 60_000, FORMAT = 'red-loop-tafel', report = t => t.out.research ?? t.out.develop ?? '';
 /** Was auf GitHub zählt. Titel und Text schreibt jemand anderes, darum nur von Leuten mit Schreibrecht, und als Material. */
@@ -56,9 +57,9 @@ export const loops = {
 
   /** Zeigt, was passieren würde, ohne etwas zu starten und ohne Kontingent. */
   async probeBoard(id) {
-    const board = this.board(id), problems = [], names = new Map(board.nodes.filter(n => n.type === 'ai').map(n => [n.id, (n.text.trim().split('\n')[0] || kindLabel(n.kind)).slice(0, 80)]));
-    const plans = planBoard(board, {start: null, projects: this.state.projects, skills: await this.skillList(), apps: this.config.apps, tasks: this.state.tasks, engines: this.engines, pick: () => [], problems});
-    const steps = plans.map(p => { const g = p.kind === 'script' ? {} : this.estimate({kind: p.kind, project: p.project}); return {id: p.node.id, name: names.get(p.node.id), kind: kindLabel(p.kind), engine: p.kind === 'script' ? null : ENGINES[p.engine].label, project: this.project(p.project).name, after: p.inputs.filter(a => !p.gates.some(x => x.ai === a)).map(a => names.get(a.id)), only: p.gates.map(x => `${TESTS[x.when.test]}${x.when.text ? ` «${x.when.text.slice(0, 80)}»` : ''}: ${x.side === 'ja' ? 'Ja' : 'Nein'}`), rounds: p.loop?.max ?? 1, ms: g.ms ?? null, changes: !READS.includes(p.kind)}; });
+    const plain = this.board(id), problems = []; let board = plain; try { board = this.flatten(plain); } catch (error) { problems.push(error.message); board = {...plain, nodes: plain.nodes.filter(n => n.kind !== 'tafel')}; board.edges = plain.edges.filter(e => [e.from, e.to].every(x => board.nodes.some(n => n.id === x))); } const names = new Map(board.nodes.filter(n => n.type === 'ai').map(n => [n.id, (n.text.trim().split('\n')[0] || kindLabel(n.kind)).slice(0, 80)]));
+    const plans = planBoard(board, {start: null, check: checkCard, projects: this.state.projects, skills: await this.skillList(), apps: this.config.apps, tasks: this.state.tasks, engines: this.engines, pick: () => [], problems});
+    const steps = plans.map(p => { const g = BARE.includes(p.kind) ? {} : this.estimate({kind: p.kind, project: p.project}); return {id: p.node.id.split('-')[0], name: names.get(p.node.id), kind: kindLabel(p.kind), engine: BARE.includes(p.kind) ? null : ENGINES[p.engine].label, project: this.project(p.project).name, after: p.inputs.filter(a => !p.gates.some(x => x.ai === a)).map(a => names.get(a.id)), only: p.gates.map(x => `${TESTS[x.when.test]}${x.when.text ? ` «${x.when.text.slice(0, 80)}»` : ''}: ${x.side === 'ja' ? 'Ja' : 'Nein'}`), rounds: p.loop?.max ?? 1, ms: g.ms ?? null, changes: !READS.includes(p.kind)}; });
     for (const s of steps) if (s.changes && !this.may(plans.find(p => p.node.id === s.id).project, 'change')) problems.push(`«${s.name}»: In ${s.project} dürfen KIs nichts ändern`);
     return {steps, problems, ms: steps.reduce((n, s) => n + (s.ms ?? 0) * s.rounds, 0), unknown: steps.filter(s => s.ms === null).length};
   },
@@ -66,7 +67,7 @@ export const loops = {
   /** Tafel als Datei: ohne Aufträge, ohne Bilder und ohne Pfade. Ordner, Skills und Apps stehen nur mit Namen darin. */
   async exportBoard(id) {
     const b = this.board(id), skills = await this.skillList(), nameOf = n => (n.type === 'folder' ? this.state.projects : n.type === 'skill' ? skills : this.config.apps).find(x => x.id === n.ref)?.name ?? '';
-    const nodes = b.nodes.filter(n => n.type !== 'image').map(({task, last, note, ref, ...n}) => ({...n, ...(n.type === 'clock' ? {on: false} : {}), ...(ref !== undefined ? {called: nameOf({...n, ref})} : {})})), ids = new Set(nodes.map(n => n.id));
+    const nodes = b.nodes.filter(n => n.type !== 'image' && !(n.type === 'file' && n.ref)).map(({task, last, note, inner, ref, ...n}) => ({...n, ...(n.type === 'clock' ? {on: false} : {}), ...(ref !== undefined && n.kind !== 'tafel' ? {called: nameOf({...n, ref})} : {})})), ids = new Set(nodes.map(n => n.id));
     return {format: FORMAT, version: 1, name: b.name, nodes, edges: b.edges.filter(e => ids.has(e.from) && ids.has(e.to)), strokes: b.strokes};
   },
   /** Legt immer eine neue Tafel an und startet nichts. Fremde Skripte sind danach markiert, bis man sie angesehen hat. */
@@ -75,6 +76,6 @@ export const loops = {
     const fresh = new Map(), newId = old => fresh.get(old) ?? fresh.set(old, randomBytes(4).toString('hex')).get(old);
     const clean = cleanBoard({nodes: file.nodes.filter(n => n && n.type !== 'image').map(n => ({...n, id: newId(n.id), on: false, ref: find(n)})), edges: file.edges.map(e => ({...e, from: fresh.get(e?.from), to: fresh.get(e?.to)})), strokes: (file.strokes ?? []).map(s => ({...s, id: randomBytes(4).toString('hex')}))}, null);
     const {id} = await this.addBoard({name: file.name}), board = this.board(id); Object.assign(board, clean, {rev: 1}); await this.store.saveBoard(); this.emit('change');
-    return {id, scripts: clean.nodes.filter(n => n.kind === 'script').map(n => n.text), missing: clean.nodes.filter(n => ['folder', 'skill', 'app'].includes(n.type) && !n.ref).length};
+    return {id, scripts: clean.nodes.filter(n => ['script', 'web', 'mail'].includes(n.kind)).map(n => n.text), missing: clean.nodes.filter(n => (['folder', 'skill', 'app'].includes(n.type) || n.kind === 'tafel') && !n.ref).length};
   },
 };
