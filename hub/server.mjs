@@ -247,7 +247,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/roles': async ({body}) => ({...await hub.saveRole(body), roles: listedRoles(), steps: STEPS, settings: settings()}),
     'DELETE /api/roles/:id': async ({id}) => { await hub.dropRole(id); return {roles: listedRoles(), settings: settings()}; },
     'GET /api/projects/:id/search': ({id, url}) => hub.searchCode(id, url.searchParams.get('q')),
-    'GET /api/update': () => hub.updateView(), 'POST /api/update/check': () => hub.updateCheck(), 'POST /api/update': () => hub.updateNow(),
+    'GET /api/update': () => hub.updateView(), 'POST /api/update/check': () => hub.updateCheck(), 'POST /api/update': () => hub.updateNow(), 'POST /api/update/soon': () => hub.updateSoon(),
     'GET /api/tray': () => ({on: hub.config.tray, can: Boolean(hub.tray)}), 'POST /api/tray': async ({body}) => { hub.config.tray = body.on === true; await hub.store.saveConfig(); hub.tray?.set(hub.config.tray); return {on: hub.config.tray, can: Boolean(hub.tray)}; },
     'GET /api/partner': () => hub.partnerView() ?? {}, 'POST /api/partner/code': () => hub.partnerCode(), 'POST /api/partner/koppeln': ({body}) => hub.partnerJoin(body), 'PUT /api/partner': ({body}) => hub.partnerSet(body), 'DELETE /api/partner': () => hub.partnerDrop(),
     'POST /api/partner/pause': async ({body}) => { await hub.partnerCall('pause', {an: body.an !== false}); await hub.watchPartner(true); }, 'POST /api/partner/stopp': async () => { const r = await hub.partnerCall('stopp', {}); await hub.watchPartner(true); return r; },
@@ -460,6 +460,7 @@ async function main() {
     if (process.platform === 'darwin') { hub.localKey = randomBytes(32).toString('hex'); writeFile(path.join(home, 'lokal.json'), JSON.stringify({url: `http://127.0.0.1:${port}`, key: hub.localKey}), {mode: 0o600}).catch(error => hub.log('warn', `Mac-App: ${error.message}`)); }
     run('git', ['rev-parse', '--short', 'HEAD'], {cwd: ROOT, timeout: 5000}).then(r => { if (r.code === 0) VERSION += ` (${r.out.trim()})`; hub.noteStart(ready, VERSION); }); if (store.healed.length) hub.notify(`RED Loop hat sich repariert.\n${store.healed.join('\n')}${store.state.paused ? '\nAlles ist pausiert, schau kurz nach.' : ''}`);
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
+    hub.updateStand(); setTimeout(() => hub.updateWatch(), 15_000); setInterval(() => hub.updateWatch(), 20 * 60_000);
     hub.pulse(); setInterval(() => hub.pulse(), 20_000); let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
   server.listen(port, '127.0.0.1');

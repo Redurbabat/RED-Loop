@@ -74,7 +74,7 @@ function render() {
   const select = $('#composer').project, wanted = select.value || localStorage.getItem('project');
   const names = state.projects.map(p => p.id + p.name).join(); if (select.dataset.names !== names) { select.dataset.names = names; select.replaceChildren(...(state.projects.length ? state.projects.map(p => h('option', {value: p.id}, p.name)) : [h('option', {value: ''}, 'Kein Projekt')])); docOption(); renderTree(); if (state.projects.some(p => p.id === wanted)) select.value = wanted; }
 
-  shift?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
+  renderVersion(); shift?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
   keepFocus($('#tasks'), sorted.length ? sorted.map(t => h('li', {}, h('button', {'data-key': t.id, onclick: () => showTask(t.id)}, h('strong', {}, t.title), h('span', {className: 'tag', 'data-s': t.status}, statusText(t)), h('span', {className: 'tag'}, `${projectName(t.project)}${t.variant ? `, Lösung von ${t.variant}` : ''}${t.due && !['fertig', 'ausgelassen'].includes(t.status) ? `, ${dueText(t.due)}` : ''}`)))).concat(every.length > 40 ? [h('li', {className: 'hint'}, `und ${every.length - 40} weitere unter «Alle ansehen»`)] : []) : [h('li', {className: 'hint'}, tasks.length ? 'Sonst nichts offen.' : 'Noch keine Aufträge.')]);
 
   const t = focusTask(), active = current && t, mood = t?.status ?? 'frei', asking = ['freigabe', 'frage'].includes(mood) ? tasks.filter(x => NEEDS.includes(x.status)).length : 0, queued = tasks.filter(x => x.status === 'wartet').length;
@@ -107,6 +107,14 @@ function render() {
 const statusText = t => t.status === 'wartet' && t.wait ? t.wait : t.status === 'limit' && t.resumeAt ? `Limit erreicht, weiter um ${clock(t.resumeAt)}` : t.status === 'laeuft' ? `Läuft: ${t.stepLabel ?? 'Abschluss'}` : LABEL[t.status];
 /** Das Wichtigste zuerst: was auf eine Entscheidung wartet. In der Liste darunter steht es darum nicht nochmals. */
 const NEEDS = ['freigabe', 'frage', 'fehler'];
+let standing = null;
+/** Neue Version: ein Knopf, ein Klick. Nach dem Neustart lädt sich die Seite selbst neu. */
+function renderVersion() {
+  const u = state.update, b = $('#new-version'); if (!u) return; if (standing && u.now && u.now !== standing) return location.reload(); standing ??= u.now;
+  if (u.error && u.error !== b.title) toast(u.error);
+  b.hidden = boot.guest || !(u.ready || u.wanted || u.busy); b.disabled = u.wanted || u.busy; b.textContent = u.busy ? 'Aktualisiert …' : u.wanted ? 'Folgt nach dem Auftrag' : 'Aktualisieren'; b.title = u.error ?? (u.wanted ? 'Der laufende Auftrag wird zuerst fertig' : 'Eine neue Version ist da');
+}
+$('#new-version').onclick = act(async () => { await api('POST', 'update/soon', {}); });
 function renderInbox() {
   const list = state.tasks.filter(t => NEEDS.includes(t.status)).sort((a, b) => (a.status === 'fehler') - (b.status === 'fehler') || b.updated - a.updated); $('#inbox').hidden = !list.length; if (!list.length) return;
   keepFocus($('#inbox'), [h('h2', {}, `Wartet auf dich (${list.length})`), h('ul', {}, list.slice(0, 3).map(t => h('li', {}, h('div', {}, h('strong', {}, t.title), h('p', {className: 'tag', 'data-s': t.status}, `${projectName(t.project)}, ${t.status === 'fehler' ? 'Fehler' : t.status === 'frage' ? 'hat eine Frage' : t.proposal !== undefined || t.tested === true || ['goal', 'research'].includes(t.kind) ? 'bereit' : 'nicht getestet'}`)), h('button', {'data-key': `in${t.id}`, onclick: () => showTask(t.id)}, t.status === 'frage' ? 'Antworten' : 'Ansehen')))), list.length > 3 && h('a', {className: 'all-tasks', href: '#auftraege'}, `Noch ${list.length - 3} ansehen`)].filter(Boolean));

@@ -401,6 +401,7 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
 
 ## Update und Symbol neben der Uhr
 
+- **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.
 - **Update** (Einstellungen): «Nach Updates suchen» zeigt, was neu ist. «Jetzt aktualisieren» startet den neuen Stand zuerst probeweise in einem eigenen Ordner. Nur wenn das klappt, wird umgeschaltet und neu gestartet. Geänderte Dateien und eigene Commits werden nie überschrieben, und während ein Auftrag läuft, geht es nicht.
 - **Symbol:** Farbe und Text zeigen den Stand. Im Menü: Dashboard, Pause, Not-Stopp, Beenden. Es hat einen eigenen Schlüssel, der nur dafür gilt und beim Beenden verfällt.
 

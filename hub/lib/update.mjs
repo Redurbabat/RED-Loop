@@ -12,13 +12,26 @@ export const AGAIN = 75, supervised = (env = process.env) => Boolean(env.RED_LOO
 export const update = {
   updateRoot: ROOT,
   updateView() { const f = this.fresh; return {at: f?.at ?? null, ready: Boolean(f?.next), news: f?.news ?? [], stuck: f?.stuck ?? null, busy: this.updating === true}; },
+  /** Für den Knopf oben: nur zeigen, wenn sich RED Loop selbst geändert hat, nicht bloss Webseite oder Tests. */
+  updateHint() { const f = this.fresh; return {now: this.standing ?? null, ready: Boolean(f?.next && f.app), wanted: this.updateWanted === true, busy: this.updating === true, error: this.updateError ?? null}; },
+  async updateStand() { const r = await git(this.updateRoot, ['rev-parse', 'HEAD']); this.standing = r.ok ? r.text : null; this.emit('change'); },
+  /** Sucht von selbst. Ohne Internet oder ohne Git bleibt es still. */
+  async updateWatch() { if (this.updating || this.updateWanted) return; const before = JSON.stringify(this.updateHint()); await this.updateCheck().catch(() => {}); if (JSON.stringify(this.updateHint()) !== before) this.emit('change'); },
+  /** Ein Klick genügt: Läuft noch etwas, beginnt nichts Neues, und das Update folgt gleich danach. */
+  updateSoon() { if (!this.fresh?.next) throw new Error('Es gibt nichts Neues'); if (this.fresh.stuck) throw new Error(this.fresh.stuck); this.updateWanted = true; this.updateError = null; this.updateGo(); this.emit('change'); return this.updateHint(); },
+  updateGo() {
+    if (!this.updateWanted || this.updating || this.running.size) return; this.updateWanted = false;
+    this.updated = this.updateNow().catch(error => { this.updateError = error.message; this.log('warn', `Update: ${error.message}`); }).finally(() => { this.emit('change'); this.tick(); }); this.emit('change');
+  },
   async updateCheck() {
     const root = this.updateRoot; if (!await access(path.join(root, '.git')).then(() => true, () => false)) throw new Error('Dieser Ordner kommt nicht direkt von GitHub. Mit dem Installer geht das Update auf Knopfdruck');
     const branch = (await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'])).text; if (branch === 'HEAD') throw new Error('Dieser Ordner steht auf einem festen Stand und kann sich nicht selbst aktualisieren');
-    if (!(await git(root, ['fetch', '--quiet', 'origin', branch])).ok) throw new Error('GitHub ist nicht erreichbar oder du bist dort nicht angemeldet');
-    const next = (await git(root, ['rev-parse', 'FETCH_HEAD'])).text; if ((await git(root, ['merge-base', '--is-ancestor', next, 'HEAD'])).ok) { this.fresh = {at: Date.now(), next: null, news: [], stuck: null}; return this.updateView(); }
+    const tip = async name => (await git(root, ['fetch', '--quiet', 'origin', name])).ok ? (await git(root, ['rev-parse', 'FETCH_HEAD'])).text : null, own = await tip(branch), main = branch === 'main' ? null : await tip('main'); if (!own && !main) throw new Error('GitHub ist nicht erreichbar oder du bist dort nicht angemeldet');
+    // Ältere Installationen stehen auf einem Arbeitszweig. Ist der Hauptzweig weiter, gilt der.
+    const next = main && (!own || (await git(root, ['merge-base', '--is-ancestor', own, main])).ok) ? main : own; if ((await git(root, ['merge-base', '--is-ancestor', next, 'HEAD'])).ok) { this.fresh = {at: Date.now(), next: null, news: [], stuck: null}; return this.updateView(); }
     const dirty = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).text, news = (await git(root, ['log', '--format=%s', '-n', '30', `HEAD..${next}`])).text.split('\n').filter(Boolean);
-    this.fresh = {at: Date.now(), next, news, stuck: dirty ? 'In diesem Ordner sind Dateien geändert. RED Loop überschreibt sie nicht' : !(await git(root, ['merge-base', '--is-ancestor', 'HEAD', next])).ok ? 'Dieser Ordner hat eigene Commits. Bitte von Hand zusammenführen' : null}; return this.updateView();
+    const app = !(await git(root, ['diff', '--quiet', `HEAD...${next}`, '--', 'hub'])).ok;
+    this.fresh = {at: Date.now(), next, news, app, stuck: dirty ? 'In diesem Ordner sind Dateien geändert. RED Loop überschreibt sie nicht' : !(await git(root, ['merge-base', '--is-ancestor', 'HEAD', next])).ok ? 'Dieser Ordner hat eigene Commits. Bitte von Hand zusammenführen' : null}; return this.updateView();
   },
   /** Der neue Stand muss zuerst in einem eigenen Ordner starten können. Erst dann wird umgeschaltet. */
   async updateNow() {

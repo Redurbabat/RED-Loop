@@ -2503,5 +2503,9 @@
  "Konto wechseln": "Switch account",
  "Konten": "Accounts",
  "Melde dich im geöffneten Fenster an.": "Sign in in the window that opened.",
- "Noch nicht bereit": "Not ready yet"
+ "Noch nicht bereit": "Not ready yet",
+ "Aktualisiert …": "Updating …",
+ "Folgt nach dem Auftrag": "After the current task",
+ "Der laufende Auftrag wird zuerst fertig": "The current task finishes first",
+ "Eine neue Version ist da": "A new version is available"
 }
