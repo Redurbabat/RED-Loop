@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'hub/**'
+      - '!hub/companion/**'
+      - '!hub/ios-walk/**'
       - 'tests/mac-hub*'
       - 'RED-Loop-*'
       - '.github/workflows/hub-windows.yml'
