@@ -404,3 +404,16 @@ Geprüft unter Linux: Ablauf, Fehlerschleife, Limits, Nachtfenster, Zugriffsschu
 GitHub prüft bei jeder Änderung auf echten Rechnern: **Mac** (alle Tests, Installer, App-Start, Symbol in der Menüleiste, Dashboard in Safari), **Windows** (alle Tests, Installer, Symbol, Update, doppelter Start, Firefox), **iPhone, Apple Watch und Android** (die Begleiter-Apps werden gebaut und im Simulator fotografiert). Die iPhone-Prüfung aus «Apps durchklicken» ist im Simulator mit einer echten App gelaufen.
 
 **Noch nicht geprüft:** ein echtes iPhone, eine echte Watch und ein echtes Android-Gerät, die Live-Anzeige über Apple, Face ID, Touch ID und Windows Hello, Mikrofon und Sprache, Schlüsselbund mit Rückfrage, Internet-Sperre der Mac-Sandbox. Nicht mit den echten Diensten geprüft: **Codex, Ollama, Telegram, Pull Request über `gh`, Tailscale zwischen zwei Rechnern, Bewertungen aus dem App Store, Abstürze aus TestFlight, Draw Things, Stable Diffusion und RED-Atlas.**
+
+### Geräte, Gäste und Sicherheitsbericht
+
+Unter Einstellungen steht der **Sicherheitsbericht**. «Jetzt prüfen» sucht bekannte Lücken in Paketen (`npm audit`, `pnpm audit` oder `pip-audit`), strenge Lizenzen und Schlüssel im Code. Dafür gehen die Paketnamen an das öffentliche Verzeichnis, sonst nichts. Ist das Internet im Projekt gesperrt, fällt dieser Teil aus.
+
+- **Geräte:** Jedes Gerät hat seinen eigenen Zugang und lässt sich einzeln abmelden. Nach 45 Tagen ohne Besuch meldet RED Loop es selbst ab. Beim ersten Start nach dem Update müssen sich alle Geräte einmal neu anmelden.
+- **Gäste** sehen Aufträge, Tafeln und Auswertung, auch die Änderungen in einem Auftrag. Ändern können sie nichts, und Schlüssel, Einstellungen und Dateien sehen sie nicht. Der Link gilt einmal und einen Tag, der Zugang danach eine Woche.
+- **Zwei Freigaben:** Im Projekt einschaltbar. Dann müssen zwei verschiedene Geräte denselben Stand freigeben. Wer das Projekt ändern darf, kann diese Regel auch wieder ausschalten. Es steht dann im Protokoll.
+- **Schlüssel:** RED Loop merkt sich, wie alt jeder ist, und meldet ihn nach einem halben Jahr. Die eigenen erneuert es selbst, fremde erneuerst du beim Anbieter.
+- **Skills:** Lädt ein Skill Code aus dem Netz und führt ihn aus, setzt er Regeln ausser Kraft oder schickt er geheime Dateien weg, bleibt er gesperrt, bis du ihn erlaubst.
+- **Fremde Texte:** Klingt ein Issue oder eine Web-Antwort wie ein Befehl an deine KI, wartet der Auftrag auf dein Ja. Unsichtbare Zeichen fliegen immer heraus.
+
+Diese Prüfungen erkennen bekannte Muster. Kein Fund heisst nicht, dass etwas sicher ist.

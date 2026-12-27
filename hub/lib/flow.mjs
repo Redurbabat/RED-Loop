@@ -5,6 +5,7 @@ import {ENGINES} from './engines.mjs';
 import {pickSkills} from './skills.mjs';
 import * as repo from './git.mjs';
 import {HUB_EVENTS, newsText} from './loops.mjs';
+import {judgeText} from './shield.mjs';
 import {readMail, readRequest} from './canvas.mjs';
 import {dayName, due, OPEN} from './hub.mjs';
 
@@ -96,7 +97,8 @@ export const flow = {
   },
   async fire(board, c, news = '') {
     const starts = targets(board, c), wait = starts.flatMap(n => [n.task, ...Object.values(n.inner ?? {})]).map(x => this.state.tasks.find(t => t.id === x)).find(t => t && [...OPEN, 'freigabe'].includes(t.status));
-    if (!starts.length) this.log('warn', `Tafel «${board.name}»: Der Auslöser ist mit keiner KI verbunden`); else if (wait) this.log('warn', `Tafel «${board.name}»: übersprungen, «${wait.title}» ist noch offen`);
+    const bad = news ? judgeText(news) : []; if (bad.length) { this.log('warn', `Tafel «${board.name}»: nicht gestartet. Der fremde Text ${bad.join(' und ')}`); this.notify(`Tafel «${board.name}» nicht gestartet: Der fremde Text ${bad.join(' und ')}.`); }
+    else if (!starts.length) this.log('warn', `Tafel «${board.name}»: Der Auslöser ist mit keiner KI verbunden`); else if (wait) this.log('warn', `Tafel «${board.name}»: übersprungen, «${wait.title}» ist noch offen`);
     else await this.runBoard(starts.map(n => n.id), board.id, {schedule: c.id}, news).then(() => this.log('info', `Tafel «${board.name}» gestartet`), error => this.log('error', `Tafel «${board.name}»: ${error.message}`));
     await this.store.saveBoard();
   },

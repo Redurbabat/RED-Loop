@@ -1,6 +1,6 @@
 /** Sucht in neuen Zeilen nach Schlüsseln und Passwörtern. Der Fund selbst wird nie ausgegeben, nur Ort und Art. */
 const KINDS = [
-  ['Privater Schlüssel', /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY/],
+  ['Privater Schlüssel', /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?!-----\s*(?:…|\.\.\.))/],
   ['GitHub-Schlüssel', /\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{40,}/], ['Anthropic-Schlüssel', /\bsk-ant-[\w-]{20,}/], ['OpenAI-Schlüssel', /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}/],
   ['AWS-Schlüssel', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/], ['Google-Schlüssel', /\bAIza[\w-]{35}\b/], ['Stripe-Schlüssel', /\b[rs]k_live_[A-Za-z0-9]{16,}/], ['Slack-Schlüssel', /\bxox[abeoprs]-[\w-]{12,}/],
   ['Telegram-Bot-Schlüssel', /\b\d{8,10}:AA[\w-]{33}\b/], ['npm-Schlüssel', /\bnpm_[A-Za-z0-9]{36}\b/], ['Passwort in einer Adresse', /\b[a-z][a-z0-9+.-]+:\/\/[^\s:@/'"`${}]+:[^\s@/'"`${}]{6,}@(?!localhost|127\.|example)/i],

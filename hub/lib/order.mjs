@@ -58,7 +58,7 @@ export const order = {
   },
   /** Gibt mehrere auf einmal frei. Nur, was getestet ist und keine Warnung hat, alles andere braucht deinen Blick. */
   async approveMany(items) {
-    const done = [], open = []; for (const {id, commit} of items) { const t = this.task(id); try { if (t.tested !== true) throw new Error('Nicht getestet'); if (t.deleted || t.secrets?.length) throw new Error('Mit Warnung, bitte einzeln ansehen'); await this.approve(id, commit); done.push(id); } catch (error) { open.push({id, title: t.title, why: error.message}); } } return {done, open};
+    const done = [], open = []; for (const {id, commit} of items) { const t = this.task(id); try { if (t.tested !== true) throw new Error('Nicht getestet'); if (t.deleted || t.secrets?.length) throw new Error('Mit Warnung, bitte einzeln ansehen'); (await this.approve(id, commit))?.waiting ? open.push({id, title: t.title, why: 'Ein zweites Gerät muss noch zustimmen'}) : done.push(id); } catch (error) { open.push({id, title: t.title, why: error.message}); } } return {done, open};
   },
   checklistText: task => task.checklist?.length ? `CHECKLISTE DES BESITZERS (jeder Punkt muss am Schluss stimmen, sag bei jedem, ob er erfüllt ist):\n${task.checklist.map(x => `- ${x.text}`).join('\n')}` : null,
 

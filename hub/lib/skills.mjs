@@ -52,7 +52,7 @@ const widen = list => [...new Set(list.flatMap(w => [w, ...(NEAR.find(g => g.som
 
 /** Wählt die passenden Skills ohne KI: seltene gemeinsame Wörter zählen mehr als häufige. */
 export function pickSkills(skills, {text = '', kind = 'build', project = null, without = [], max = 3, marks = {}}) {
-  const usable = skills.filter(s => !s.project || s.project === project?.id), asked = words(text.replace(/\S*(?:\/|\w\.\w|\w\()\S*/g, ' ')), home = project ? fold(project.name).replace(/[^a-z0-9]/g, '') : '';
+  const usable = skills.filter(s => !s.blocked && (!s.project || s.project === project?.id)), asked = words(text.replace(/\S*(?:\/|\w\.\w|\w\()\S*/g, ' ')), home = project ? fold(project.name).replace(/[^a-z0-9]/g, '') : '';
   const terms = usable.map(s => ({name: words(s.name.replace(/[-_]/g, ' ')), does: words(s.does)}));
   const rare = w => { const n = terms.filter(t => t.name.concat(t.does).some(x => alike(x, w))).length; return n ? Math.log(1 + Math.max(20, usable.length) / n) : 0; };
   const names = new Set(usable.map(s => fold(s.name).split(/[-_ ]/)[0]));

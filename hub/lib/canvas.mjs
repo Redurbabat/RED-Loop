@@ -2,6 +2,7 @@
 import {mkdir, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {STEPS} from './roles.mjs';
+import {judgeText, stripHidden} from './shield.mjs';
 
 const report = t => t.out.research ?? t.out.develop ?? '', KEEP = 40, GAP = 10 * 60_000;
 /** Ersetzt $EINGABE durch das Ergebnis der Karten davor, passend zur Stelle: Adresse, JSON oder Text. */
@@ -39,12 +40,14 @@ export const canvas = {
   given(task) { return (task.inputs ?? []).map(id => this.state.tasks.find(t => t.id === id)).filter(t => t && t.status !== 'ausgelassen').map(report).join('\n\n'); },
 
   async do_web(task, project, signal) {
+    if (task.asks === 'ja' && task.answers) { task.asks = null; if (/^nein\b/i.test(task.answers.text)) { task.out.research = ''; throw new Error('Du hast die Antwort abgelehnt, weil sie auffällig war'); } return null; }
     if (!this.may(project.id, 'web')) throw new Error('In diesem Projekt ist das Internet gesperrt. Das stellst du bei den Rechten um'); const q = readRequest(task.text), input = this.given(task), url = fillIn(q.url, input, 'url'), body = q.body ? fillIn(q.body, input, /^[[{]/.test(q.body) ? 'json' : 'text') : undefined; if (/^[[{]/.test(q.body) && !Object.keys(q.headers).some(k => /^content-type$/i.test(k))) q.headers['content-type'] = 'application/json';
     let r; try { r = await fetch(url, {method: q.method, headers: q.headers, body, redirect: q.method === 'GET' ? 'follow' : 'manual', signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)])}); } catch (error) { if (signal.aborted) return {status: 'gestoppt'}; throw new Error(`${new URL(url).host} antwortet nicht: ${error.cause?.code ?? error.message}`); }
     const parts = []; let size = 0; for await (const c of r.body ?? []) { size += c.length; if (size > 5_000_000) throw new Error('Die Antwort ist grösser als 5 MB'); parts.push(c); } const data = Buffer.concat(parts), type = r.headers.get('content-type') ?? '', words = /text|json|xml|javascript|csv/.test(type) || !type;
     let text = words ? data.toString('utf8') : ''; if (/html/.test(type)) text = text.replace(/<(script|style|noscript)\b[^]*?<\/\1>/gi, '').replace(/<\/(p|div|li|h\d|tr|section|article)>|<br[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
     if (!words && data.length) { const folder = path.join(this.store.home, 'ergebnisse', task.id), name = `antwort.${{'image/png': 'png', 'image/jpeg': 'jpg', 'application/pdf': 'pdf', 'application/zip': 'zip'}[type.split(';')[0]] ?? 'bin'}`; await mkdir(folder, {recursive: true, mode: 0o700}); await writeFile(path.join(folder, name), data, {mode: 0o600}); task.files = [{name, size: data.length}]; text = `Die Antwort ist eine Datei (${type.split(';')[0]}).`; }
-    if (!r.ok) throw new Error(`${new URL(url).host} meldet ${r.status}: ${text.trim().slice(0, 200) || r.statusText}`); task.out.research = text.trim().slice(0, 20_000) || `Erledigt, ohne Inhalt in der Antwort (${r.status}).`; return null;
+    if (!r.ok) throw new Error(`${new URL(url).host} meldet ${r.status}: ${text.trim().slice(0, 200) || r.statusText}`); const bad = judgeText(text); task.out.research = stripHidden(text).trim().slice(0, 20_000) || `Erledigt, ohne Inhalt in der Antwort (${r.status}).`; if (!bad.length) return null;
+    Object.assign(task, {asks: 'ja', shown: task.out.research.slice(0, 6000), questions: [`Die Antwort von ${new URL(url).host} ${bad.join(' und ')}. Trotzdem an die nächste KI geben?`]}); return {status: 'frage'};
   },
   /** Schreibt nur einen Entwurf. Senden macht dein Mailprogramm. */
   async do_mail(task) {

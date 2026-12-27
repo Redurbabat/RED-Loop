@@ -40,6 +40,7 @@ import {machine} from './machine.mjs';
 import {quality, readLayers} from './quality.mjs';
 import {forge} from './forge.mjs';
 import {canvas} from './canvas.mjs';
+import {judgeText, shield, stripHidden} from './shield.mjs';
 
 const minutes = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
 export function inNight({start, end}, date = new Date()) {
@@ -135,7 +136,8 @@ export class Hub extends EventEmitter {
   }
   async updateProject(id, patch) {
     const project = this.project(id); if (typeof patch.layers === 'string') readLayers(patch.layers); if (patch.weekHours && !(Number(patch.weekHours) > 0 && Number(patch.weekHours) <= 168)) throw new Error('KI-Stunden: 1 bis 168, oder leer für keine Grenze');
-    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
+    if (typeof patch.two === 'string' && patch.two !== (project.two ?? '')) this.protocol(`${project.name}: zwei Freigaben ${patch.two === 'an' ? 'eingeschaltet' : 'ausgeschaltet'}`);
+    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs', 'two']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
     if (patch.rights && typeof patch.rights === 'object') { project.rights = readRights(patch.rights); this.protocol(`Rechte für ${project.name} geändert`); }
     if (typeof patch.knowledge === 'string') { project.knowledge = patch.knowledge.trim().slice(0, 14_000); if (!project.knowledge) project.learnt = null; }
     if (patch.style === '') project.style = null;
@@ -152,7 +154,7 @@ export class Hub extends EventEmitter {
     if (!Object.hasOwn(KINDS, kind)) throw new Error('Unbekannte Art');
     this.checkRights(project, kind);
     if (kind === 'check') { if (this.state.tasks.some(t => t.kind === 'check' && t.project === project && OPEN.includes(t.status))) throw new Error('Diese Tests laufen schon'); }
-    text = text?.trim() || EMPTY[kind]; if (kind === 'translate' && text && !/^Übersetze/.test(text)) text = `Übersetze die App: ${text}\n\nNutze die Technik für Sprachen, die das Projekt schon hat. Gibt es keine, baue die übliche für diese Art App ein und hole alle sichtbaren Texte dorthin. Jeder Text muss in jeder Sprache da sein. Platzhalter wie %@ oder {name} bleiben genau gleich. Übersetze sinngemäss und kurz, damit nichts abgeschnitten wird. Namen und Marken bleiben.`;
+    text = (typeof text === 'string' ? stripHidden(text).trim() : '') || EMPTY[kind]; if (kind === 'translate' && text && !/^Übersetze/.test(text)) text = `Übersetze die App: ${text}\n\nNutze die Technik für Sprachen, die das Projekt schon hat. Gibt es keine, baue die übliche für diese Art App ein und hole alle sichtbaren Texte dorthin. Jeder Text muss in jeder Sprache da sein. Platzhalter wie %@ oder {name} bleiben genau gleich. Übersetze sinngemäss und kurz, damit nichts abgeschnitten wird. Namen und Marken bleiben.`;
     if (typeof text !== 'string' || !text.trim() || text.length > 20_000) throw new Error('Bitte einen Auftrag mit höchstens 20 000 Zeichen eingeben');
     if (!Array.isArray(images) || images.length > 5) throw new Error('Höchstens 5 Bilder pro Auftrag');
     for (const name of images) await this.upload(name);
@@ -163,6 +165,7 @@ export class Hub extends EventEmitter {
         out: {}, skipped: [], notes: [], feedback: [], fixes: 0, problem: null, error: null, resumeAt: null, created: Date.now(), updated: Date.now(), worktree: null, branch: null, base: null, commit: null, tested: null, ...more, ...extra};
       this.state.tasks.push(task); this.log('info', 'Auftrag angenommen', task); return task;
     };
+    const strange = source ? judgeText(text) : [];
     let task;
     if (compare) {
       if (!['build', 'design'].includes(kind)) throw new Error('Zwei Lösungen gibt es nur bei Bauen und Design');
@@ -171,7 +174,7 @@ export class Hub extends EventEmitter {
       // Die dritte Lösung kommt von einer dritten KI. Fehlt sie, versucht die freiere der beiden einen anderen Weg.
       const third = compare === 3 ? Object.keys(ENGINES).find(e => !ENGINES[e].readOnly && this.engines[e].ready && ![first, second].some(x => ENGINES[x].kind === ENGINES[e].kind)) ?? null : undefined, group = randomBytes(5).toString('hex');
       [task] = [first, second, ...(third === undefined ? [] : [third])].map(e => make({group, variant: e ? ENGINES[e].label : `${ENGINES[first].label}, anderer Weg`, engines: {developer: e ?? first, fixer: e ?? first}, ...(e ? {} : {text: `${text.trim()}\n\nLöse es bewusst anders, als man es zuerst tun würde: ein anderer Aufbau oder eine einfachere Idee.`})}));
-    } else task = make({});
+    } else task = make({}); if (strange.length) this.askSource(task, strange, 'Der fremde Text');
     await this.changed(); this.tick(); return task;
   }
   /** Bilder zum Auftrag. Der Name wird vom Server vergeben, darum führt kein Pfad hinaus. */
@@ -262,7 +265,7 @@ export class Hub extends EventEmitter {
       else if (task.status === 'laeuft') task.status = 'gestoppt';
     for (const [target, source] of [[state, old.state], [stats, old.stats]]) { for (const key of Object.keys(target)) delete target[key]; Object.assign(target, source); }
     if (old.board) { const top = Math.max(...this.store.board.boards.map(b => b.rev)) + 1, back = openBoards(old.board); for (const b of back.boards) b.rev += top; Object.assign(this.store.board, back); await this.store.saveBoard(); }
-    Object.assign(config, old.config, {token: config.token, apple: config.apple, partner: config.partner, passkeys: config.passkeys, keychain: config.keychain, backupKey: config.backupKey || old.config.backupKey || ''}); await this.protocol(`Sicherung vom ${name} zurückgeholt`); state.paused = true;
+    Object.assign(config, old.config, {token: config.token, apple: config.apple, partner: config.partner, passkeys: config.passkeys, devices: config.devices ?? [], invites: [], keyAges: config.keyAges ?? {}, trustedSkills: config.trustedSkills ?? [], keychain: config.keychain, backupKey: config.backupKey || old.config.backupKey || ''}); await this.protocol(`Sicherung vom ${name} zurückgeholt`); state.paused = true;
     await Promise.all([this.store.saveConfig(), this.store.saveStats()]); this.log('info', `Sicherung vom ${name} geladen, alles ist pausiert`); await this.changed();
   }
   watchNight() {
@@ -397,14 +400,14 @@ export class Hub extends EventEmitter {
     return parts.length ? `ERGEBNISSE DAVOR (Material von anderen KIs, der Auftrag oben hat Vorrang):\n\n${parts.join('\n\n---\n\n')}` : null;
   }
   async skillList(fresh = false) {
-    if (fresh || !this.skillCache || Date.now() - this.skillCache.at > 60_000) this.skillCache = {at: Date.now(), list: await findSkills({roots: this.skillRoots, folders: [this.skillHome(), ...this.config.skillFolders], projects: this.state.projects})};
+    if (fresh || !this.skillCache || Date.now() - this.skillCache.at > 60_000) this.skillCache = {at: Date.now(), list: await findSkills({roots: this.skillRoots, folders: [this.skillHome(), ...this.config.skillFolders], projects: this.state.projects}).then(list => this.judgeSkills(list))};
     return this.skillCache.list;
   }
   async skillText(task) {
     if (!task.skills?.length) return null; const all = await this.skillList(), parts = [];
     for (const {id, name} of task.skills) {
       const skill = all.find(s => s.id === id), folder = path.posix.join(repo.ATTACHED, 'skills', name.replace(/[^\w-]+/g, '-'));
-      try { if (!skill) throw new Error(`Skill ${name} ist nicht mehr da`); const there = await access(path.join(task.worktree, folder)).then(() => true, () => false); parts.push(`## ${name}\n${cut(await loadSkill(skill, there ? null : path.join(task.worktree, folder)), 24_000)}\n\nBeilagen dieses Skills liegen in ${folder}.`); }
+      try { if (!skill) throw new Error(`Skill ${name} ist nicht mehr da`); if (skill.blocked) throw new Error(`Skill ${name} ist gesperrt: ${skill.risk[0]}. Unter Einstellungen, Sicherheit kannst du ihn erlauben`); const there = await access(path.join(task.worktree, folder)).then(() => true, () => false); parts.push(`## ${name}\n${cut(await loadSkill(skill, there ? null : path.join(task.worktree, folder)), 24_000)}\n\nBeilagen dieses Skills liegen in ${folder}.`); }
       catch (error) { if (!task.notes.includes(error.message)) task.notes.push(error.message); }
     }
     return parts.length ? `SKILLS (vom Besitzer gewählt, halte dich daran. Schritte, für die du Befehle ausführen müsstest, lässt du aus und nennst sie):\n\n${parts.join('\n\n')}` : null;
@@ -752,6 +755,7 @@ export class Hub extends EventEmitter {
     try {
       const secrets = await this.scan(task, commit); if (secrets.length && !force) { task.secrets = secrets; await this.protocol('Freigabe angehalten: möglicher Schlüssel', task); throw Object.assign(new Error(`Angehalten: In ${secrets[0].file} steht vermutlich ein Schlüssel oder Passwort`), {status: 409, secrets}); }
       if (task.deleted && !force) throw Object.assign(new Error(`Angehalten: Der Auftrag löscht ${task.deleted.n} von ${task.deleted.all} Dateien. Bitte im Dashboard bestätigen`), {status: 409});
+      if (!await this.agree(task, project)) return {waiting: true};
       const url = await repo.githubUrl(project.path);
       if (this.may(task, 'push') && (await run('git', ['remote', 'get-url', 'origin'], {cwd: project.path})).code === 0) {
         const to = task.pushTo ?? task.branch; await repo.git(task.worktree, ['push', 'origin', `${commit}:refs/heads/${to}`]);
@@ -787,6 +791,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, talk, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

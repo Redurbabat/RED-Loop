@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import {createServer as createProbe} from 'node:net';
 import http from 'node:http';
-import {createHash, createHmac, randomBytes, timingSafeEqual} from 'node:crypto';
+import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
 import {createReadStream, readFileSync} from 'node:fs';
 import {gzip as squeeze} from 'node:zlib';
 import {promisify} from 'node:util';
@@ -39,9 +39,10 @@ import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} fro
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/shield.js': ['shield.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
+import {Devices, GUEST_PATHS} from './lib/shield.mjs';
 const gzip = promisify(squeeze), ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); let VERSION = 'unbekannt'; try { VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { /* ohne Paketdatei kopiert */ }
 /** Zweck der Bestätigung für mehrere Freigaben: hängt an genau diesen Ständen. */
 export const manyKey = items => `viele:${createHash('sha256').update(items.map(x => `${x.id}:${x.commit}`).join()).digest('hex').slice(0, 40)}`;
@@ -53,7 +54,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
   const hostName = host => host.replace(/:\d+$/, '').toLowerCase(), device = agent => /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Mac/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : 'Browser';
   /** Ist Face ID oder Touch ID eingerichtet, geht ohne Bestätigung nichts nach aussen. */
   const confirmed = (purpose, proof, {host, origin}) => { if (!passkeys.list.length) return; if (!passkeys.host(hostName(host)).length) throw fail(403, `Unter dieser Adresse ist ${BIO} nicht eingerichtet. Bitte in den Einstellungen nachholen`); if (!proof) throw fail(403, `Bitte mit ${BIO} bestätigen`); const key = passkeys.check(proof, purpose, {host: hostName(host), origin}); actor.getStore().by += `, bestätigt mit ${key.name}`; hub.store.saveConfig(); };
-  const {config} = hub, session = createHmac('sha256', config.token).update('red-loop-session').digest('hex');
+  const {config} = hub, devices = new Devices(config, () => hub.store.saveConfig());
   const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
   const streams = new Set();
   /** An offene Dashboards geht nur, was sich geändert hat. Bei tausend Aufträgen wäre sonst jeder Schritt ein halbes Megabyte. */
@@ -111,7 +112,16 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
 
   const live = hub.live = new Live(hub);
   const routes = {
-    'GET /api/boot': async () => ({state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
+    'GET /api/devices': ({me}) => devices.list(me.id),
+    'POST /api/devices': async ({body, me}) => { const d = config.devices.find(x => x.id === body.id); if (!d) throw fail(404, 'Dieses Gerät ist nicht mehr angemeldet'); if (body.remove) { config.devices = config.devices.filter(x => x !== d); hub.protocol(`${d.name} abgemeldet`); } else { if (typeof body.name === 'string' && body.name.trim()) d.name = body.name.trim().slice(0, 60); if (['voll', 'lesen'].includes(body.role) && body.role !== d.role) { if (d.id === me.id) throw fail(400, 'Dem eigenen Gerät kannst du das Recht nicht nehmen'); if (d.until) throw fail(400, 'Ein Gast bleibt Gast. Gib ihm den Zugangsschlüssel, wenn er alles dürfen soll'); d.role = body.role; hub.protocol(`${d.name}: ${body.role === 'voll' ? 'darf alles' : 'darf nur ansehen'}`); } } for (const s of streams) if (s.device === d.id && (body.remove || d.role !== 'voll')) s.end(); await hub.store.saveConfig(); return devices.list(me.id); },
+    'POST /api/guests': async ({body, me, host}) => { const code = devices.invite(body); await hub.store.saveConfig(); hub.protocol(`Gast eingeladen: ${String(body.name).trim().slice(0, 40)}`); return {link: `${config.remoteHost ? `https://${config.remoteHost}` : `http://${host}`}/#gast=${code}`, far: Boolean(config.remoteHost), ...devices.list(me.id)}; },
+    'POST /api/guests/remove': async ({body, me}) => { config.invites = config.invites.filter(i => i.id !== body.id); await hub.store.saveConfig(); return devices.list(me.id); },
+    'GET /api/shield': () => hub.shieldReport(),
+    'POST /api/shield': ({body}) => hub.shieldRun(body.project ?? null),
+    'POST /api/shield/fix': ({body}) => hub.fixHoles(String(body.project)),
+    'POST /api/shield/skill': async ({body}) => { await hub.trustSkill(String(body.id), body.trust === true); return hub.shieldReport(); },
+    'POST /api/shield/renew': async ({body, host, origin}) => { confirmed(`schluessel:${body.id}`, body.proof, {host, origin}); const r = await hub.renewKey(String(body.id)); if (body.id === 'token') for (const s of streams) if (!config.devices.some(d => d.id === s.device)) s.end(); return r; },
+    'GET /api/boot': async ({guest}) => ({guest, state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: guest ? {...settings(), remoteHost: '', claudeProDir: '', skillFolders: [], reposDir: '', lmUrl: '', paintUrl: '', telegram: {ready: false, chatId: ''}} : settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
     'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, grades: hub.grades()}),
     'GET /api/estimate': ({url}) => { const kind = url.searchParams.get('kind'), project = url.searchParams.get('project'); if (!Object.hasOwn(KINDS, kind ?? '')) throw fail(400, 'Unbekannte Art'); return hub.estimate({kind, project}); },
     'GET /api/protocol': () => hub.audit.read(),
@@ -300,10 +310,13 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         if (!origin || !URL.canParse(origin) || new URL(origin).host.toLowerCase() !== host.toLowerCase()) throw fail(403, 'Fremde Herkunft');
       }
       if (method === 'GET' && ASSETS[url.pathname]) { const [file, type] = ASSETS[url.pathname]; const data = await readFile(path.join(UI, file)), tag = `"${createHash('sha1').update(data).digest('hex').slice(0, 16)}"`, keep = {etag: tag, 'cache-control': 'no-cache'}; if (request.headers['if-none-match'] === tag) { response.writeHead(304, {...HEADERS, ...keep}); return response.end(); } return send(200, data, type, keep); }
+      const cookie = request.headers.cookie?.match(/(?:^|;\s*)red_loop=([0-9a-f]+)/)?.[1] ?? '';
       if (method === 'POST' && url.pathname === '/api/login') {
-        const by = device(request.headers['user-agent'] ?? ''); if (!same((await readBody(request)).token, config.token)) { hub.protocol('Anmeldung mit falschem Schlüssel', null, {by}); throw fail(401, 'Falscher Zugangsschlüssel'); } hub.protocol('Angemeldet', null, {by});
+        const by = device(request.headers['user-agent'] ?? ''), body = await readBody(request), known = devices.find(cookie); let fresh = null;
+        if (body.guest) { if (known?.role === 'voll') throw fail(400, 'Dieses Gerät ist schon angemeldet'); fresh = devices.redeem(body.guest); if (!fresh) { hub.protocol('Ungültige Einladung', null, {by}); throw fail(401, 'Diese Einladung gilt nicht mehr'); } }
+        else if (!same(body.token ?? '', config.token)) { hub.protocol('Anmeldung mit falschem Schlüssel', null, {by}); throw fail(401, 'Falscher Zugangsschlüssel'); } if (!body.guest && known?.role === 'voll') return send(200, {}); fresh ??= devices.add({name: by}); await hub.store.saveConfig(); hub.protocol('Angemeldet', null, {by: fresh.device.name});
         const secure = host.toLowerCase() === config.remoteHost?.toLowerCase() ? '; Secure' : '';
-        return send(200, {}, 'application/json', {'set-cookie': `red_loop=${session}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`});
+        return send(200, {}, 'application/json', {'set-cookie': `red_loop=${fresh.cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`});
       }
       if (url.pathname === '/mcp') {
         // Eigener Schlüssel, nie das Cookie: eine Webseite im Browser kommt hier nicht herein.
@@ -329,12 +342,13 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         if (!icon && what === 'POST live') { const body = await readBody(request); return send(200, body.aus ? (await live.remove(body.schein), {}) : await live.add(body)); }
         throw fail(404, 'Nicht gefunden');
       }
-      const cookie = request.headers.cookie?.match(/(?:^|;\s*)red_loop=([0-9a-f]+)/)?.[1] ?? '';
-      if (!same(cookie, session)) throw fail(401, 'Bitte anmelden');
+      const me = devices.find(cookie); if (!me) throw fail(401, 'Bitte anmelden'); const guest = me.role !== 'voll';
+      if (guest && url.pathname === '/api/logout') { config.devices = config.devices.filter(d => d !== me); await hub.store.saveConfig(); return send(200, {}); }
+      if (guest && (method !== 'GET' || !GUEST_PATHS.test(url.pathname))) throw fail(403, 'Als Gast kannst du nur ansehen');
       if (method === 'GET' && url.pathname === '/api/events') {
         response.writeHead(200, {...HEADERS, 'content-type': 'text/event-stream'});
         const now = hub.snapshot(); if (streams.size) patch(); known = new Map(now.tasks.map(t => [t.id, JSON.stringify(t)])); response.write(`retry: 2000\nevent: state\ndata: ${JSON.stringify(now)}\n\n`);
-        streams.add(response); request.on('close', () => streams.delete(response)); return;
+        response.device = me.id; streams.add(response); request.on('close', () => streams.delete(response)); return;
       }
       const shot = method === 'GET' && url.pathname.match(/^\/api\/tasks\/([0-9a-f]{10})\/shot$/);
       if (shot) { const t = hub.task(shot[1]), when = url.searchParams.get('when'), list = when === 'vorher' ? t.before : when === 'anders' ? t.diffs : t.photos, photo = list?.[Number(url.searchParams.get('n') ?? 0)]?.file ?? (['vorher', 'anders'].includes(when) ? null : t.photo); if (!photo) throw fail(404, 'Kein Bild'); response.writeHead(200, {...HEADERS, 'content-type': 'image/png'}); return response.end(await readFile(photo)); }
@@ -358,7 +372,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       const [route, id] = match(method, url.pathname);
       if (!route) throw fail(404, 'Nicht gefunden');
       const body = ['POST', 'PUT'].includes(method) ? await readBody(request, /board$|templates$|crashes$/.test(url.pathname) ? 6_000_000 : undefined) : {};
-      send(200, await actor.run({by: device(request.headers['user-agent'] ?? '')}, () => route({id, url, body, host, origin: request.headers.origin})));
+      send(200, await actor.run({by: me.name, device: me.id}, () => route({id, url, body, host, origin: request.headers.origin, guest, me})));
     } catch (error) { if (!response.headersSent) send(error.status ?? 400, {error: error.message, ...(error.secrets ? {secrets: error.secrets} : {})}); else response.destroy(); }
   });
   server.on('close', () => { clearInterval(meter); clearTimeout(pending); for (const s of streams) s.end(); });

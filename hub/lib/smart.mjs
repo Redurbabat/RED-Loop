@@ -60,6 +60,7 @@ export const smart = {
   async answer(id, text) {
     const task = this.task(id); if (task.status !== 'frage') throw new Error('Hier ist keine Frage offen');
     text = String(text ?? '').trim().slice(0, 5000);
+    if (task.asks === 'quelle') { const yes = /^ja\b/i.test(text); Object.assign(task, {asks: null, questions: null, status: yes ? 'wartet' : 'gestoppt', updated: Date.now()}); await this.protocol(yes ? 'Auffälliger Text trotzdem erlaubt' : 'Auffälliger Text abgelehnt', task); await this.changed(); this.tick(); return; }
     if (task.asks === 'pakete') { this.answerPackages(task, /^ja\b/i.test(text)); await this.changed(); this.tick(); return; }
     Object.assign(task, {answers: {questions: task.questions, text: text || 'Keine Antwort. Entscheide selbst sinnvoll und nenne am Schluss, was du angenommen hast.'}, questions: null, status: 'wartet', updated: Date.now()}); await this.changed(); this.tick();
   },

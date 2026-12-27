@@ -314,7 +314,7 @@ export function createBoard(root, {h, api, act, toast, confirmed, now, statusTex
   addEventListener('pagehide', () => { if (dirty) fetch('/api/board', {method: 'PUT', keepalive: true, headers: {'content-type': 'application/json'}, body: JSON.stringify(body())}).catch(() => {}); });
   place();
   return {
-    async show(on) { if (on === shown) return; shown = on; if (!on) { if (replay.on) replay.close(); openPanel(null); link(null); if (dirty) flush().catch(error => toast(error.message)); return; } try { skills = (await api('GET', 'skills')).list; await load(); } catch (error) { toast(error.message); } },
+    async show(on) { if (on === shown) return; shown = on; if (!on) { if (replay.on) replay.close(); openPanel(null); link(null); if (dirty) flush().catch(error => toast(error.message)); return; } try { skills = (await (now().boot.guest ? {list: []} : api('GET', 'skills'))).list; await load(); } catch (error) { toast(error.message); } },
     /** Neuer Stand vom Server: Status auf den Karten, oder das Whiteboard hat sich woanders geändert. */
     log(e) { if (e.level !== 'ai' || !e.task) return; last.set(e.task, e.text.slice(0, 160)); const n = board.nodes.find(x => x.task === e.task), el = n && cards.get(n.id); if (shown && el?.parts.live && task(n)?.status === 'laeuft') { el.parts.live.hidden = false; el.parts.live.textContent = last.get(e.task); } },
     refresh() { if (!shown || !loaded) return; if (!(board.id in now().state.boards)) { dirty = false; loaded = false; board.id = null; load(null).catch(() => {}); return; } if (now().state.boards[board.id] > board.rev && !dirty && !saving && !drag && !running && !root.contains(document.activeElement?.closest?.('textarea'))) load().catch(() => {}); else if (!drag && !ink && !frame) draw(); },
