@@ -1,14 +1,14 @@
 {
-  "id": "2026-12-27h",
+  "id": "2026-12-27i",
   "items": [
+    ["Alles echt testen", "Unter Einstellungen probiert ein Klick jede KI, Telegram, Handy, Lampe und Fernzugang wirklich aus. Den Bericht kannst du kopieren."],
+    ["Sprachbefehl zu Hause", "Mit Home Assistant sagst du «Sag RED Loop, …» und dein Auftrag ist angelegt. Einschalten unter Verbindungen, Home Assistant."],
     ["Agenten beraten sich", "Neue Art beim Auftrag: Deine eigenen Agenten reden in zwei Runden miteinander, dann fällt ein Entscheid."],
     ["Privates Projekt", "Nimm im Projekt bei den Rechten das Häkchen bei «KIs im Internet» weg. Dann liest nur die KI auf deinem Rechner mit."],
     ["Rundgang und Hilfe mit bewegten Beispielen", "Der Rundgang und das Fragezeichen zeigen jetzt kurz vor, wie es geht."],
     ["Handy, Tablet und Computer nebeneinander", "Bei Web-Projekten siehst du jede Seite auf drei Geräten in einer Reihe."],
     ["Projekt auf einen Blick", "Oben auf der Projektseite steht, was wartet, läuft und fertig wurde. Von dort startest du einen neuen Auftrag."],
     ["Tipp beim Schreiben eines Auftrags", "RED Loop sagt dir, wenn ein Auftrag zu gross oder zu ungenau klingt."],
-    ["Papierkorb", "Gelöschte Vorlagen, Rollen, Tafeln, Zeitpläne und Chats holst du mit «Rückgängig» oder unter Einstellungen zurück."],
-    ["GitHub-Prüfung nicht gestartet", "Ist dein Guthaben bei GitHub aufgebraucht, sagt RED Loop das und lässt keine KI daran arbeiten."],
-    ["Whiteboard: ordnen und einklappen", "«Mehr», «Karten ordnen» stellt alles sauber von links nach rechts. Der kleine Pfeil auf einer Karte klappt sie ein."]
+    ["Papierkorb", "Gelöschte Vorlagen, Rollen, Tafeln, Zeitpläne und Chats holst du mit «Rückgängig» oder unter Einstellungen zurück."]
   ]
 }

@@ -18,7 +18,7 @@ export function weigh(text, kind) {
   if (words <= 3 || (words <= 7 && /(besser|schöner|cooler|moderner|optimier|professionell)/i.test(text))) return 'ungenau';
   return words <= 16 && !text.includes('\n') && !/(^|\s)(bau|baue|erstell|entwickl|neue[rsn]?)/i.test(text) && /(tippfehler|beschriftung|umbenenn|farbe|abstand|titel|überschrift|text (von|auf|im)|button-?text)/i.test(text) ? 'klein' : null;
 }
-export function createEveryday({h, api, act, toast, confirmed}, {help, test, startTour, stopAll}) {
+export function createEveryday({h, api, act, toast, confirmed}, {help, test, real, startTour, stopAll}) {
   function openHelp() {
     const view = location.hash.slice(1).split('=')[0], [title, what, points] = HELP[view] ?? HELP.uebersicht, go = fn => () => { help.close(); fn(); };
     help.replaceChildren(h('div', {className: 'head'}, h('h1', {id: 'help-title'}, title), h('button', {type: 'button', onclick: () => help.close()}, 'Schliessen')), h('div', {className: 'stack'}, h('p', {}, what), demo(h, SHOW[view] ?? SHOW.uebersicht), h('dl', {className: 'help-list'}, points.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])), h('div', {className: 'row'}, h('button', {onclick: go(startTour)}, 'Rundgang starten'), h('button', {onclick: go(act(async () => { if (await confirmed('Alle laufenden Aufträge sofort anhalten?', 'Anhalten')) await stopAll(); }))}, 'Not-Stopp')))); help.showModal();
@@ -30,10 +30,22 @@ export function createEveryday({h, api, act, toast, confirmed}, {help, test, sta
     return h('section', {className: 'stack reminders'}, h('h2', {}, 'Erinnerungen'), list.length > 0 && h('ul', {className: 'plain'}, list.map(r => h('li', {}, h('div', {}, h('strong', {}, r.text), h('p', {className: 'hint'}, `${new Date(r.at).toLocaleString('de-CH', {weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})}${r.every ? `, ${{tag: 'jeden Tag', woche: 'jede Woche'}[r.every]}` : ''}`)), h('button', {'aria-label': `${r.text} löschen`, onclick: act(async () => { await api('DELETE', `erinnerungen/${r.id}`); await again(); })}, 'Löschen')))),
       h('details', {}, h('summary', {}, 'Neue Erinnerung'), h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', 'erinnerungen', {text: f.text.value, at: new Date(f.at.value).getTime(), every: f.every.value}); toast('Erinnerung gespeichert'); await again(); })}, h('label', {}, 'Woran?', h('input', {name: 'text', required: true, maxLength: 300, autocomplete: 'off'})), h('div', {className: 'pair'}, h('label', {}, 'Wann?', h('input', {name: 'at', type: 'datetime-local', required: true, value: local(next.getTime())})), h('label', {}, 'Wie oft?', h('select', {name: 'every'}, Object.entries(EVERY).map(([v, l]) => h('option', {value: v}, l))))), h('div', {className: 'row'}, h('button', {className: 'primary'}, 'Speichern')))));
   }
+  const STATE = {ok: 'ok', rot: 'bad', aus: 'idle'}, WORD = {ok: 'Geht', rot: 'Geht nicht', aus: 'Nicht getestet'};
+  /** Probiert alle Verbindungen wirklich aus. Der Bericht zum Kopieren enthält keine Namen, Adressen oder Schlüssel. */
+  async function showTrial() {
+    const draw = t => {
+      const n = s => t.list.filter(x => x.state === s).length, report = () => [`RED Loop, echter Test vom ${new Date(t.at).toLocaleString('de-CH')}`, t.system, ...['rot', 'ok', 'aus'].flatMap(s => t.list.filter(x => x.state === s).map(x => `${WORD[s]}: ${x.label}, ${x.note}`))].join('\n');
+      real.replaceChildren(...[h('div', {className: 'head'}, h('div', {}, h('h2', {}, 'Alles echt testen'), h('p', {className: 'hint'}, 'Fragt jede KI kurz, schickt eine Nachricht an Telegram und Handy und schaltet die Lampe. Das braucht ganz wenig Kontingent.')), h('button', {className: 'primary', onclick: act(async () => { toast('Der Test läuft, höchstens zwei Minuten'); const r = await api('POST', 'echttest', {}); draw(r); toast('Test fertig'); })}, 'Jetzt echt testen')),
+        t.list && h('p', {className: 'lamp', 'data-t': n('rot') ? 'bad' : 'ok'}, `${n('ok')} gehen, ${n('rot')} gehen nicht, ${n('aus')} nicht getestet`), t.list && h('ul', {className: 'plain self-test'}, ['rot', 'ok', 'aus'].flatMap(s => t.list.filter(x => x.state === s)).map(x => h('li', {}, h('span', {className: 'lamp', 'data-t': STATE[x.state]}, x.label), h('span', {className: 'trial-note'}, h('span', {className: 'hint'}, x.note), x.state !== 'ok' && h('button', {'aria-label': `${x.label} öffnen`, onclick: () => { location.hash = x.view; }}, 'Öffnen'))))),
+        t.list && h('div', {className: 'row'}, h('button', {onclick: act(async () => { await navigator.clipboard.writeText(report()); toast('Bericht kopiert'); })}, 'Bericht kopieren'))].filter(Boolean));
+    };
+    draw(await api('GET', 'echttest'));
+  }
   async function showTest() {
     const draw = t => test.replaceChildren(...[h('div', {className: 'head'}, h('div', {}, h('h2', {}, 'Selbsttest'), h('p', {className: 'hint'}, 'Jede Nacht um 4 Uhr, sonst beim nächsten Start. Stimmt etwas nicht, bekommst du eine Meldung.')), h('button', {onclick: act(async () => { draw(await api('POST', 'selbsttest', {})); toast('Selbsttest fertig'); })}, 'Jetzt testen')),
       t.list && h('p', {className: 'lamp', 'data-t': t.list.every(x => x.ok) ? 'ok' : 'bad'}, `${t.list.every(x => x.ok) ? 'Alles in Ordnung' : 'Etwas stimmt nicht'}, ${new Date(t.at).toLocaleString('de-CH', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})}`), t.list && h('ul', {className: 'plain self-test'}, t.list.map(x => h('li', {}, h('span', {className: 'lamp', 'data-t': x.ok ? 'ok' : 'bad'}, x.label), h('span', {className: 'hint'}, x.note))))].filter(Boolean));
     draw(await api('GET', 'selbsttest'));
+    await showTrial();
   }
   return {openHelp, reminders, showTest};
 }

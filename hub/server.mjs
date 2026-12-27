@@ -323,6 +323,8 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/erinnerungen/:id': ({id}) => hub.binned('reminder', id, () => hub.dropReminder(id)),
     'GET /api/selbsttest': () => hub.state.selfTest ?? {},
     'POST /api/selbsttest': () => hub.selfTest(),
+    'GET /api/echttest': () => hub.state.trial ?? {},
+    'POST /api/echttest': () => hub.trialRun({telegram: telegram.ready() && (() => telegram.send('Test von RED Loop: Telegram geht.')), phone: phone.list().length > 0 && (() => phone.send('Test von RED Loop\nMitteilungen gehen.'))}),
     'GET /api/shift/report': () => hub.shiftResult() ?? {},
     'POST /api/tasks/:id/sagen': ({id, body}) => hub.tell(id, body.text, body.now === true, body.images ?? []),
     'POST /api/tasks/:id/stern': ({id, body}) => hub.star(id, String(body.run), body.on === true),

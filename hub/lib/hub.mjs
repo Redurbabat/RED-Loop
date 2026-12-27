@@ -58,6 +58,7 @@ import {grade} from './grade.mjs';
 import {everyday} from './everyday.mjs';
 import {bin} from './bin.mjs';
 import {council} from './council.mjs';
+import {trial} from './trial.mjs';
 import {away} from './away.mjs';
 import {dayName, due, minutes} from './clock.mjs';
 export {dayName, due};
@@ -819,6 +820,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, second, brief, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo), work: (history ?? []).reduce((n, x) => n + (x.engine ? x.ms : 0), 0), ...(t.status === 'fehler' ? {plain: plainError(t.error)} : {})}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

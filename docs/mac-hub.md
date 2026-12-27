@@ -107,6 +107,11 @@ Adresse eintragen, zum Beispiel `red@redhome`. RED Loop nutzt deinen vorhandenen
 
 Adresse im Heimnetz und einen dauerhaften Zugangsschlüssel eintragen. Eine Lampe zeigt den Stand (Orange wartet auf dich, Blau läuft, Rot Fehler, Grün ruhig). Ausgeschaltet bleibt sie aus. Ein Strommesser zählt den Verbrauch pro Tag und wie viel davon auf Aufträge fiel. Gezählt wird nur, solange RED Loop läuft.
 
+**Sprachbefehl:** Mit «Sprachbefehle von Home Assistant annehmen» gibst du Aufträge per Stimme: «Sag RED Loop, bau in Redion einen Kalender».
+Dazu gehen «Sag RED Loop Pause», «Sag RED Loop weiter», «Sag RED Loop Stopp» und «Was macht RED Loop». Den Text für `configuration.yaml` zeigt RED Loop
+dort an. RED Loop holt den Befehl selbst in Home Assistant ab, es braucht keinen offenen Eingang. Befehle, die älter als zehn Minuten sind, verfallen.
+Freigeben geht per Stimme nie. Der Stand mit den Titeln laufender Aufträge steht dann auch in Home Assistant.
+
 ### Erweiterungen
 
 Kleine Programme von dir oder anderen. Jede ist ein Ordner in `~/.red-loop/erweiterungen` mit einer `erweiterung.json`:
@@ -649,6 +654,12 @@ zwischen zwei Aufträgen Pause, wenn alle KIs ihrem Anteil voraus sind. Ohne Zah
 - **Face ID und Touch ID:** Einrichten unter `http://localhost:7878` oder unter dem Tailscale-Namen, nicht unter `127.0.0.1`. Danach braucht jede Freigabe und jeder Pull Request eine Bestätigung, auch auf dem Mac. Jede Adresse braucht ein eigenes Gerät. Entfernen geht mit dem Zugangsschlüssel aus dem Terminal.
 - **Protokoll:** wer wann was freigegeben, verworfen oder umgestellt hat. Jede Zeile hängt an der vorherigen, darum fällt eine spätere Änderung auf. Wer Zugriff auf den Mac hat, könnte die ganze Datei neu schreiben.
 - **Sicherung auf Red Home:** täglich, verschlüsselt, ein Platz pro Wochentag. Den Wiederherstellungs-Schlüssel gut aufbewahren: Ist der Mac weg, geht ohne ihn nichts. In Redion erscheinen die Sicherungen als verschlüsselte Dateien.
+
+## Alles echt testen
+
+Unter Einstellungen fragt «Jetzt echt testen» jede eingerichtete KI kurz, schickt eine Nachricht an Telegram und an deine Handys, schaltet die Lampe und
+prüft GitHub, den Zugang von unterwegs, den zweiten Rechner und Red Home. Was nicht eingerichtet ist, steht als «Nicht getestet» da.
+Der Bericht zum Kopieren enthält keine Namen, Adressen oder Schlüssel. RED Loop verschickt ihn nie selbst.
 
 ## Stand der Prüfung
 
