@@ -45,7 +45,7 @@ jobs:
         if: always()
         timeout-minutes: 4
         run: |
-          swiftc -o "$RUNNER_TEMP/ansicht" tests/hub-mac-app.swift && "$RUNNER_TEMP/ansicht" "$(cd "$HOME/probe/RED-Loop" && RED_LOOP_LINK=1 node hub/server.mjs | grep '^http')"
+          swiftc -o "$RUNNER_TEMP/ansicht" tests/hub-mac-app.swift && "$RUNNER_TEMP/ansicht" "$(cd "$HOME/probe/RED-Loop" && RED_LOOP_LINK=1 node hub/server.mjs | grep '^http')" "$RUNNER_TEMP/bild/mac-ansicht.png"
       - name: Look at the native Mac app
         if: always()
         timeout-minutes: 4

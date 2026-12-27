@@ -2444,5 +2444,6 @@
  "GitHub: Zu viele Anfragen. Versuch es in einer Stunde wieder.": "GitHub: Too many requests. Try again in an hour.",
  "GitHub erlaubt das mit dieser Anmeldung nicht. Melde dich neu an oder prüfe die Rechte.": "GitHub does not allow this with your sign-in. Sign in again or check the permissions.",
  "GitHub hat gerade eine Störung. Versuch es später wieder.": "GitHub is having problems. Try again later.",
- "GitHub ist nicht erreichbar. Prüfe das Internet.": "GitHub cannot be reached. Check your internet connection."
+ "GitHub ist nicht erreichbar. Prüfe das Internet.": "GitHub cannot be reached. Check your internet connection.",
+ "Fehlt": "Missing"
 }

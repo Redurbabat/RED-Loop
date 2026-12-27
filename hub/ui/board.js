@@ -40,7 +40,7 @@ export function createBoard(root, {h, api, act, toast, confirmed, now, statusTex
   const zoomAt = (z, p) => { z = Math.max(.2, Math.min(2.5, z)); view = {x: p.x - (p.x - view.x) * z / view.z, y: p.y - (p.y - view.y) * z / view.z, z}; remember(); };
   function fit() {
     if (!board.nodes.length) { view = {...center(), z: 1}; return remember(); }
-    const xs = board.nodes.flatMap(n => [n.x, n.x + wide(n) + (n.type === 'when' ? 40 : 0)]), ys = board.nodes.flatMap(n => [n.y, n.y + high(n)]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys), small = root.clientWidth < 700, pad = small ? {l: 28, r: 28, t: 64, b: 130} : {l: 120, r: 48, t: 72, b: 72}, w = root.clientWidth - pad.l - pad.r, hh = root.clientHeight - pad.t - pad.b, z = Math.max(.2, Math.min(1, w / (r - l), hh / (b - t)));
+    const xs = board.nodes.flatMap(n => [n.x, n.x + wide(n) + (n.type === 'when' ? 40 : 0)]), ys = board.nodes.flatMap(n => [n.y, n.y + high(n)]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys), small = root.clientWidth < 700, pad = small ? {l: 28, r: 28, t: 76, b: 130} : {l: 120, r: 48, t: 72, b: 72}, w = root.clientWidth - pad.l - pad.r, hh = root.clientHeight - pad.t - pad.b, z = Math.max(.2, Math.min(1, w / (r - l), hh / (b - t)));
     view = {z, x: pad.l + (w - (r - l) * z) / 2 - l * z, y: pad.t + (hh - (b - t) * z) / 2 - t * z}; remember();
   }
 
@@ -58,8 +58,8 @@ export function createBoard(root, {h, api, act, toast, confirmed, now, statusTex
     try { await saving; } catch (error) { if (error.status === 409 && again) return join(); if (error.status === 409) { await load(); throw new Error('Auf einem anderen Gerät wird gerade viel geändert. Die Tafel ist neu geladen'); } dirty = true; note.textContent = 'Nicht gespeichert'; if (/Kreis/.test(error.message)) { dirty = false; step(undo, []); } throw error; }
   }
   async function load(id = board.id ?? localStorage.getItem('board-id')) { const fresh = await api('GET', `board${id ? `?id=${id}` : ''}`), first = !loaded || fresh.id !== board.id; board = fresh; loaded = true; localStorage.setItem('board-id', board.id); name.textContent = board.name; if (first) { chosen.clear(); for (const el of cards.values()) el.remove(); cards.clear(); } dirty = false; synced = copy(); undo = []; redo = []; draw(); if (first) { let old; try { old = JSON.parse(localStorage.getItem(key('view'))); } catch { /* neu ausrichten */ } if (old && [old.x, old.y, old.z].every(Number.isFinite) && board.nodes.length) { view = old; place(); if (!anyVisible()) begin(); } else begin(); } }
-  /** Am Handy wäre alles auf einmal unlesbar klein: dort beginnt die Ansicht bei der ersten KI. */
-  function begin() { fit(); const first = board.nodes.filter(n => n.type === 'ai').sort((a, b) => a.x - b.x)[0]; if (root.clientWidth < 700 && view.z < .8 && first) { view = {z: .8, x: (root.clientWidth - W.ai * .8) / 2 - first.x * .8, y: 76 - first.y * .8}; remember(); } }
+  /** Am Handy wäre alles auf einmal unlesbar klein: dort beginnt die Ansicht bei der ersten KI, in voller Grösse, damit der Daumen jeden Knopf trifft. */
+  function begin() { fit(); const first = board.nodes.filter(n => n.type === 'ai').sort((a, b) => a.x - b.x)[0]; if (root.clientWidth < 700 && view.z < .8 && first) { const around = board.nodes.find(n => n.type === 'area' && first.x >= n.x && first.y >= n.y && first.x < n.x + n.w && first.y < n.y + n.h && first.y - n.y < 200); view = {z: 1, x: (root.clientWidth - W.ai) / 2 - first.x, y: around ? 70 - around.y : 80 - first.y}; remember(); } }
   const anyVisible = () => board.nodes.some(n => { const x = n.x * view.z + view.x, y = n.y * view.z + view.y; return x > -200 && y > -100 && x < root.clientWidth && y < root.clientHeight; });
 
   // Linien

@@ -95,7 +95,7 @@ function render() {
   $('#neon').textContent = sign; $('#neon').dataset.c = ['RED LOOP Pause', 'Limit erreicht'].includes(sign) ? 'warn' : '';
   if (active && $('#kind').dataset.task !== t.id && !boot.kinds[t.kind].hidden) { $('#kind').value = t.kind; $('#kind').dataset.task = t.id; }
   renderNetwork(active ? t : null); renderChat(); renderMetrics();
-  $('#engines').replaceChildren(...engines.map(e => { const limit = e.blockedUntil > Date.now(), use = e.usage?.utilization; return h('li', {}, e.label, h('span', {'data-s': limit || e.ready === false || use >= .8 ? 'bad' : e.ready ? 'ok' : null}, limit ? `bis ${clock(e.blockedUntil)}` : typeof use === 'number' ? `${Math.round(use * 100)} %` : e.note)); }));
+  $('#engines').replaceChildren(...engines.map(e => { const limit = e.blockedUntil > Date.now(), use = e.usage?.utilization; return h('li', {}, e.label, h('span', {'data-s': limit || e.ready === false || use >= .8 ? 'bad' : e.ready ? 'ok' : null}, limit ? `bis ${clock(e.blockedUntil)}` : typeof use === 'number' ? `${Math.round(use * 100)} %` : e.note === 'Nicht installiert' ? 'Fehlt' : e.note)); }));
   // Töne nur bei echten Wechseln, nie beim ersten Laden.
   const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) { play(x.status === 'frage' ? 'freigabe' : x.status); const move = {fertig: 'jubeln', fehler: 'schuetteln', freigabe: 'winken', frage: 'winken', laeuft: 'nicken'}[x.status]; if (move && !$('#uebersicht').hidden) robot.gesture(move); } moods = seen;
   renderAgents(); renderProjects(); renderInbox(); board?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin(); dash?.renderTv(); tvNet?.wake();
