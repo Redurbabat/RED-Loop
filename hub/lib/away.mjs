@@ -25,7 +25,8 @@ export const away = {
     a.done = exec('cloudflared', args, {env, signal: stop.signal, timeout: 2_147_000_000, onLine, maxOutput: 100_000}).then(async r => {
       clearTimeout(timer); clearTimeout(a.end); const was = a.state; if (this.away !== a) return; a.state = 'zu'; a.code = null;
       if (!stop.signal.aborted) a.error = r.reason === 'start' ? 'Cloudflare Tunnel ist nicht installiert' : was === 'offen' ? 'Die Verbindung zu Cloudflare ist abgebrochen' : last || 'Cloudflare Tunnel ist nicht gestartet';
-      await this.awayForget(); if (was === 'offen') await this.protocol('Zugang von unterwegs geschlossen'); found(); this.emit('change');
+      // Zu ist der Zugang schon. Klemmt nur das Speichern, darf RED Loop deswegen nicht abstürzen.
+      await this.awayForget().catch(error => this.log('warn', `Geräte von unterwegs nicht gespeichert: ${error.message}`)); if (was === 'offen') await this.protocol('Zugang von unterwegs geschlossen'); found(); this.emit('change');
     });
     this.emit('change'); await opened; if (a.state !== 'offen') throw new Error(a.error ?? 'Abgebrochen');
     if (a.until) { a.end = setTimeout(() => this.awayClose(), a.until - Date.now()); a.end.unref?.(); } await this.protocol('Zugang von unterwegs geöffnet'); this.emit('change'); return this.awayView();
