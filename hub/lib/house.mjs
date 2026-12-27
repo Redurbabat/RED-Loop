@@ -17,18 +17,20 @@ export const house = {
     const old = this.config.house, c = {...old}; if (b.remove) { this.config.house = null; await this.store.saveConfig(); this.protocol('Home Assistant getrennt'); return; }
     if (typeof b.url === 'string' && b.url) c.url = houseUrl(b.url.trim()); if (typeof b.token === 'string' && b.token.trim()) c.token = b.token.trim().slice(0, 1000);
     for (const [k, x] of [['lamp', LIGHT], ['meter', METER]]) if (typeof b[k] === 'string') { if (b[k] && !x.test(b[k])) throw new Error('Unbekanntes Gerät'); c[k] = b[k]; }
-    if (b.price !== undefined) { const p = Number(String(b.price).replace(',', '.')); if (!(p >= 0 && p < 10)) throw new Error('Bitte den Preis pro Kilowattstunde eingeben, zum Beispiel 0.27'); c.price = p; }
+    if (typeof b.blink === 'boolean') c.blink = b.blink; if (b.price !== undefined) { const p = Number(String(b.price).replace(',', '.')); if (!(p >= 0 && p < 10)) throw new Error('Bitte den Preis pro Kilowattstunde eingeben, zum Beispiel 0.27'); c.price = p; }
     this.config.house = c; try { await this.houseAsk('/api/'); } catch (error) { this.config.house = old; throw error; } await this.store.saveConfig(); if (!old?.token) this.protocol('Home Assistant verbunden'); this.houseColor = null;
   },
   async houseView() {
-    const c = this.config.house; if (!c?.token) return {connected: false}; const base = {connected: true, url: c.url, lamp: c.lamp ?? '', meter: c.meter ?? '', price: c.price ?? null, days: this.state.power ?? {}};
+    const c = this.config.house; if (!c?.token) return {connected: false}; const base = {connected: true, url: c.url, lamp: c.lamp ?? '', meter: c.meter ?? '', blink: c.blink !== false, price: c.price ?? null, days: this.state.power ?? {}};
     try { const list = await this.houseAsk('/api/states'), item = x => ({id: x.entity_id, name: String(x.attributes?.friendly_name ?? x.entity_id).slice(0, 80)}); return {...base, lamps: list.filter(x => LIGHT.test(x.entity_id)).map(item).slice(0, 300), meters: list.filter(x => METER.test(x.entity_id) && ['W', 'kW'].includes(x.attributes?.unit_of_measurement)).map(item).slice(0, 300), watts: this.housePower ?? null}; } catch (error) { return {...base, note: error.message}; }
   },
   houseMood() { const t = this.state.tasks; return t.some(x => ['freigabe', 'frage'].includes(x.status)) ? 'warten' : this.running.size ? 'laufen' : t.some(x => x.status === 'fehler' && Date.now() - x.updated < 86_400_000) ? 'fehler' : 'ruhe'; },
   /** Schaltet nur bei einem Wechsel. Hast du die Lampe selbst ausgemacht, bleibt sie aus. */
   async houseLamp(force = false) {
     const lamp = this.config.house?.lamp; if (!lamp) return; const mood = this.houseMood(); if (!force && mood === this.houseColor) return; const now = await this.houseAsk(`/api/states/${lamp}`); if (!force && now.state !== 'on') { this.houseColor = mood; return; }
-    await this.houseAsk('/api/services/light/turn_on', {entity_id: lamp, rgb_color: COLORS[mood], brightness_pct: mood === 'ruhe' ? 20 : 60}); this.houseColor = mood;
+    await this.houseAsk('/api/services/light/turn_on', {entity_id: lamp, rgb_color: COLORS[mood], brightness_pct: mood === 'ruhe' ? 20 : 60}); const fresh = mood !== this.houseColor; this.houseColor = mood;
+    // Kommt etwas zum Freigeben dazu, blinkt sie kurz. Manche Lampen können das nicht, dann bleibt es bei der Farbe.
+    if (fresh && mood === 'warten' && this.config.house.blink !== false && !this.quietNow()) await this.houseAsk('/api/services/light/turn_on', {entity_id: lamp, flash: 'long'}).catch(() => {});
   },
   /** Rechnet Watt über die Zeit in Kilowattstunden pro Tag um. */
   async houseMeter() {

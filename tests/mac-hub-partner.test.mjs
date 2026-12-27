@@ -5,6 +5,7 @@ import http from 'node:http';
 import {readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {createServer} from '../hub/server.mjs';
+import {cards, magic} from '../hub/lib/partner.mjs';
 import {ollamaAt, probe, runEngine} from '../hub/lib/engines.mjs';
 import {writePng} from '../hub/lib/pixels.mjs';
 import {good, settle, setup, sh, until} from './mac-hub-helfer.mjs';
@@ -23,6 +24,12 @@ test('Verbinden: nur mit frischem Code, danach kennen sich beide, Schlüssel ble
   await join({a, b}); assert.equal(a.hub.partnerView().online, true); assert.equal(b.hub.config.partner.url, a.url); await b.hub.watchPartner(true); assert.equal(b.hub.partnerView().online, true); const text = JSON.stringify(a.hub.snapshot()); assert.ok(!text.includes(a.hub.config.partner.key) && !text.includes(a.hub.config.partner.accept));
   assert.equal((await fetch(`${b.url}/partner/stand`)).status, 401); assert.equal((await fetch(`${b.url}/partner/stand`, {headers: {authorization: `Bearer ${a.hub.config.partner.key}`, origin: 'https://boese.example'}})).status, 401);
   await b.hub.partnerDrop(); await a.hub.watchPartner(true); assert.match(a.hub.partnerView().error, /neu verbinden/); await assert.rejects(a.hub.partnerJoin({url: 'http://example.com', code: 'x'}), /https/);
+});
+test('Aufwecken: Kennung merken, richtiges Paket, erst nach dem ersten Verbinden', async t => {
+  const nets = {lo: [{family: 'IPv4', internal: true, mac: '00:00:00:00:00:00', address: '127.0.0.1', netmask: '255.0.0.0'}], lan: [{family: 'IPv4', internal: false, mac: 'AA:BB:CC:00:11:22', address: '192.168.1.40', netmask: '255.255.255.0'}, {family: 'IPv6', internal: false, mac: 'aa:bb:cc:00:11:22', address: 'fe80::1', netmask: 'ffff::'}], tun: [{family: 'IPv4', internal: false, mac: '00:00:00:00:00:00', address: '100.64.0.1', netmask: '255.255.255.255'}]};
+  assert.deepEqual(cards(nets), [{mac: 'aa:bb:cc:00:11:22', all: '192.168.1.255'}]); const m = magic('aa:bb:cc:00:11:22'); assert.equal(m.length, 102); assert.equal(m.subarray(0, 12).toString('hex'), 'ffffffffffffaabbcc001122');
+  const {a, b} = await pair(t); await assert.rejects(a.hub.partnerWake(), /Kein zweiter/); const stand = b.hub.partnerStand.bind(b.hub); b.hub.partnerStand = async () => ({...await stand(), macs: ['aa:bb:cc:00:11:22', 'quatsch']}); await join({a, b}); assert.deepEqual(a.hub.config.partner.macs, ['aa:bb:cc:00:11:22']); assert.equal(a.hub.partnerView().wake, true); assert.ok(!('macs' in a.hub.partnerView().stand));
+  const sent = []; a.hub.sendWake = async (p, to) => { sent.push([p.length, to[0]]); }; await a.hub.partnerWake(); assert.deepEqual(sent, [[1, '255.255.255.255']]); a.hub.config.partner.macs = []; await assert.rejects(a.hub.partnerWake(), /einmal verbunden/);
 });
 test('Auftrag schicken: der genaue Stand reist mit, auch wenn er nur hier liegt', async t => {
   const {a, b} = await pair(t); await join({a, b}); writeFileSync(path.join(a.root, 'neu.txt'), 'nur auf A\n'); sh(a.root, 'add', '-A'); sh(a.root, 'commit', '-qm', 'Neu');

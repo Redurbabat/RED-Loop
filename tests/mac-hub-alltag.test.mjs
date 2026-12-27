@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {weigh} from '../hub/ui/everyday.js';
 import {good, settle, setup} from './mac-hub-helfer.mjs';
 
 const at = (h, m = 0, day = 10) => new Date(2030, 0, day, h, m);
@@ -25,4 +26,7 @@ test('Selbsttest: prüft die Sicherung wirklich und meldet jeden Fehler nur einm
   const {hub} = await setup(t, good), sent = []; hub.notify = async x => { sent.push(x); }; hub.space = async () => ({free: 50 * 2 ** 30}); await hub.store.backup('2030-01-02');
   const [r, again] = await Promise.all([hub.selfTest(), hub.selfTest()]); assert.equal(r, again); assert.deepEqual(r.list.filter(x => !x.ok), []); assert.match(r.list.find(x => x.label === 'Sicherung').note, /2\.1\.2030/); assert.equal(sent.length, 0);
   writeFileSync(path.join(hub.store.home, 'backups', '2030-01-02', 'state.json'), '{kaputt'); await hub.selfTest(); await hub.selfTest(); assert.equal(sent.length, 1); assert.match(sent[0], /Sicherung/); let now = at(5); hub.now = () => new Date(now); hub.state.selfTest.day = '2030-01-10'; const before = hub.state.selfTest.at; await hub.everydayClock(); assert.equal(hub.state.selfTest.at, before); now = at(5, 0, 11); await hub.everydayClock(); assert.equal(hub.state.selfTest.day, '2030-01-11');
+});
+test('Auftrag einschätzen: gross, ungenau, klein, sonst nichts', () => {
+  for (const [text, want] of [['', null], ['Mach es besser', 'ungenau'], ['Menü', 'ungenau'], ['Mach die Startseite bitte viel schöner', 'ungenau'], ['Ändere den Titel auf der Startseite zu Willkommen', 'klein'], ['Baue eine Suche, die Notizen nach Titel und Inhalt findet und Treffer hervorhebt, auch bei Umlauten und mehreren Wörtern hintereinander in beliebiger Reihenfolge', null], ['Bau die ganze App neu', 'gross'], ['Bitte:\n- a\n- b\n- c\n- d\n- e', 'gross'], ['x '.repeat(1000), 'gross']]) assert.equal(weigh(text, 'build'), want, text.slice(0, 40)); assert.equal(weigh('Mach es besser', 'research'), null);
 });

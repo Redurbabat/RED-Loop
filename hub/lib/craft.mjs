@@ -12,7 +12,7 @@ const MUTANTS = [[/ === /, ' !== '], [/ !== /, ' === '], [/ == /, ' != '], [/ !=
 const at = (days, now) => { const d = new Date(now); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** Eigene Rollen laufen wie Prüfer: sie lesen die Änderungen und geben einen Befund. Schreiben können sie nicht. */
-export function registerRole(r) { ROLES[r.id] = {label: r.label, group: 'Eigene Rollen', engine: r.engine, does: r.prompt.slice(0, 140), optional: true, own: true, gone: r.gone, kinds: r.kinds, prompt: r.prompt}; STEPS[r.id] = {label: r.label, role: r.id}; }
+export function registerRole(r) { ROLES[r.id] = {label: r.label, group: 'Eigene Rollen', engine: r.engine, does: r.prompt.slice(0, 140), sign: r.sign ?? '', optional: true, own: true, gone: r.gone, kinds: r.kinds, prompt: r.prompt}; STEPS[r.id] = {label: r.label, role: r.id}; }
 
 export const craft = {
   /** Suche nach Bedeutung. Das Modell läuft in Ollama. */
@@ -71,11 +71,11 @@ export const craft = {
   /** Eigene Rollen. Gelöschte bleiben im Hintergrund, damit alte Verläufe lesbar sind. */
   loadRoles() { for (const r of this.config.ownRoles ?? []) registerRole(r); },
   ownSteps(kind, steps) { const mine = (this.config.ownRoles ?? []).filter(r => !r.gone && r.kinds.includes(kind) && this.config.roles[r.id] !== 'aus').map(r => r.id), i = steps.indexOf('test'); return !mine.length ? steps : i < 0 ? steps : [...steps.slice(0, i), ...mine, ...steps.slice(i)]; },
-  async saveRole({id, label, prompt, engine, kinds}) {
+  async saveRole({id, label, prompt, engine, kinds, sign}) {
     label = String(label ?? '').trim().slice(0, 40); prompt = String(prompt ?? '').trim().slice(0, 4000); kinds = (Array.isArray(kinds) ? kinds : []).filter(k => ['build', 'design', 'local', 'video'].includes(k));
     if (!label) throw new Error('Bitte einen Namen eingeben'); if (prompt.length < 10) throw new Error('Bitte beschreiben, worauf die Rolle achten soll'); if (!Object.hasOwn(ENGINES, engine ?? '')) throw new Error('Bitte eine KI wählen'); if (!kinds.length) throw new Error('Bitte mindestens eine Art wählen');
     const all = this.config.ownRoles ??= []; let r = id && all.find(x => x.id === id && !x.gone); if (id && !r) throw new Error('Diese Rolle gibt es nicht mehr'); if (!r) { if (all.filter(x => !x.gone).length >= 12) throw new Error('Höchstens 12 eigene Rollen'); r = {id: `own_${randomBytes(4).toString('hex')}`}; all.push(r); }
-    Object.assign(r, {label, prompt, engine, kinds}); this.config.roles[r.id] = engine; registerRole(r); await this.store.saveConfig(); this.protocol(`Rolle ${label} gespeichert`); return {id: r.id};
+    Object.assign(r, {label, prompt, engine, kinds, sign: String(sign ?? '').trim().slice(0, 16)}); this.config.roles[r.id] = engine; registerRole(r); await this.store.saveConfig(); this.protocol(`Rolle ${label} gespeichert`); return {id: r.id};
   },
   async dropRole(id) { const r = this.config.ownRoles?.find(x => x.id === id && !x.gone); if (!r) throw new Error('Diese Rolle gibt es nicht mehr'); r.gone = true; delete this.config.roles[id]; registerRole(r); for (const t of this.state.tasks) if (['wartet', 'gestoppt', 'fehler', 'pausiert', 'limit'].includes(t.status)) { const done = t.steps.slice(0, t.step); t.steps = [...done, ...t.steps.slice(t.step).filter(s => s !== id)]; } await this.store.saveConfig(); await this.changed(); },
   rolePrompt: (step, t, diff) => `Du hast in diesem Team die Rolle «${ROLES[step].label}». Prüfe die Änderungen nur unter diesem Blickwinkel:\n${ROLES[step].prompt}\n\nNenne nur echte Mängel, je mit Datei, Stelle und Lösung. Ändere nichts. Letzte Zeile exakt "BEFUND: OK" oder "BEFUND: FEHLER".\n\nAUFTRAG:\n${t.text}\n\nÄNDERUNGEN:\n${diff}`,

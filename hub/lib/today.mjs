@@ -6,7 +6,7 @@ import {readRuns} from './trace.mjs';
 import {plainError} from './plain.mjs';
 
 const names = list => (list ?? []).map(x => x.name), cut = (text, n) => { const s = String(text ?? '').trim(); return s.length > n ? `${s.slice(0, n)} …` : s; };
-const DONE = ['freigabe', 'fertig'], SIZES = [['Computer', 1280, 800, false], ['Handy', 390, 844, true]], PAGES = 5;
+const DONE = ['freigabe', 'fertig'], SIZES = [['Computer', 1280, 800, false], ['Tablet', 820, 1180, true], ['Handy', 390, 844, true]], PAGES = 5;
 /** Links derselben App, auch mit Raute. Abmelden und Dateien bleiben weg. */
 const LINKS = `[...new Set([...document.querySelectorAll('a[href]')].filter(a => a.origin === location.origin && !a.download && !/\\.(?:pdf|zip|png|jpe?g|svg|xml|json|csv|txt)$/i.test(a.pathname) && !/log-?out|abmelden|sign-?out|delete|l(?:oe|ö)schen/i.test(a.href + a.textContent)).map(a => a.href))].slice(0, 60)`;
 const placeName = url => { const u = new URL(url), p = decodeURIComponent(`${u.pathname}${u.hash}`).replace(/^\/|\/$|index\.html?$/g, '').replace(/^#\/?/, ''); return cut(p || 'Start', 50); };

@@ -9,6 +9,13 @@ const HELP = {
   verbindungen: ['Verbindungen', 'Was RED Loop ausserhalb erreicht.', [['GitHub', 'Repos holen und freigegebene Arbeit hochladen.'], ['Apps', 'Andere Programme, die deine KIs benutzen dürfen.'], ['Skills', 'Anleitungen, nach denen die KIs arbeiten.']]],
   einstellungen: ['Einstellungen', 'Alles, was für ganz RED Loop gilt.', [['Einrichtungs-Check', '«Alles prüfen» zeigt, was noch fehlt, und wie du es behebst.'], ['Von unterwegs', 'Öffnet RED Loop auf deinem Handy, auch ausser Haus.'], ['Ruhezeit', 'In dieser Zeit kommen keine Meldungen. Danach kommen sie gesammelt.']]],
 };
+/** Schätzt aus dem Text, ob ein Auftrag zu gross, zu ungenau oder klein ist. Im Zweifel sagt es nichts. */
+export function weigh(text, kind) {
+  text = String(text).trim(); if (!text || !['build', 'design'].includes(kind)) return null; const words = text.split(/\s+/).length, points = text.split('\n').filter(l => /^\s*([-*•]|\d+[.)])\s+\S/.test(l)).length;
+  if (points >= 5 || text.length > 1800 || /(^|\s)(von grund auf|komplett neu|alles neu|(die )?ganze app|ganzen app|jede seite|alle seiten)(?=[\s.,!?]|$)/i.test(text)) return 'gross';
+  if (words <= 3 || (words <= 7 && /(besser|schöner|cooler|moderner|optimier|professionell)/i.test(text))) return 'ungenau';
+  return words <= 16 && !text.includes('\n') && !/(^|\s)(bau|baue|erstell|entwickl|neue[rsn]?)/i.test(text) && /(tippfehler|beschriftung|umbenenn|farbe|abstand|titel|überschrift|text (von|auf|im)|button-?text)/i.test(text) ? 'klein' : null;
+}
 export function createEveryday({h, api, act, toast, confirmed}, {help, test, startTour, stopAll}) {
   function openHelp() {
     const view = location.hash.slice(1).split('=')[0], [title, what, points] = HELP[view] ?? HELP.uebersicht, go = fn => () => { help.close(); fn(); };

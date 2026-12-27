@@ -1,7 +1,8 @@
 /** Zwei Rechner, ein Gespann: Stand sehen, Aufträge schicken, Angaben abgleichen, iPhone-Bilder vom Mac holen, Ollama teilen. */
 import {createHash, randomBytes} from 'node:crypto';
 import {readFile, rm, writeFile} from 'node:fs/promises';
-import {hostname} from 'node:os';
+import {createSocket} from 'node:dgram';
+import {hostname, networkInterfaces} from 'node:os';
 import path from 'node:path';
 import {ENGINES} from './engines.mjs';
 import {run} from './exec.mjs';
@@ -16,8 +17,15 @@ const FLOW = {fallback: flag, questions: flag, autoSplit: flag, autoSkills: flag
 /** Zwei Kopien desselben Projekts haben denselben ersten Commit, egal wo sie liegen. */
 const roots = new Map(); export async function rootOf(folder) { if (!roots.has(folder)) { const r = await run('git', ['rev-list', '--max-parents=0', 'HEAD'], {cwd: folder}); const id = r.out.trim().split('\n').at(-1); if (r.code !== 0 || !/^[0-9a-f]{40,64}$/.test(id)) return null; roots.set(folder, id); } return roots.get(folder); }
 
+/** Die Netzwerkkarten dieses Rechners im eigenen Netz: Kennung und Adresse für alle. Damit weckt ihn der andere auf. */
+export function cards(all = networkInterfaces()) { return Object.values(all).flat().filter(x => x && x.family === 'IPv4' && !x.internal && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(x.mac) && !/^(00:){5}00$/.test(x.mac)).map(x => { const m = x.netmask.split('.').map(Number); return {mac: x.mac.toLowerCase(), all: x.address.split('.').map((n, i) => (Number(n) & m[i]) | (~m[i] & 255)).join('.')}; }).slice(0, 6); }
+export const magic = mac => { const m = Buffer.from(mac.replaceAll(':', ''), 'hex'); return Buffer.concat([Buffer.alloc(6, 255), ...Array(16).fill(m)]); };
+const sendAll = (packets, to) => new Promise((yes, not) => { const s = createSocket('udp4'); s.once('error', error => { s.close(); not(error); }); s.bind(0, () => { s.setBroadcast(true); let sent = 0; Promise.all(packets.flatMap(p => to.map(a => new Promise(done => s.send(p, 9, a, error => { if (!error) sent++; done(); }))))).then(() => { s.close(); sent ? yes(sent) : not(new Error('Das Aufwecken ging nicht ins Netz')); }); }); });
+
 export const partner = {
-  partnerView() { const p = this.config.partner, l = this.link ?? {}; return p ? {name: p.name, url: p.url, sync: p.sync, ollama: p.ollama, mac: p.platform === 'darwin', online: l.online === true, at: l.at ?? null, error: l.error ?? null, stand: l.stand ?? null, synced: l.synced ?? null} : null; },
+  /** Weckt den schlafenden oder ausgeschalteten zweiten Rechner. Ob er darauf hört, steht in seinem BIOS. */
+  async partnerWake() { const p = this.config.partner; if (!p) throw new Error('Kein zweiter Rechner verbunden'); if (!p.macs?.length) throw new Error(`${p.name} muss einmal verbunden gewesen sein, damit das Aufwecken geht`); await (this.sendWake ?? sendAll)(p.macs.map(magic), [...new Set(['255.255.255.255', ...cards().map(c => c.all)])]); this.log('info', `${p.name} wird aufgeweckt`); return {ok: true}; },
+  partnerView() { const p = this.config.partner, l = this.link ?? {}; return p ? {name: p.name, url: p.url, sync: p.sync, ollama: p.ollama, wake: Boolean(p.macs?.length), mac: p.platform === 'darwin', online: l.online === true, at: l.at ?? null, error: l.error ?? null, stand: l.stand ?? null, synced: l.synced ?? null} : null; },
   async partnerCall(route, body, {timeout = 20_000} = {}) {
     const p = this.config.partner; if (!p?.url) throw new Error('Der zweite Rechner hat keine private Adresse eingetragen');
     const r = await fetch(new URL(`/partner/${route}`, p.url), {method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(timeout), headers: {authorization: `Bearer ${p.key}`, ...(body ? {'content-type': 'application/json'} : {})}, body: body && JSON.stringify(body)}).catch(() => { throw new Error(`${p.name} ist nicht erreichbar`); });
@@ -44,7 +52,7 @@ export const partner = {
   // Was der andere Rechner hier darf. Freigeben, Löschen und Einstellungen von Zugängen gehören nicht dazu.
   async partnerStand() {
     const t = this.state.tasks, live = t.filter(x => x.status === 'laeuft').length, waiting = t.filter(x => x.status === 'wartet' && !x.night).length, brief = x => ({id: x.id, title: x.title, project: this.state.projects.find(p => p.id === x.project)?.name ?? '', status: x.status, label: LABEL[x.status], kind: KINDS[x.kind]?.label ?? '', percent: Math.round(100 * Math.min(x.step, x.steps.length) / Math.max(1, x.steps.length)), updated: x.updated});
-    return {name: hostname(), platform: process.platform, paused: this.state.paused, running: live, waiting, free: !this.state.paused && live + waiting < this.config.parallel, ready: Object.entries(this.engines).filter(([, e]) => e.ready).map(([id]) => ENGINES[id].label), builds: ['claude-max', 'claude-pro', 'codex'].some(e => this.engines[e]?.ready && !this.blocked(e)), models: this.config.partner?.ollama ? [] : this.engines.ollama?.models ?? [],
+    return {name: hostname(), platform: process.platform, macs: cards().map(c => c.mac), paused: this.state.paused, running: live, waiting, free: !this.state.paused && live + waiting < this.config.parallel, ready: Object.entries(this.engines).filter(([, e]) => e.ready).map(([id]) => ENGINES[id].label), builds: ['claude-max', 'claude-pro', 'codex'].some(e => this.engines[e]?.ready && !this.blocked(e)), models: this.config.partner?.ollama ? [] : this.engines.ollama?.models ?? [],
       tasks: [...t.filter(x => [...OPEN, 'freigabe', 'fehler'].includes(x.status)), ...t.filter(x => x.status === 'fertig').slice(-4)].slice(-25).reverse().map(brief), projects: (await Promise.all(this.state.projects.map(async p => ({name: p.name, root: await rootOf(p.path)})))).filter(p => p.root)};
   },
   async partnerProject(root) { for (const p of this.state.projects) if (root && await rootOf(p.path) === root) return p; throw no(404, `Dieses Projekt gibt es auf ${hostname()} noch nicht. Bitte dort zuerst eintragen`); },
@@ -97,7 +105,7 @@ export const partner = {
   /** Alle paar Sekunden: Stand holen und abgleichen. */
   async watchPartner(now = false) {
     const p = this.config.partner; if (!p?.url || this.linking || (!now && Date.now() - (this.link?.tried ?? 0) < POLL)) return; this.linking = true; const l = this.link ??= {}; l.tried = Date.now(); const before = JSON.stringify([l.online, l.stand, l.error]);
-    try { l.stand = await this.partnerCall('stand'); Object.assign(l, {online: true, at: Date.now(), error: null}); p.platform = l.stand.platform; for (const x of this.state.projects) await rootOf(x.path);
+    try { l.stand = await this.partnerCall('stand'); Object.assign(l, {online: true, at: Date.now(), error: null}); p.platform = l.stand.platform; const macs = (Array.isArray(l.stand.macs) ? l.stand.macs : []).filter(m => /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m)).slice(0, 6); delete l.stand.macs; if (macs.length && macs.join() !== p.macs?.join()) { p.macs = macs; await this.store.saveConfig(); } for (const x of this.state.projects) await rootOf(x.path);
       if (p.sync) { const {items} = await this.partnerCall('abgleich', {items: Object.fromEntries(Object.entries(await this.syncItems()).map(([k, {at, value}]) => [k, {at, value}]))}); await this.syncApply(items); this.syncFirst = undefined; l.synced = Date.now(); } }
     catch (error) { Object.assign(l, {online: false, error: error.message}); } finally { this.linking = false; } if (JSON.stringify([l.online, l.stand, l.error]) !== before) this.emit('change');
   },

@@ -450,6 +450,18 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
 - **Heute zurücknehmen:** Unter «Heute» für alle Freigaben des Tages. Was schon übernommen ist, wird zu einem neuen Auftrag, den du freigibst.
 - **Durchklicken:** Hat die App ein dunkles Aussehen, wird auch dort die Lesbarkeit gemessen.
 
+## Projekt, Geräte und zweiter Rechner
+
+- **Auf einen Blick:** Oben auf der Projektseite: was wartet, läuft und in sieben Tagen fertig wurde. «Neuer Auftrag» wählt das Projekt schon aus.
+- **Drei Geräte:** Bilder von Web-Projekten entstehen für Computer, Tablet und Handy und stehen im Auftrag nebeneinander.
+- **Tipp beim Schreiben:** Klingt ein Auftrag zu gross, bietet RED Loop an, ihn aufzuteilen. Ist er sehr klein und eine lokale KI bereit, kann sie ihn
+  schreiben. Das ist eine Schätzung nach Wörtern, ohne KI. Du entscheidest.
+- **Zweiten Rechner aufwecken:** Ist er nicht erreichbar, gibt es auf der Übersicht «Aufwecken». Beide müssen im gleichen Heimnetz sein und einmal
+  verbunden gewesen sein. Beim anderen muss «Wake on LAN» im BIOS und in Windows eingeschaltet sein, am besten mit Netzwerkkabel. Den Rechner, auf
+  dem RED Loop selbst läuft, kann RED Loop nicht wecken, wenn er aus ist.
+- **Neues Gerät:** Meldet sich ein weiteres Gerät an, kommt eine Meldung, auch in der Ruhezeit.
+- **Lampe:** Kommt etwas zum Freigeben dazu, blinkt sie kurz, ausser in der Ruhezeit. Das lässt sich ausschalten.
+
 ## Update und Symbol neben der Uhr
 
 - **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.
