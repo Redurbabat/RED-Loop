@@ -76,7 +76,7 @@ export class Devices {
   list(own) { this.tidy(); return {devices: this.config.devices.map(({hash, ...d}) => ({...d, me: d.id === own})).sort((a, b) => b.me - a.me || b.seen - a.seen), invites: this.config.invites.map(({hash, ...i}) => i)}; }
 }
 
-const KEYS = {token: 'Zugangsschlüssel von RED Loop', shortcut: 'Schlüssel für Kurzbefehl und Widget', mcp: 'Schlüssel für andere KI-Programme (MCP)', partner: 'Verbindung zum zweiten Rechner', home: 'Red Home', telegram: 'Telegram-Bot', apple: 'Apple-Konto'};
+const KEYS = {token: 'Zugangsschlüssel von RED Loop', shortcut: 'Schlüssel für Kurzbefehl und Widget', mcp: 'Schlüssel für andere KI-Programme (MCP)', partner: 'Verbindung zum zweiten Rechner', home: 'Red Home', house: 'Home Assistant', telegram: 'Telegram-Bot', apple: 'Apple-Konto'};
 export const shield = {
   // ---- Freigabe durch zwei
   /** Wer gerade handelt: ein angemeldetes Gerät, Telegram oder ein Kurzbefehl. */
@@ -88,7 +88,7 @@ export const shield = {
   },
 
   // ---- Schlüssel
-  secretsInUse() { const c = this.config; return {token: c.token, shortcut: c.shortcutKey, mcp: c.mcp?.enabled ? c.mcp.token : '', partner: c.partner?.key ?? '', home: c.homeServer?.token, telegram: c.telegram?.botToken, apple: c.apple ? JSON.stringify(c.apple) : '', ...Object.fromEntries((c.apps ?? []).map(a => [`app:${a.id}`, [a.token, ...Object.values(a.env ?? {})].filter(Boolean).join('|')]))}; },
+  secretsInUse() { const c = this.config; return {token: c.token, shortcut: c.shortcutKey, mcp: c.mcp?.enabled ? c.mcp.token : '', partner: c.partner?.key ?? '', home: c.homeServer?.token, house: c.house?.token, telegram: c.telegram?.botToken, apple: c.apple ? JSON.stringify(c.apple) : '', ...Object.fromEntries((c.apps ?? []).map(a => [`app:${a.id}`, [a.token, ...Object.values(a.env ?? {})].filter(Boolean).join('|')]))}; },
   /** Merkt sich einen Fingerabdruck je Schlüssel. Ändert er sich, beginnt das Alter neu. */
   async keyAges(now = Date.now()) {
     const seen = this.config.keyAges ??= {}, use = this.secretsInUse(); let dirty = false; for (const [k, v] of Object.entries(use)) { if (!v) { if (seen[k]) { delete seen[k]; dirty = true; } continue; } const mark = sha(`alter:${v}`).slice(0, 12); if (seen[k]?.mark !== mark) { seen[k] = {mark, at: now, since: !seen[k]}; dirty = true; } }

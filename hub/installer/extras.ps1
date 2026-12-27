@@ -1,7 +1,7 @@
 # Rechtsklick im Explorer und Sprungliste in der Taskleiste. -Off entfernt beides, -Ask sagt nur, ob es an ist.
 param([switch]$Off, [switch]$Ask)
 $ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path; $send = Join-Path $here 'senden.js'; $ico = Join-Path $here 'red-loop.ico'; $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'; $id = 'Redurbabat.RED-Loop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path; $send = Join-Path $here 'senden.vbs'; $ico = Join-Path $here 'red-loop.ico'; $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'; $id = 'Redurbabat.RED-Loop'
 $places = @(@('Directory\shell', '%1'), @('Directory\Background\shell', '%V'), @('*\shell', '%1'))
 $classes = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes')
 if ($Ask) { $k = $classes.OpenSubKey('Directory\shell\RED-Loop'); if ($k) { 'AN' } else { 'AUS' }; exit 0 }

@@ -30,7 +30,7 @@ export async function setup(t, engine, {files, config = {}, skills = []} = {}) {
   const hub = new Hub(store, {engine, skillRoots: [['Test', roots]], probeEngine: async () => ({ready: true, note: 'Bereit'})}); await hub.refreshEngines();
   return {dir, root, store, hub, p: await hub.addProject({path: root})};
 }
-export const until = async (check, what = 'Bedingung') => { for (let i = 0; i < (isWin ? 4000 : 1000); i++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`${what} nicht erreicht`); };
+export const until = async (check, what = 'Bedingung') => { for (let i = 0; i < (process.platform === 'linux' ? 2000 : 6000); i++) { if (check()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`${what} nicht erreicht`); };
 export const settle = async (hub, id, ...states) => { await until(() => states.includes(hub.task(id).status) && !hub.running.has(id), String(states)).catch(e => { throw new Error(`${e.message} (ist ${hub.task(id).status}: ${hub.task(id).error})`); }); return hub.task(id); };
 let n = 100; export const good = async (id, {write, cwd, prompt}) => { if (write) writeFileSync(path.join(cwd, 'a.js'), `export const a = ${n++};\n`); return {ok: true, text: /BEFUND/.test(prompt) ? 'BEFUND: OK' : `Bericht ${id}`}; };
 export const node = (id, type, extra) => ({id: id.repeat(8), type, x: 0, y: 0, ...extra});

@@ -1,7 +1,7 @@
-/** Verbindung zum RED Home Server (Redion). Nur Status lesen, keine Inhalte. */
+/** Verbindung zum RED Home Server (Redion). Notizen liest nur notes.mjs, und nur, wenn es erlaubt ist. */
 const problem = {401: 'Die Verbindung ist abgelaufen. Bitte neu verbinden', 404: 'Unter dieser Adresse läuft kein RED Home Server', 429: 'Zu viele Codes. Bitte in ein paar Minuten nochmals'};
 async function call(url, route, {method = 'GET', token, body} = {}) {
-  const response = await fetch(new URL(route, url), {method, redirect: 'error', signal: AbortSignal.timeout(8000), headers: {...(token ? {authorization: `Bearer ${token}`} : {}), ...(body ? {'content-type': 'application/json'} : {})}, body: body && JSON.stringify(body)}).catch(() => { throw new Error('Der RED Home Server ist nicht erreichbar'); });
+  const response = await fetch(new URL(route, url), {method, redirect: 'error', signal: AbortSignal.timeout(20_000), headers: {...(token ? {authorization: `Bearer ${token}`} : {}), ...(body ? {'content-type': 'application/json'} : {})}, body: body && JSON.stringify(body)}).catch(() => { throw new Error('Der RED Home Server ist nicht erreichbar'); });
   const data = await response.json().catch(() => ({})); if (!response.ok) throw Object.assign(new Error(problem[response.status] ?? `Der Server antwortet mit ${response.status}`), {status: response.status}); return {status: response.status, data};
 }
 export function homeUrl(text) {
@@ -11,6 +11,7 @@ export function homeUrl(text) {
 export const askCode = async url => { const {data} = await call(url, '/konto/code', {method: 'POST', body: {geraet: 'RED Loop'}}); if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(data.code ?? '')) throw new Error(problem[404]); return data.code; };
 /** null, solange der Code auf dem Server noch nicht freigegeben ist. */
 export const takeCode = async (url, code) => { const {status, data} = await call(url, '/konto/code-holen', {method: 'POST', body: {code}}); return status === 202 ? null : /^sit_\w+$/.test(data.token ?? '') ? data.token : null; };
+export const ask = async (home, route, body) => (await call(home.url, route, {method: 'POST', token: home.token, body})).data;
 const number = v => Number.isFinite(v) ? v : null;
 export async function homeStatus({url, token}) {
   const {data: d} = await call(url, '/home/dashboard', {token}), share = (a, b) => number(a) !== null && b > 0 ? Math.round(100 * a / b) : null;
@@ -25,7 +26,7 @@ export async function homeMore({url, token}) {
 
 /** Sicherung auf Red Home: ein Platz pro Wochentag, vor dem Senden verschlüsselt. Der Server sieht nur Zeichensalat. */
 const PIECE = 1024 * 1024, spot = day => `red-loop-sicherung-${day}`;
-async function area(home) { const {data} = await call(home.url, '/konto/ich', {token: home.token}); const id = data.bereiche?.[0]?.id; if (typeof id !== 'string') throw new Error('Auf Red Home gibt es noch keinen Bereich. Bitte Redion dort einmal öffnen'); return id; }
+export async function area(home) { const {data} = await call(home.url, '/konto/ich', {token: home.token}); const id = data.bereiche?.[0]?.id; if (typeof id !== 'string') throw new Error('Auf Red Home gibt es noch keinen Bereich. Bitte Redion dort einmal öffnen'); return id; }
 export async function saveToHome(home, data, day = new Date().getDay()) {
   const bereich = await area(home), dateiId = spot(day), teile = Math.ceil(data.length / PIECE), post = (route, body) => call(home.url, route, {method: 'POST', token: home.token, body: {bereich, ...body}});
   await post('/datei/melden', {datei: {id: dateiId, name: `RED Loop Sicherung ${day}`, groesse: data.length, typ: 'application/octet-stream', seite: dateiId, teile, verschluesselt: true}});

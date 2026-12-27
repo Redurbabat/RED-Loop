@@ -45,7 +45,7 @@ export const order = {
   },
   /** Vom Dashboard: mit Etiketten, Checkliste, Termin, Vorgänger und zweitem Projekt. */
   async order(b) {
-    const {labels = [], checklist = [], due = null} = readExtras(b), base = {text: b.text, project: b.project, kind: b.kind, night: b.night, high: b.high, images: b.images, compare: b.compare === 3 ? 3 : b.compare === true, extra: {labels, checklist, due}};
+    const {labels = [], checklist = [], due = null} = readExtras(b), base = {text: b.text, project: b.project, kind: b.kind, night: b.night, high: b.high, images: b.images, compare: b.compare === 3 ? 3 : b.compare === true, extra: {labels, checklist, due, ...(Array.isArray(b.notePages) ? {notePages: b.notePages.filter(x => typeof x === 'string' && x.length <= 128).slice(0, 8)} : {})}};
     if (b.second) return (await this.addPair(base, b.second))[0]; if (!b.after) return this.addTask(base);
     const {waitsFor, ...link} = this.linkTo(b.after, b.project); return this.addTask({...base, ...link, extra: {...base.extra, waitsFor}});
   },

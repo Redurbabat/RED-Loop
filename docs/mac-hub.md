@@ -4,7 +4,7 @@ Ein lokaler Server mit Dashboard. Er nimmt Aufträge an, lässt sie von deinen K
 
 ## Einrichten
 
-**Am einfachsten:** Doppelklick auf `RED-Loop-Installieren.cmd` (Windows) oder `RED-Loop-Installieren.command` (Mac). Die eine Datei genügt. Sie installiert, was fehlt (Windows mit winget, Mac mit Homebrew), holt RED Loop und legt ein Symbol zum Starten an: auf Schreibtisch und Startmenü oder als App unter «Programme» in deinem Benutzerordner. Fremde Ordner werden nie überschrieben. RED Loop läuft dann ohne Fenster, beenden kannst du es über das Symbol neben der Uhr.
+**Am einfachsten:** Doppelklick auf `RED-Loop-Installieren.cmd` (Windows) oder `RED-Loop-Installieren.command` (Mac). Die eine Datei genügt. Sie installiert, was fehlt (Windows mit winget, Mac mit Homebrew), holt RED Loop und legt ein Symbol zum Starten an: auf Schreibtisch und Startmenü oder als App unter «Programme» in deinem Benutzerordner. Fremde Ordner werden nie überschrieben. Hat der Mac Xcode 16 oder neuer, entsteht dabei die richtige [Mac-App](#mac-app). RED Loop läuft dann ohne Fenster, beenden kannst du es über das Symbol neben der Uhr.
 
 Von Hand geht es so:
 
@@ -253,18 +253,25 @@ tailscale serve --bg 7878
 Danach den angezeigten Namen ohne `https://` in den Einstellungen unter «iPhone» eintragen, die Adresse auf dem iPhone öffnen und den Zugangsschlüssel aus dem Terminal-Link einfügen. Nicht öffentlich freigeben: Wer den Schlüssel hat, kann auf dem Mac Aufträge starten.
 
 - **Mitteilungen:** RED Loop in Safari öffnen, «Teilen», «Zum Home-Bildschirm», von dort starten und unter Einstellungen einschalten. Der Text ist bis zum Gerät verschlüsselt. Ein Tipp öffnet den Auftrag.
-- **Siri, Kurzbefehle und Widget:** brauchen einen eigenen Schlüssel aus den Einstellungen. Er kann den Stand lesen, Aufträge anlegen und pausieren, aber nichts freigeben. Die Schritte stehen dort. Das Widget läuft in der App Scriptable.
+- **Siri, Kurzbefehle und Widget:** brauchen einen eigenen Schlüssel aus den Einstellungen. Er kann den Stand lesen, Aufträge anlegen und pausieren. Freigeben darf er erst, wenn du es unter «iPhone» einschaltest. Die Schritte stehen dort. Das Widget läuft in der App Scriptable.
 - **Knopf für Red Home:** `https://<adresse>/#neu?projekt=Redion&text=…` öffnet RED Loop mit einem vorbereiteten Auftrag. Er startet erst, wenn du auf «Starten» tippst. In Redion steht dafür «An RED Loop geben» im Menü «⋯» der Seite (Branch `claude/red-loop-knopf`, noch nicht auf `main`). Für einzelne Textstellen gibt es das Lesezeichen unten.
 - **Bildschirmfoto teilen:** Die Schritte für den Kurzbefehl stehen in den Einstellungen. Danach im Teilen-Menü wählen, und aus dem Bild wird ein Auftrag.
 - **Lesezeichen «An RED Loop»** (Einstellungen): Text in Redion oder auf irgendeiner Seite markieren, Lesezeichen drücken. RED Loop öffnet sich mit dem Text als Auftrag.
 
 ## Begleiter-Apps
 
-Beide brauchen die private Adresse und den Schlüssel aus «Siri, Kurzbefehle und Widget». Freigeben geht darin bewusst nicht.
+Alle brauchen die private Adresse und den Schlüssel aus «Siri, Kurzbefehle und Widget».
 
-- **iPhone und Apple Watch:** `hub/companion/ios/RedLoopHub.xcodeproj` in Xcode 16 oder neuer öffnen, bei allen vier Zielen dein Team wählen, iPhone anstecken, starten. Enthält Stand, Auftrag, Pause, Not-Stopp, das ganze RED Loop, Widget, Siri, «Teilen, An RED Loop» und die Live-Anzeige auf dem Sperrbildschirm. Die Watch fragt über das iPhone und hat keinen eigenen Schlüssel.
+**Freigeben vom Handy** ist aus. Du schaltest es in den Einstellungen unter «iPhone- und Android-App dürfen freigeben» ein. Dann fragt das Handy vor jeder Freigabe nach Gesicht, Finger oder Code. Diese Abfrage macht das Handy, nicht der Server: Wer den Schlüssel kennt, könnte dann ebenfalls freigeben.
+
+- **iPhone, iPad und Apple Watch:** `hub/companion/ios/RedLoopHub.xcodeproj` in Xcode 16 oder neuer öffnen, bei allen Zielen dein Team wählen, Gerät anstecken, starten.
+  - Aufträge öffnen, Änderung lesen, Rückfragen beantworten, nach links oder rechts wischen
+  - Auftrag tippen, sprechen oder mit Foto geben. Ohne Verbindung wartet er auf dem Gerät und geht später raus
+  - Widget, Kontrollzentrum (ab iOS 18), Siri, Teilen, Live-Anzeige und ein Fokus-Filter, der RED Loop pausiert
+  - Die Watch fragt über das iPhone, hat keinen eigenen Schlüssel und zeigt den Stand auch auf dem Zifferblatt
 - **Live-Anzeige:** Ohne Push-Schlüssel erneuert sie sich nur, solange die App offen ist. Mit einem Schlüssel von developer.apple.com (Einstellungen, «Apple-Konto») schickt RED Loop den Stand über Apple. Dabei gehen Titel und Projekt des Auftrags an Apple. Die Mitgliedschaft im Entwicklerprogramm kostet 99 Dollar im Jahr.
-- **Android** (ab Version 10): `hub/companion/android` in Android Studio öffnen und starten, oder die fertige Testdatei `app-debug.apk` aus dem Lauf «RED Loop companion apps» auf GitHub laden. Enthält Stand, Auftrag, Pause, Not-Stopp, Teilen, Widget und eine Mitteilung, wenn etwas wartet. Im Hintergrund schaut Android nur etwa alle 15 Minuten nach.
+- **Android** (ab Version 10) und **Wear OS:** `hub/companion/android` in Android Studio öffnen und starten, oder die fertige Testdatei `app-debug.apk` aus dem Lauf «RED Loop companion apps» auf GitHub laden. Kann dasselbe, dazu Knöpfe im Widget und in der Mitteilung, eine Schnelleinstellung für Pause und zwei Spalten auf dem Tablet. Im Hintergrund schaut Android nur etwa alle 15 Minuten nach.
+- **Play Store:** Texte, Bilder und Antworten zum Datenschutz liegen in [play-store.md](play-store.md).
 
 ## Geführte Einrichtung
 
@@ -385,7 +392,43 @@ Der Design-Kontrolleur bekommt die Zahlen dazu und achtet auf Änderungen, die n
 Steht eine Rolle auf «Automatisch», nimmt RED Loop die KI mit der besseren Erfolgsquote bei dieser Art von Auftrag. Zuerst zählen nur
 deine Noten in diesem Projekt, bei weniger als drei pro KI alle Projekte. Ist der Abstand klein, entscheidet das freie Kontingent.
 
+## Mac-App
+
+Der Installer baut sie, wenn Xcode 16 und macOS 14 oder neuer da sind. Sonst gibt es wie bisher eine kleine App, die den Browser öffnet.
+
+- **Eigenes Fenster:** startet RED Loop, falls es nicht läuft. Das Symbol im Dock zeigt, wie viel auf dich wartet.
+- **Kürzel überall:** ⌃⌥R öffnet ein kleines Fenster für einen Auftrag. Umstellen in den Einstellungen der App.
+- **Dienste:** Text in irgendeiner App markieren oder im Finder eine Datei oder einen Ordner wählen, Rechtsklick, «Dienste», «An RED Loop senden». Abgeschickt wird erst, wenn du es bestätigst.
+- **Widget** für Schreibtisch und Mitteilungszentrale. Es zeigt den Stand, den die App zuletzt gesehen hat.
+- **Kurzbefehle und Siri:** Auftrag geben, Stand abfragen, Pause, Not-Stopp.
+
+Die App spricht mit einem Schlüssel, der nur gilt, solange RED Loop läuft. Er darf Stand, Auftrag, Pause und Stopp, nicht freigeben.
+
+**Mit Homebrew** statt Installer:
+
+```bash
+brew tap redurbabat/red-loop https://github.com/Redurbabat/RED-Loop
+```
+
+```bash
+brew install --HEAD red-loop
+```
+
+```bash
+brew services start red-loop
+```
+
+Das geht erst, wenn dieser Stand auf `main` ist.
+
+## Programme für Windows und Mac prüfen
+
+Unter Projekte im Block «Programm für Windows oder Mac» die Startdatei und den Baubefehl eintragen. RED Loop startet das Programm, drückt die sichtbaren Knöpfe, meldet Abstürze und tote Knöpfe und macht Bilder. Knöpfe wie «Löschen» oder «Senden» lässt es aus. Auf dem Mac braucht das einmal die Erlaubnis «Bedienungshilfen» und «Bildschirmaufnahme».
+
 ## Windows
+
+**Mit Installationsprogramm:** `RED-Loop-Setup.exe` aus dem Lauf «RED Loop setup for Windows» auf GitHub laden. Es braucht keine Admin-Rechte und steht danach unter «Installierte Apps». Beim Entfernen bleiben Aufträge und Einstellungen in `.red-loop` liegen. Ohne eigenes Zertifikat warnt Windows vor dem Start. Mit den Geheimnissen `WINDOWS_CERT_PFX` und `WINDOWS_CERT_PASS` auf GitHub wird die Datei signiert.
+
+Von Hand:
 
 1. Node.js 22 oder neuer von nodejs.org und Git für Windows installieren. Git bringt die Shell mit, in der Testbefehle laufen. Darum gehen `&&`, `$PORT` und Anführungszeichen gleich wie auf dem Mac.
 
@@ -405,8 +448,13 @@ Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `
 
 - **Gleich wie auf dem Mac:** Aufträge, Whiteboard, Dashboard, lokale KI, Bilder, Web-Apps durchklicken (mit Chrome oder Edge), Mitteilungen, automatischer Start, Wachhalten und verschlüsselte Zugänge (mit dem Windows-Konto).
 - **Bestätigen:** mit Windows Hello statt Touch ID.
-- **Sandbox unter Windows:** Testbefehle laufen auf der Stufe «Niedrig», wie Webseiten im Browser. Sie schreiben nur in ihren Arbeitsordner. Dafür legt RED Loop einmal eine Kopie der Unix-Programme von Git an (`~/.red-loop-git`, rund 100 bis 200 MB), sonst stört ein offenes Git Bash. Beim ersten Mal bekommen `~/.red-loop`, `.ssh`, `.claude`, `.codex`, `.aws` und die GitHub-Anmeldung eine Marke, die nur Programmen dieser Stufe das Lesen verbietet. Für dich ändert sich nichts. Das Internet sperrt sie nicht.
-- **Gibt es unter Windows nicht:** Internet-Sperre für Tests, Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
+- **Sandbox unter Windows:** Testbefehle laufen auf der Stufe «Niedrig», wie Webseiten im Browser. Sie schreiben nur in ihren Arbeitsordner. Dafür legt RED Loop einmal eine Kopie der Unix-Programme von Git an (`~/.red-loop-git`, rund 100 bis 200 MB), sonst stört ein offenes Git Bash. Beim ersten Mal bekommen `~/.red-loop`, `.ssh`, `.claude`, `.codex`, `.aws` und die GitHub-Anmeldung eine Marke, die nur Programmen dieser Stufe das Lesen verbietet. Für dich ändert sich nichts.
+- **Internet-Sperre unter Windows:** Befehle bekommen einen Umweg-Server, der alles Unerlaubte ablehnt. Programme, die ihn übergehen, kommen trotzdem ins Netz. Eine echte Sperre gibt es nur in WSL.
+- **WSL:** Pro Projekt einschaltbar. Befehle laufen dann in Linux, sehen nur ihren Arbeitsordner und bei «zu» gar kein Internet.
+- **Rechtsklick im Explorer** und **Sprungliste** der Taskleiste: Ordner an RED Loop geben, neuer Auftrag, Pause. An und aus in den Einstellungen.
+- **Outlook-Kalender:** unter Verbindungen. Braucht das klassische Outlook, das neue lässt keine Programme zu.
+- **Nach dem Ruhezustand** geht ein abgebrochener Auftrag von selbst weiter.
+- **Gibt es unter Windows nicht:** Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
 
 ## Sicherheit
 
