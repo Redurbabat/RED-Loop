@@ -130,3 +130,4 @@ body{background:radial-gradient(ellipse at 80% -5%,color-mix(in srgb,var(--fill)
 @media(max-width:1000px){.hero{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:28px}.features ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.hero-actions .button-link{flex:1 1 100%}.features ul,.install-grid{grid-template-columns:minmax(0,1fr)}.install{padding:22px 20px}.part{display:block}}
 .brand-mark{background:var(--fill);color:#fff}
+@media(max-width:700px){.section-top{flex-wrap:wrap;gap:4px 12px}.section-top .tag{white-space:normal}}
