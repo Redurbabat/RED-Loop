@@ -28,6 +28,7 @@
   </nav>
   <button id="new-version" class="primary" hidden>Aktualisieren</button>
   <button id="find-all" class="search" aria-label="Suchen"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 15A6 6 0 1 0 9 3a6 6 0 0 0 0 12zM13.500 13.500 17.500 17.500"/></svg><span>Suchen</span><kbd></kbd></button>
+  <button id="help-open" class="help-open" aria-label="Hilfe zu dieser Seite" title="Hilfe zu dieser Seite" aria-haspopup="dialog">?</button>
   <p id="link" class="link" role="status">Verbindet</p>
 </header>
 
@@ -172,6 +173,11 @@
       <div class="row"><label>Von<input type="time" name="start" required></label><label>Bis<input type="time" name="end" required></label></div>
       <label class="check"><input type="checkbox" name="importIssues"><span>Zu Beginn GitHub-Issues mit dem Label «red-loop» übernehmen</span></label>
     </fieldset>
+    <fieldset><legend>Ruhezeit</legend>
+      <label class="check"><input type="checkbox" name="quietEnabled"><span>In dieser Zeit keine Meldungen schicken</span></label>
+      <div class="row"><label>Von<input type="time" name="quietStart" required></label><label>Bis<input type="time" name="quietEnd" required></label></div>
+      <p class="hint">Danach kommen sie gesammelt. Deine eigenen Erinnerungen und neue Geräte von unterwegs melden sich trotzdem.</p>
+    </fieldset>
     <fieldset><legend>Telegram</legend>
       <p class="hint" id="telegram-state"></p>
       <label>Bot-Schlüssel<input name="botToken" type="password" autocomplete="off" placeholder="Leer lassen, um nichts zu ändern"></label>
@@ -193,7 +199,7 @@
       <label class="check"><input type="checkbox" name="sharePackages"><span>Pakete von npm, Yarn und Bun zwischen Aufträgen teilen, statt sie jedes Mal zu laden</span></label>
       <label class="check"><input type="checkbox" name="autoSplit"><span>Zu grosse Aufträge in kleine Teile aufteilen</span></label>
     </fieldset>
-    <fieldset><legend>Archiv</legend><label>Fertige Aufträge ins Archiv legen<select name="archiveDays"><option value="7">Nach 7 Tagen</option><option value="30">Nach 30 Tagen</option><option value="90">Nach 90 Tagen</option><option value="0">Nie von selbst</option></select></label><p class="hint">Dort bleiben sie auffindbar und lassen sich zurückholen.</p></fieldset>
+    <fieldset><legend>Archiv</legend><label>Fertige Aufträge ins Archiv legen<select name="archiveDays"><option value="7">Nach 7 Tagen</option><option value="30">Nach 30 Tagen</option><option value="90">Nach 90 Tagen</option><option value="0">Nie von selbst</option></select></label><p class="hint">Dort bleiben sie auffindbar und lassen sich zurückholen.</p><label>Bilder fertiger Aufträge löschen<select name="shotDays"><option value="0">Nie von selbst</option><option value="30">Nach 30 Tagen</option><option value="90">Nach 90 Tagen</option></select></label><p class="hint">Bericht, Änderungen und Gespräch bleiben. Die gelöschten Bilder lassen sich nicht zurückholen.</p></fieldset>
     <fieldset><legend>Berichte</legend>
       <label class="check"><input type="checkbox" name="weekly"><span>Jede Woche eine Zusammenfassung erstellen</span></label>
       <div class="row"><label>Tag<select name="weeklyDay"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="0">Sonntag</option></select></label><label>Zeit<input type="time" name="weeklyTime" required></label></div>
@@ -225,6 +231,7 @@
   <section class="check-setup"><div class="head"><div><h2>Sicherung</h2><p class="hint">Jeden Tag eine Kopie von Aufträgen, Auswertung und Einstellungen, 14 Tage lang. Sie liegt auf diesem Rechner.</p></div><button id="backup">Jetzt sichern</button></div><ul id="backups" class="plain"></ul></section>
   <section class="check-setup stack"><div class="head"><div><h2>Speicherplatz</h2><p class="hint" id="clutter-note">Findet alte Arbeitsordner, Bilder und gemerkte Pakete, die niemand mehr braucht.</p></div><button id="clutter">Nachsehen</button></div><ul id="clutter-list" class="plain" hidden></ul></section>
   <section class="check-setup"><div class="head"><div><h2>Fehler melden</h2><p class="hint">Sammelt Version, System und die letzten Meldungen. Namen, Pfade, Adressen und Schlüssel werden entfernt. Gesendet wird nichts.</p></div><button id="report">Bericht erstellen</button></div></section>
+  <section class="check-setup stack" id="self-test"></section>
   <section class="check-setup stack" data-adv><div><h2>Zweiter Rechner</h2><p class="hint">Mac und Windows arbeiten zusammen: Stand in einem Dashboard, Aufträge dorthin schicken, iPhone-Bilder vom Mac.</p></div><div id="partner" class="stack"></div></section>
   <section class="check-setup stack"><h2>Update</h2><div id="about" class="stack"></div></section>
   <section class="check-setup stack"><div><h2>Von unterwegs</h2><p class="hint">Öffnet RED Loop über Cloudflare auf deinem Handy, auch ausser Haus.</p></div><div id="away" class="stack"></div></section>
@@ -235,6 +242,7 @@
 </main>
 
 <dialog id="detail" aria-labelledby="detail-title"></dialog>
+<dialog id="help" class="small" aria-labelledby="help-title"></dialog>
 <dialog id="more-menu" class="small" aria-label="Mehr"><nav></nav></dialog>
 <dialog id="guided" aria-labelledby="setup-title"></dialog>
 <dialog id="library" aria-labelledby="library-title"></dialog>

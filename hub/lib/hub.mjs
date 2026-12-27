@@ -54,6 +54,7 @@ import {house} from './house.mjs';
 import {TALKS, trace} from './trace.mjs';
 import {today} from './today.mjs';
 import {plain} from './plain.mjs';
+import {everyday} from './everyday.mjs';
 import {away} from './away.mjs';
 import {dayName, due, minutes} from './clock.mjs';
 export {dayName, due};
@@ -265,6 +266,7 @@ export class Hub extends EventEmitter {
       const folder = path.join(this.store.home, 'uploads'), used = new Set([...this.state.tasks.flatMap(t => t.images ?? []), ...this.boardImages()]);
       for (const name of await readdir(folder).catch(() => [])) if (!used.has(name) && now - (await stat(path.join(folder, name))).mtimeMs > 86_400_000) await rm(path.join(folder, name), {force: true});
     }
+    await this.everydayClock().catch(error => this.log('warn', `Alltag: ${error.message}`));
   }
   weeklyReport() {
     const since = this.now().getTime() - 7 * 86_400_000, {steps, ends} = this.store.stats, work = steps.filter(x => x.at >= since), done = ends.filter(x => x.at >= since); const rank = {sicherheit: 0, fehler: 1}, finds = (this.store.local.finds ?? []).filter(f => f.at >= since && !f.task && !f.hidden).sort((a, b) => (rank[a.view] ?? 2) - (rank[b.view] ?? 2)); if (!work.length && !done.length && !finds.length) return null;
@@ -813,6 +815,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, second, brief, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, plain, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, plain, everyday, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

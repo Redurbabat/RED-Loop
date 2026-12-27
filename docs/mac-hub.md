@@ -425,6 +425,18 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
 - **Kurz fassen:** Bei langen Gesprächen fasst eine KI in höchstens sechs Punkten zusammen, was war.
 - **Zeichen und Farbe:** Jedes Projekt bekommt auf seiner Seite ein eigenes Zeichen und eine Farbe.
 
+## Alltag
+
+- **Ruhezeit:** In den Einstellungen wählst du, wann keine Meldungen kommen, weder am Rechner noch am Handy oder über Telegram. Danach kommen sie
+  gesammelt. Eigene Erinnerungen und neue Geräte von unterwegs melden sich trotzdem.
+- **Erinnerungen:** Unter «Heute», einmal, jeden Tag oder jede Woche. War der Rechner aus, kommt die Erinnerung beim nächsten Start.
+- **Alte Bilder:** Auf Wunsch löscht RED Loop Bilder fertiger Aufträge nach 30 oder 90 Tagen. Von selbst ist das aus. Bericht, Änderungen und
+  Gespräch bleiben, die Bilder sind danach weg.
+- **Selbsttest:** Jede Nacht um 4 Uhr, sonst beim nächsten Start: Speichern, letzte Sicherung lesen, Protokoll, Git, Speicherplatz, KIs und das
+  Dashboard. Eine Meldung kommt nur, wenn etwas neu nicht stimmt. Das Ergebnis steht in den Einstellungen.
+- **Hilfe:** Das Fragezeichen oben erklärt die Seite, auf der du bist. Am Handy steht es unter «Mehr», dort ist auch der Not-Stopp.
+- **Aussehen:** Acht Farben und vier Hintergründe, pro Gerät.
+
 ## Update und Symbol neben der Uhr
 
 - **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.

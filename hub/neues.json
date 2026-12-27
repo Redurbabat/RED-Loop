@@ -1,14 +1,14 @@
 {
-  "id": "2026-12-27d",
+  "id": "2026-12-27e",
   "items": [
+    ["Ruhezeit und Erinnerungen", "In den Einstellungen legst du fest, wann keine Meldungen kommen. Unter «Heute» kannst du dich an etwas erinnern lassen."],
+    ["Hilfe auf jeder Seite", "Das Fragezeichen oben erklärt die Seite, auf der du gerade bist. Am Handy findest du es unter «Mehr»."],
+    ["Selbsttest jede Nacht", "RED Loop prüft Sicherung, Speicher, Protokoll und KIs und meldet sich nur, wenn etwas nicht stimmt."],
+    ["Mehr Farben und Hintergründe", "Unter «Aussehen» gibt es neu Orange, Grün und Pink, dazu Lichtschein, Raster und Punkte."],
     ["Der Tag auf einen Blick", "Unter «Heute» siehst du, was als Nächstes sinnvoll ist, wer wann gearbeitet hat und wie die Woche im Vergleich lief. Alles lässt sich drucken."],
     ["Fehler in einfachen Worten", "Bei bekannten Fehlern steht zuerst, was es heisst und was hilft. Die genaue Meldung bleibt darunter."],
     ["Zweite Meinung", "Mit einem Knopf schaut eine KI von einem anderen Anbieter über die fertige Änderung."],
     ["Von unterwegs", "Am Rechner unter «Einstellungen» öffnen, am Handy den Code scannen, fertig."],
-    ["Dauerlauf nach Plan", "Themen wählen, mehrere Projekte abwechseln und feste Wochentage eintragen. Du siehst, was als Nächstes kommt."],
-    ["Auf Bilder zeichnen", "Öffne ein Bild gross, kreise die falsche Stelle ein und schreib einen Satz dazu. Der Agent bekommt beides."],
-    ["Gespräche und Bilder", "In jedem Auftrag siehst du, was die Agenten sagen und welche Bilder sie anschauen. Unter «Aufträge» steht alles zusammen."],
-    ["Dem Agenten antworten", "Schreib unten im Gespräch. Der nächste Agent hält sich daran, oder du lässt es sofort umsetzen."],
-    ["Bilder von jeder Seite", "Hat ein Projekt einen Startbefehl, fotografiert RED Loop die Seiten vorher und nachher, am Computer und am Handy."]
+    ["Dauerlauf nach Plan", "Themen wählen, mehrere Projekte abwechseln und feste Wochentage eintragen. Du siehst, was als Nächstes kommt."]
   ]
 }
