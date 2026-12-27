@@ -7,7 +7,7 @@ export const ATTACHED = '.red-loop-anhang';
 
 export async function git(cwd, args, options = {}) {
   const result = await run('git', args, {cwd, timeout: 120_000, env: {...process.env, GIT_TERMINAL_PROMPT: '0'}, ...options});
-  if (result.code !== 0) throw new Error(`git ${args[0]}: ${(result.error || result.out).trim().slice(-300) || result.reason || 'fehlgeschlagen'}`);
+  if (result.code !== 0) throw new Error(`git ${args[0]}: ${(result.error || result.out).trim().slice(-300) || result.reason || `fehlgeschlagen (Code ${result.code})`}`);
   return result.out;
 }
 

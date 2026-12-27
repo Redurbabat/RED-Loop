@@ -4,8 +4,18 @@ import {isWin, killTree, launch} from './windows.mjs';
 const running = new Set();
 export const killAll = () => { for (const child of running) killTree(child, 'SIGKILL', true); };
 
+/** 0xC0000142: Windows konnte das Programm unter Last gar nicht erst starten, es hat noch nichts getan. */
+export const neverRan = result => result.code === 0xC0000142 && !result.out && !result.reason;
+/** Wie `once`, startet aber ein Programm nochmals, das Windows schon beim Start abgebrochen hat. */
+export async function run(command, args, options = {}, start = once) {
+  for (let n = 1; ; n++) {
+    const result = await start(command, args, options); if (n === 3 || !neverRan(result) || options.signal?.aborted) return result;
+    await new Promise(done => setTimeout(done, 200 * n));
+  }
+}
+
 /** Startet ein Programm in eigener Prozessgruppe, damit Stopp auch Unterprozesse trifft. Wirft nie. */
-export function run(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, onLine, maxOutput = 2_000_000} = {}) {
+function once(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, onLine, maxOutput = 2_000_000} = {}) {
   return new Promise(resolve => {
     let out = '', rest = '', reason = null, timer, hard;
     let child; const start = launch(command, args, env);

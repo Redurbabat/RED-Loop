@@ -22,3 +22,9 @@ test('Windows: Rechtsklick, Sprungliste und Absprung', {skip: isWin ? false : 'n
 test('Windows: gesperrtes Internet gilt für curl und Node', {skip: isWin ? false : 'nur unter Windows'}, async t => {
   const {hub, p, root} = await setup(t, good); Object.assign(hub.config, {sandbox: true, net: {mode: 'zu', hosts: []}}); const task = {id: 'abcdef0123', project: p.id, worktree: root, title: 'x'}, stop = new AbortController(); for (const c of ['curl -sSf https://registry.npmjs.org/', 'npm view left-pad version --fetch-retries=0']) { const r = await hub.shell(c, task, stop.signal, {}, 80_000); assert.notEqual(r.code, 0, `${c}\n${r.out}`); }
 });
+test('Programmstart: Was Windows schon beim Start abbricht, startet nochmals, ein echter Fehler nicht', async () => {
+  const play = (...results) => { let n = 0; return {start: async () => results[n++], count: () => n}; }, broken = {code: 0xC0000142, out: '', reason: null}, fine = {code: 0, out: 'ja', reason: null};
+  const a = play(broken, broken, fine); assert.equal((await run('x', [], {}, a.start)).out, 'ja'); assert.equal(a.count(), 3);
+  const b = play(broken, broken, broken, fine); assert.equal((await run('x', [], {}, b.start)).code, 0xC0000142); assert.equal(b.count(), 3, 'nach drei Versuchen ist Schluss');
+  for (const real of [{code: 1, out: '', reason: null}, {...broken, out: 'hat schon gearbeitet'}, {...broken, reason: 'stopped'}]) { const c = play(real, fine); assert.equal(await run('x', [], {}, c.start), real); assert.equal(c.count(), 1); }
+});
