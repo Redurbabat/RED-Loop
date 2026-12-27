@@ -74,7 +74,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
   }, 2500); meter.unref();
 
-  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, sharePackages: config.sharePackages, archiveDays: config.archiveDays, fallback: config.fallback, models: config.models ?? {}, reports: config.reports ?? 'normal', lmModel: config.lmModel ?? '', lmUrl: config.lmUrl ?? '', autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, monthly: config.monthly, paintUrl: config.paintUrl, mac: process.platform === 'darwin', win: isWin, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
+  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, saver: config.saver !== false, sharePackages: config.sharePackages, archiveDays: config.archiveDays, fallback: config.fallback, models: config.models ?? {}, reports: config.reports ?? 'normal', lmModel: config.lmModel ?? '', lmUrl: config.lmUrl ?? '', autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, monthly: config.monthly, paintUrl: config.paintUrl, mac: process.platform === 'darwin', win: isWin, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
     const time = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (b.night) { if (!time(b.night.start) || !time(b.night.end) || b.night.start === b.night.end) throw fail(400, 'Bitte gültige, verschiedene Uhrzeiten eingeben'); }
@@ -100,7 +100,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     for (const key of ['claudeProDir', 'ollamaModel', 'remoteHost', 'paintUrl']) if (typeof b[key] === 'string') config[key] = b[key].trim().slice(0, 300);
     if (typeof b.lmUrl === 'string') config.lmUrl = b.lmUrl.trim().replace(/\/+$/, ''); if (typeof b.lmModel === 'string') config.lmModel = b.lmModel.trim().slice(0, 200); if (b.reports) config.reports = b.reports;
     if (b.maxFixes !== undefined) config.maxFixes = b.maxFixes; if (b.archiveDays !== undefined) config.archiveDays = b.archiveDays; if (b.parallel !== undefined) config.parallel = b.parallel;
-    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit', 'monthly', 'sharePackages']) if (typeof b[key] === 'boolean') config[key] = b[key];
+    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit', 'monthly', 'sharePackages', 'saver']) if (typeof b[key] === 'boolean') config[key] = b[key];
     if (b.weekly) config.weekly = {enabled: Boolean(b.weekly.enabled), day: b.weekly.day, time: b.weekly.time};
     if (b.telegram) {
       if (typeof b.telegram.chatId === 'string') config.telegram.chatId = b.telegram.chatId.trim();
@@ -146,6 +146,9 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'DELETE /api/chat': () => hub.clearChat(),
     'GET /api/check': async () => ({list: await checkSetup({hub, telegram, projects: hub.state.projects}), at: Date.now()}),
     'GET /api/health': async () => ({projects: await Promise.all(hub.state.projects.map(async p => ({id: p.id, ...await repoStatus(p.path)})))}),
+    'GET /api/desktop': async () => ({entries: await hub.systemEntries().catch(() => ({there: false, on: false})), linux: await hub.linuxState()}),
+    'POST /api/desktop/entries': ({body}) => hub.systemEntries(body.on === true),
+    'POST /api/desktop/find': ({body}) => hub.findPlace(body.path),
     'GET /api/autostart': async () => ({on: await autostartOn()}),
     'GET /api/setup': () => ({job: hub.setupView()}),
     'POST /api/setup/install': ({body}) => hub.startInstall(String(body.id)),
@@ -339,7 +342,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
         if (request.headers.origin || (!icon && (!config.shortcutKey || !same(auth, `Bearer ${config.shortcutKey}`)))) throw fail(401, 'Der Schlüssel stimmt nicht');
         const what = `${method} ${url.pathname.slice(6)}`; if (what === 'GET status') return send(200, icon ? brief(hub) : stand(hub));
         if (!icon && what === 'GET auftrag') return send(200, await detail(hub, url.searchParams.get('id') ?? ''));
-        if (!icon && ['POST freigeben', 'POST aendern', 'POST antworten', 'POST anhalten'].includes(what)) { const body = await readBody(request); return send(200, await actor.run({by: 'Handy-App', device: 'handy'}, () => decide(hub, what.slice(5), body))); }
+        if (!icon && ['POST freigeben', 'POST aendern', 'POST antworten', 'POST anhalten', 'POST verwerfen'].includes(what)) { const body = await readBody(request); return send(200, await actor.run({by: 'Handy-App', device: 'handy'}, () => decide(hub, what.slice(5), body))); }
         if (icon && what === 'POST beenden') { send(200, {}); setTimeout(() => hub.quit?.(), 100); return; }
         if (!icon && what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
         if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }
@@ -420,7 +423,7 @@ async function main() {
     if (isWin || process.platform === 'darwin') { hub.tray = createTray(`http://127.0.0.1:${port}`, {log: text => hub.log('warn', text)}); hub.tray.set(store.config.tray); }
     run('git', ['rev-parse', '--short', 'HEAD'], {cwd: ROOT, timeout: 5000}).then(r => { if (r.code === 0) VERSION += ` (${r.out.trim()})`; hub.noteStart(ready, VERSION); }); if (store.healed.length) hub.notify(`RED Loop hat sich repariert.\n${store.healed.join('\n')}${store.state.paused ? '\nAlles ist pausiert, schau kurz nach.' : ''}`);
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
-    let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
+    hub.pulse(); setInterval(() => hub.pulse(), 20_000); let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
   server.listen(port, '127.0.0.1');
   hub.leaving = () => { keepAwake(false); telegram.stop(); hub.tray?.stop(); };

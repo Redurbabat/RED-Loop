@@ -39,6 +39,7 @@ struct Home: View {
     @State private var picked: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var camera = false
+    @State private var rejecting: HubStatus.Order?
     @StateObject private var ear = Ear()
     @FocusState private var typing: Bool
     var body: some View {
@@ -71,6 +72,7 @@ struct Home: View {
                         NavigationLink(value: o.id) { VStack(alignment: .leading, spacing: 6) { Text(o.titel); Text("\(o.projekt) · \(o.status)").font(.subheadline).foregroundStyle(.secondary); if o.prozent > 0 && o.prozent < 100 { ProgressView(value: Double(o.prozent), total: 100).accessibilityLabel("Fortschritt") } }.padding(.vertical, 2) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if o.art == "freigabe" && s.darf == true { Button("Freigeben", systemImage: "checkmark") { quick(o.id) }.tint(.good) }
+                            if o.art == "freigabe" && s.darf == true { Button("Verwerfen", systemImage: "trash", role: .destructive) { rejecting = o } }
                             if o.art == "laeuft" || o.art == "wartet" { Button("Stoppen", systemImage: "stop.fill", role: .destructive) { Task { await model.act { try await $0.decide("anhalten", o.id) } } } }
                         }
                     } }
@@ -79,6 +81,7 @@ struct Home: View {
             Section { Toggle("Live-Anzeige auf dem Sperrbildschirm", isOn: Binding(get: { model.live }, set: { on in Task { if on { await model.startLive() } else { await model.endLive() } } })); Button("Verbindung trennen", role: .destructive) { leaving = true } } footer: { if let n = model.note { Text(n) } }
         }
         .navigationTitle("RED Loop").onChange(of: picked) { _, p in Task { if let d = try? await p?.loadTransferable(type: Data.self) { image = UIImage(data: d) } } }
+        .confirmationDialog("«\(rejecting?.titel ?? "")» verwerfen?", isPresented: Binding(get: { rejecting != nil }, set: { if !$0 { rejecting = nil } }), titleVisibility: .visible, presenting: rejecting) { o in Button("Verwerfen", role: .destructive) { Task { await model.act { try await $0.decide("verwerfen", o.id) } } } } message: { _ in Text("Die Änderungen sind danach weg.") }
         .fullScreenCover(isPresented: $camera) { Camera { image = $0 }.ignoresSafeArea() }.refreshable { await model.refresh() }
         .task { while !Task.isCancelled { await model.refresh(); if project.isEmpty { project = model.status?.projekte.first?.name ?? "" }; try? await Task.sleep(for: .seconds(8)) } }
         .confirmationDialog("Sofort alles anhalten?", isPresented: $asking, titleVisibility: .visible) { Button("Anhalten", role: .destructive) { Task { await model.act { try await $0.stop() } } } }

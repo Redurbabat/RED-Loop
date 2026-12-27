@@ -80,6 +80,7 @@ export const studio = {
   async do_phone(task, project, signal) { task.photos = await this.shoot(task, {...project, shot: '', iosScheme: task.scheme || project.iosScheme, iosDevices: task.devices || project.iosDevices}, signal, 'nachher'); if (signal.aborted) return {status: 'gestoppt'}; if (!task.photos.length) throw new Error('Es entstand kein Bild. Baut die App auf diesem Mac?'); task.photo = task.photos[0].file; task.out.research = 'Die Bilder sind fertig.'; return null; },
   async do_walk(task, project, signal) {
     if (task.scheme) project = {...project, iosScheme: task.scheme, iosDevices: task.devices, serve: ''};
+    if (project.desk && !project.serve && !task.scheme) return this.walkProgram(task, project, signal);
     if (project.iosScheme && !project.serve && !await staticFolder(task.worktree)) return this.walkPhone(task, project, signal);
     if (!project.serve && !await staticFolder(task.worktree) && await access(path.join(task.worktree, 'gradlew')).then(() => true, () => false)) return this.walkDroid(task, project, signal);
     let site, browser; try {

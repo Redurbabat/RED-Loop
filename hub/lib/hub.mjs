@@ -6,6 +6,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ENGINES, probe, runEngine} from './engines.mjs';
 import {KINDS, ROLES, STEPS, EMPTY} from './roles.mjs';
+import {desktop} from './desktop.mjs';
+import {wslCommand} from './wsl.mjs';
 import {isWin, shellFile} from './windows.mjs';
 import {run} from './exec.mjs';
 import * as repo from './git.mjs';
@@ -139,7 +141,7 @@ export class Hub extends EventEmitter {
   async updateProject(id, patch) {
     const project = this.project(id); if (typeof patch.liveUrl === 'string') patch = {...patch, liveUrl: liveUrl(patch.liveUrl)}; if (typeof patch.layers === 'string') readLayers(patch.layers); if (patch.weekHours && !(Number(patch.weekHours) > 0 && Number(patch.weekHours) <= 168)) throw new Error('KI-Stunden: 1 bis 168, oder leer für keine Grenze');
     if (typeof patch.two === 'string' && patch.two !== (project.two ?? '')) this.protocol(`${project.name}: zwei Freigaben ${patch.two === 'an' ? 'eingeschaltet' : 'ausgeschaltet'}`);
-    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs', 'two', 'liveUrl', 'liveText']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
+    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs', 'two', 'liveUrl', 'liveText', 'desk', 'deskBuild', 'wsl']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
     if (patch.rights && typeof patch.rights === 'object') { project.rights = readRights(patch.rights); this.protocol(`Rechte für ${project.name} geändert`); }
     if (typeof patch.knowledge === 'string') { project.knowledge = patch.knowledge.trim().slice(0, 14_000); if (!project.knowledge) project.learnt = null; }
     if (patch.style === '') project.style = null;
@@ -204,7 +206,7 @@ export class Hub extends EventEmitter {
     this.watchNight(); this.settle();
     // Die lokale KI hat eine eigene Spur: sie braucht lange und soll die anderen nicht aufhalten.
     for (const local of [false, true]) while (!this.state.paused) {
-      const lane = [...this.running.values()].filter(r => (r.task.kind === 'local') === local); if (lane.length >= (local ? 1 : this.config.parallel)) break;
+      const lane = [...this.running.values()].filter(r => (r.task.kind === 'local') === local); if (lane.length >= (local ? 1 : this.lanes())) break;
       const taken = new Set(lane.map(r => r.task.project));
       const next = this.state.tasks.filter(t => t.status === 'wartet' && (t.kind === 'local') === local && !this.running.has(t.id) && !taken.has(t.project) && !this.waitReason(t)).sort((a, b) => b.high - a.high || this.sortKey(a) - this.sortKey(b))[0];
       if (!next) break;
@@ -300,7 +302,7 @@ export class Hub extends EventEmitter {
 
   async work(task, entry) {
     Object.assign(task, {status: 'laeuft', error: null, updated: Date.now()}); this.changed();
-    const {signal} = entry.abort;
+    const {signal} = entry.abort; entry.began = Date.now();
     let end = null;
     try {
       do while (!end && task.step < task.steps.length) {
@@ -316,7 +318,7 @@ export class Hub extends EventEmitter {
       }
       while (!end && !signal.aborted && await this.again(task)); if (signal.aborted) end = {status: 'gestoppt'};
       end ??= READS.includes(task.kind) ? {status: 'fertig'} : {status: 'freigabe'};
-    } catch (error) { end = signal.aborted ? {status: 'gestoppt'} : {status: 'fehler', error: error.message}; }
+    } catch (error) { end = signal.aborted ? {status: 'gestoppt'} : this.afterSleep(task, entry.began) ? {status: 'wartet'} : {status: 'fehler', error: error.message}; if (end.status === 'wartet') this.log('warn', `Der Ruhezustand hat den Schritt unterbrochen (${error.message.slice(0, 120)}). Er läuft nochmals`, task); }
     task.hold = false;
     if (['fertig', 'freigabe', 'fehler'].includes(end.status) && ![...PLANS, 'check'].includes(task.kind)) this.record('ends', {task: task.id, ok: end.status !== 'fehler', project: task.project, kind: task.kind, engine: task.builder ?? null, ms: (task.history ?? []).reduce((n, x) => n + x.ms, 0), share: task.builder ? task.share?.[task.builder] ?? null : null});
     if (end.status === 'fehler' && task.tested === false) this.rate(task, 'fehler');
@@ -665,10 +667,11 @@ export class Hub extends EventEmitter {
     return null;
   }
   async shell(command, task, signal, extra = {}, timeout = TESTS_TIMEOUT, free = false) {
-    const boxed = !free && this.config.sandbox && canSandbox(), {mode, hosts} = this.config.net, closed = boxed && !isWin && mode !== 'offen'; if (closed && mode === 'liste') { this.gate ??= await openGate({hosts: () => this.config.net.mode === 'liste' ? [...USUAL, ...this.config.net.hosts] : [], log: host => this.log('warn', `Internet gesperrt: ${host}. Unter Einstellungen lässt sich die Seite erlauben`)}); extra = {...this.gate.env, ...extra}; }
+    const boxed = !free && this.config.sandbox && canSandbox(), {mode, hosts} = this.config.net, linux = isWin && this.project(task.project).wsl === 'an', closed = boxed && !linux && mode !== 'offen'; if (closed && (mode === 'liste' || isWin)) { this.gate ??= await openGate({hosts: () => this.config.net.mode === 'liste' ? [...USUAL, ...this.config.net.hosts] : [], log: host => this.log('warn', `Internet gesperrt: ${host}. Unter Einstellungen lässt sich die Seite erlauben`)}); extra = {...this.gate.env, ...extra}; }
     const rules = boxed && !isWin && profile({closed, worktree: task.worktree, hubHome: this.store.home, extra: [path.join(this.store.home, 'shots', task.id), path.join(this.store.home, 'ergebnisse', task.id), path.join(this.store.home, 'xcode')]});
     if (!this.may(task, 'run') && !free) throw new Error('In diesem Projekt dürfen keine Befehle laufen');
     const sh = shellFile(); if (!sh) throw new Error('Für Befehle aus Projekten braucht es Git für Windows');
+    if (linux) { if (!free && this.config.sandbox && mode === 'liste') this.log('info', 'Unter Linux gibt es keine Liste erlaubter Seiten, das Internet ist ganz gesperrt', task); const w = wslCommand({command, folder: task.worktree, sandbox: boxed, net: mode, env: {CI: '1', ...extra}}); return run(w.file, w.args, {signal, timeout, onLine: line => this.log('out', line.slice(0, 400), task), env: {...process.env, WSL_UTF8: '1'}}); }
     const options = {cwd: task.worktree, signal, timeout, onLine: line => this.log('out', line.slice(0, 400), task)};
     if (boxed && isWin) { const box = await winBox({command, cwd: task.worktree, hubHome: this.store.home, open: ['shots', 'ergebnisse'].map(f => path.join(this.store.home, f, task.id)), env: {...process.env, CI: '1', ...extra}}); return run(box.file, box.args, {...options, env: box.env}); }
     return run(boxed ? '/usr/bin/sandbox-exec' : sh, [...(boxed ? ['-p', rules, '/bin/sh'] : []), '-c', command], {...options, env: {...process.env, CI: '1', ...extra}});
@@ -793,6 +796,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, talk, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

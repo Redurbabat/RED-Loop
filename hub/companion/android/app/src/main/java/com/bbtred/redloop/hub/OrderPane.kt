@@ -29,7 +29,7 @@ class OrderPane(private val a: Activity, private val access: Access, private val
         view.removeAllViews(); view.addView(note)
         view.addView(a.card(a.words(d.title, 22f, true), a.words(listOf(d.project, d.status, d.tests).filter { it.isNotEmpty() }.joinToString(" · "), 15f, color = R.color.leise)).apply {
             if (d.running) { addView(ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = d.percent; contentDescription = "Fortschritt" }); addView(a.push("Stoppen") { send("anhalten", d) }) }
-            if (d.error.isNotEmpty()) addView(a.words(d.error, color = R.color.rot)); if (d.approve) addView(a.push("Freigeben", true) { approve(d) })
+            if (d.error.isNotEmpty()) addView(a.words(d.error, color = R.color.rot)); if (d.approve) { addView(a.push("Freigeben", true) { approve(d) }); addView(a.push("Verwerfen") { android.app.AlertDialog.Builder(a).setTitle("Auftrag verwerfen?").setMessage("Die Änderungen sind danach weg.").setPositiveButton("Verwerfen") { _, _ -> send("verwerfen", d) }.setNegativeButton("Abbrechen", null).show() }) }
         })
         if (d.change || d.answer) { val wish = a.field(if (d.answer) "Deine Antwort" else "Was soll anders sein?", 2); view.addView(a.card(a.words(if (d.answer) d.questions.joinToString("\n").ifEmpty { "Frage" } else "Etwas ändern lassen", 18f, true), wish, a.push("Senden") { val t = wish.text.toString().trim(); if (t.isEmpty()) wish.error = "Bitte zuerst etwas schreiben" else send(if (d.answer) "antworten" else "aendern", d, t) })) }
         if (d.simple.isNotEmpty()) view.addView(text("Einfach erklärt", d.simple)); if (d.report.isNotEmpty()) view.addView(text("Bericht", d.report))

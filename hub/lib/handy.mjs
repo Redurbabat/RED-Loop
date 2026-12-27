@@ -18,6 +18,7 @@ export async function detail(hub, id) {
 /** Heikles bleibt am Rechner: gefundene Schlüssel, viele gelöschte Dateien, rote Tests. */
 export async function decide(hub, what, body) {
   const id = String(body.id ?? ''); if (what === 'anhalten') { await hub.stop(id); return {text: 'Der Auftrag ist gestoppt.'}; } if (!hub.config.shortcutApprove) throw Object.assign(new Error('Freigeben vom Handy ist ausgeschaltet. Das änderst du in RED Loop unter Handy'), {status: 403}); const t = hub.task(id);
+  if (what === 'verwerfen') { await hub.discard(id, {why: String(body.text ?? '').slice(0, 300)}); return {text: 'Verworfen.'}; }
   if (what === 'freigeben') { if (t.tested === false) throw new Error('Die Tests sind rot. Bitte am Rechner ansehen'); const r = await hub.approve(id, String(body.stand ?? '')); return {text: r?.waiting ? 'Deine Zustimmung ist da. Es braucht noch eine zweite.' : 'Freigegeben.'}; }
   const text = String(body.text ?? '').trim(); if (!text) throw new Error('Bitte schreib etwas'); if (what === 'aendern') { await hub.change(id, text.slice(0, 6000)); return {text: 'Wird geändert.'}; } if (t.asks === 'quelle') throw new Error('Fremde Texte bitte am Rechner ansehen'); await hub.answer(id, text.slice(0, 6000)); return {text: 'Antwort ist da, es geht weiter.'};
 }

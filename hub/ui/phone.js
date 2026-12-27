@@ -38,5 +38,5 @@ export function createPhone(root, {h, api, act, toast, confirmed}) {
 /** Links von aussen: ein Auftrag aus einer Mitteilung oder ein vorbereiteter Text. Abgeschickt wird nie von selbst. */
 export function readLink(hash) {
   const task = hash.match(/^#auftrag=([0-9a-f]{10})$/)?.[1]; if (task) return {task}; if (!/^#neu(\?|$)/.test(hash)) return null;
-  const q = new URLSearchParams(hash.slice(5)); return {text: (q.get('text') ?? '').slice(0, 20_000), project: (q.get('projekt') ?? '').slice(0, 100), kind: q.get('art') ?? ''};
+  const q = new URLSearchParams(hash.slice(5)); return {text: (q.get('text') ?? '').slice(0, 20_000), project: (q.get('projekt') ?? '').slice(0, 100), kind: q.get('art') ?? '', ...(q.get('ordner') ? {place: q.get('ordner').slice(0, 1000)} : {})};
 }

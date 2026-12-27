@@ -182,6 +182,7 @@
       <label>Malprogramm für Bilder<input name="paintUrl" placeholder="http://127.0.0.1:7860" spellcheck="false" autocapitalize="none"></label>
       <label>Korrekturen pro Auftrag, höchstens<input name="maxFixes" type="number" min="0" max="10" required></label>
       <label>Aufträge gleichzeitig, je einer pro Projekt<select name="parallel"><option value="1">1, schont Rechner und Kontingent</option><option value="2">2</option><option value="3">3</option></select></label>
+      <label class="check"><input type="checkbox" name="saver"><span>Am Akku nur ein Auftrag aufs Mal</span></label>
       <label class="check"><input type="checkbox" name="fallback"><span>Bei einem Limit von Claude auf Codex ausweichen und umgekehrt</span></label>
       <label class="check"><input type="checkbox" name="questions"><span>Bei unklaren Aufträgen zuerst nachfragen, nachts nie</span></label>
       <label class="check"><input type="checkbox" name="sharePackages"><span>Pakete von npm, Yarn und Bun zwischen Aufträgen teilen, statt sie jedes Mal zu laden</span></label>
@@ -202,12 +203,13 @@
       <p class="hint">Befehle aus Projekten schreiben dann nur in ihren Arbeitsordner und sehen keine Schlüssel. Findet ein Projekt danach etwas nicht, schalte es hier aus.</p>
       <div id="net-part"><label>Internet für Befehle aus Projekten<select name="netMode"><option value="offen">Offen</option><option value="liste">Nur Paket-Server und erlaubte Seiten</option><option value="zu">Ganz gesperrt</option></select></label>
       <label id="net-hosts">Zusätzlich erlaubte Seiten, eine pro Zeile<textarea name="netHosts" rows="2" spellcheck="false" autocapitalize="none" placeholder="api.beispiel.ch"></textarea></label>
-      <p class="hint">Gilt nur zusammen mit der Sandbox. Gesperrte Seiten stehen im Protokoll auf der Übersicht.</p></div>
+      <p class="hint" id="net-note">Gilt nur zusammen mit der Sandbox. Gesperrte Seiten stehen im Protokoll auf der Übersicht.</p></div>
       </div>
       <label class="check"><input type="checkbox" name="keychain"><span id="keychain-text">Zugänge im Mac-Schlüsselbund schützen</span></label>
       <label class="check"><input type="checkbox" name="desktop"><span id="desktop-text">Mitteilungen auf dem Mac zeigen</span></label>
       <label class="check"><input type="checkbox" id="autostart"><span id="autostart-text">Mit dem Mac starten, auch nach einem Absturz</span></label>
       <p class="hint" id="autostart-note">Wirkt sofort. Liegt RED Loop unter Dokumente oder Schreibtisch, kann macOS den Start blockieren. Besser ist ein Ordner wie Developer.</p>
+      <label class="check" id="entries-row" hidden><input type="checkbox" id="entries"><span>Rechtsklick im Explorer und Sprungliste in der Taskleiste</span></label>
     </fieldset>
     <fieldset data-adv><legend>Privates Netz</legend>
       <label>Private Adresse dieses Rechners<input name="remoteHost" placeholder="macbook.beispiel.ts.net" spellcheck="false" autocapitalize="none"></label>

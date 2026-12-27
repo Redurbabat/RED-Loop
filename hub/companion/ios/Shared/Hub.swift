@@ -117,7 +117,7 @@ struct Hub {
     func order(_ text: String, project: String) async throws -> String { try JSONDecoder().decode(Answer.self, from: try await send("auftrag", "POST", body: json(["text": text, "projekt": project]))).text }
     func share(_ image: Data, text: String, project: String) async throws -> String { try JSONDecoder().decode(Answer.self, from: try await send("bild", "POST", query: [URLQueryItem(name: "text", value: text), URLQueryItem(name: "projekt", value: project)], body: image, type: "application/octet-stream")).text }
     func detail(_ id: String) async throws -> OrderDetail { try JSONDecoder().decode(OrderDetail.self, from: try await send("auftrag", "GET", query: [URLQueryItem(name: "id", value: id)])) }
-    /// `what`: freigeben, aendern, antworten oder anhalten.
+    /// `what`: freigeben, verwerfen, aendern, antworten oder anhalten.
     func decide(_ what: String, _ id: String, state: String = "", text: String = "") async throws -> String { try JSONDecoder().decode(Answer.self, from: try await send(what, "POST", body: json(["id": id, "stand": state, "text": text]))).text }
     func pause(_ on: Bool) async throws { _ = try await send("pause", "POST", body: json(["an": on])) }
     func stop() async throws -> String { try JSONDecoder().decode(Answer.self, from: try await send("stopp", "POST", body: json([:]))).text }

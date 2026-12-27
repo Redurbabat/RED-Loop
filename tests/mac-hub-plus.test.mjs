@@ -34,7 +34,7 @@ function fake(t, dir, tools) {
 }
 
 test('Zwei Projekte laufen gleichzeitig, im selben Projekt läuft nur ein Auftrag', async t => {
-  let open = 0, most = 0; const {hub, p, dir} = await setup(t, async (id, o) => { most = Math.max(most, ++open); await new Promise(r => setTimeout(r, 80)); open--; return good(id, o); });
+  let open = 0, most = 0; const {hub, p, dir} = await setup(t, async (id, o) => { most = Math.max(most, ++open); for (let i = 0; i < 8 || (most < 2 && i < 500); i++) await new Promise(r => setTimeout(r, 10)); open--; return good(id, o); });
   const q = await hub.addProject({path: app(dir, 'zwei')}), a = await hub.addTask({text: 'a', project: p.id}), b = await hub.addTask({text: 'b', project: p.id}), c = await hub.addTask({text: 'c', project: q.id});
   assert.deepEqual([...hub.running.keys()], [a.id, c.id]); assert.equal(hub.snapshot().running.length, 2);
   await hub.stop(c.id); assert.equal(hub.task(c.id).status, 'gestoppt'); assert.ok(hub.running.has(a.id), 'Stopp trifft nur einen');
