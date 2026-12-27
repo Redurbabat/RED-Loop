@@ -113,7 +113,11 @@ export async function walk(browser, start, {signal, log = () => {}, maxClicks = 
     for (const item of await page.run('__red.measure(false)')) add(item.what, item.level); for (const item of await page.run('__red.access()')) add(item.what, item.level); await shoot(`Seite ${where}`, null, 1200);
     photos.push({name: `${where}, Computer`, data: await page.photo()}); await page.size(390, 844, 2, true); await page.calm(200, 1500);
     for (const item of await page.run('__red.measure(true)')) add(item.what, item.level, `${where} am Handy`);
-    photos.push({name: `${where}, Handy`, data: await page.photo()}); await page.size(1280, 800); await load(url); await keys(); await forms(url); where = label(url); await load(url);
+    photos.push({name: `${where}, Handy`, data: await page.photo()}); await page.size(1280, 800);
+    // Hat die App ein dunkles Aussehen, muss man auch dort alles lesen können.
+    const paint = `(() => { const r = [document.documentElement, document.body].map(e => getComputedStyle(e)); return r.map(s => s.backgroundColor + s.color).join(); })()`, light = await page.run(paint); await page.ask('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: 'dark'}]}); await page.calm(150, 1200);
+    if (await page.run(paint) !== light) { for (const item of await page.run('__red.access()')) if (/Kontrast/.test(item.what)) add(item.what, item.level, `${where}, dunkel`); if (n < 3) photos.push({name: `${where}, dunkel`, data: await page.photo()}); } await page.ask('Emulation.setEmulatedMedia', {features: []});
+    await load(url); await keys(); await forms(url); where = label(url); await load(url);
     const queue = (await page.run('__red.items()')).map(x => ({...x, via: []}));
     for (let q = 0; q < queue.length && ok(); q++) {
       const x = queue[q], name = x.label || x.tag.toLowerCase(), id = x.key; if (done.has(id)) continue; done.add(id); if (x.current) continue;

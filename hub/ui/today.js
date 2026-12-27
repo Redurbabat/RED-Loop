@@ -5,10 +5,15 @@ export function wipe({h}, a, b, name) {
 }
 /** Zuerst, was es heisst und was hilft. Die genaue Meldung bleibt darunter. */
 export function trouble(h, t) { return t.plain ? h('div', {className: 'problem plain-error'}, h('p', {}, h('strong', {}, t.plain.what)), h('p', {}, t.plain.help), h('details', {}, h('summary', {}, 'Genaue Meldung'), h('p', {className: 'hint'}, t.error))) : h('p', {className: 'problem'}, t.error); }
+/** Vor der Freigabe: was geprüft ist und was nicht. Rot heisst: zuerst ansehen. */
+export function preflight(h, t, files) {
+  const lines = files.reduce((n, f) => n + (f.plus ?? 0) + (f.minus ?? 0), 0), list = [t.tested === true ? ['ok', 'Tests bestanden'] : t.tested === false ? ['bad', 'Tests sind rot'] : ['warn', 'Nicht getestet'], t.secrets?.length ? ['bad', 'Vielleicht steht ein Schlüssel oder Passwort drin'] : ['ok', 'Kein Schlüssel oder Passwort gefunden'], t.deleted ? ['bad', `Löscht ${t.deleted.n} von ${t.deleted.all} Dateien`] : null, t.touchy?.length ? ['warn', `Heikle Dateien geändert: ${t.touchy.length}`] : ['ok', 'Keine heiklen Dateien'], files.length > 0 && [lines > 800 || files.length > 25 ? 'warn' : 'ok', `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} geändert${lines > 800 || files.length > 25 ? '. Das ist viel, schau genau hin' : ''}`], t.second ? [/^\W*LIEBER NICHT/.test(t.second.text) ? 'bad' : /^\W*NACHBESSERN/.test(t.second.text) ? 'warn' : 'ok', 'Zweite Meinung ist da'] : null].filter(Boolean), worst = list.some(x => x[0] === 'bad') ? 'bad' : list.some(x => x[0] === 'warn') ? 'warn' : 'ok';
+  return h('section', {className: 'preflight', 'data-t': worst}, h('h2', {}, {ok: 'Bereit zum Freigeben', warn: 'Vor der Freigabe ansehen', bad: 'Achtung vor der Freigabe'}[worst]), h('ul', {}, list.map(([tone, text]) => h('li', {}, h('span', {className: 'lamp', 'data-t': tone}, text)))));
+}
 /** Zeichen und Farbe eines Projekts. Ohne eigenes Zeichen der erste Buchstabe. */
 export function badge(h, p) { return h('span', {className: 'badge', 'data-c': p?.tint || null, 'aria-hidden': 'true'}, p?.sign || (p?.name ?? '?').slice(0, 1).toUpperCase()); }
 export function createToday(ctx) {
-  const {h, api, act, toast, rich, took, showTask, projectName, now, printOut, everyday} = ctx, shot = (t, when, n) => `/api/tasks/${t.id}/shot?when=${when}&n=${n}&v=${t.v}`;
+  const {h, api, act, toast, rich, took, showTask, projectName, now, printOut, everyday, confirmed} = ctx, shot = (t, when, n) => `/api/tasks/${t.id}/shot?when=${when}&n=${n}&v=${t.v}`;
   const pictures = t => { const both = t.after.findIndex(n => t.before.includes(n)); return both >= 0 ? wipe(ctx, shot(t, 'vorher', t.before.indexOf(t.after[both])), shot(t, 'nachher', both), t.after[both]) : t.after.length > 0 && h('img', {className: 'shot', src: shot(t, 'nachher', 0), alt: t.after[0] || 'Bild', loading: 'lazy'}); };
   const TEST = {true: 'Tests grün', false: 'Tests rot'}, card = (t, open = false) => h('li', {className: 'result', 'data-s': t.status}, h('div', {className: 'head'}, h('div', {}, h('h3', {}, t.title), h('p', {className: 'hint'}, [projectName(t.project), TEST[t.tested], t.ms > 0 && took(t.ms)].filter(Boolean).join(' · '))), h('button', {'aria-label': `${t.title} ansehen`, onclick: () => showTask(t.id)}, t.status === 'freigabe' ? 'Freigeben' : t.status === 'frage' ? 'Antworten' : 'Ansehen')), t.error && trouble(h, t), pictures(t), t.what && h('details', {open}, h('summary', {}, 'Was gemacht wurde'), rich(t.what)), t.idea && !now().boot.guest && liking(t));
   /** Der nächste Dauerlauf liest das und richtet sich danach. */
@@ -27,6 +32,12 @@ export function createToday(ctx) {
   }
   function printDay(d, name) { const list = (title, items) => items.length ? [h('h2', {}, title), h('ul', {}, items.map(t => h('li', {}, `${t.title} (${projectName(t.project)})${t.plain ? `: ${t.plain.what}` : t.error ? `: ${t.error}` : ''}`)))] : []; printOut([h('h1', {}, `RED Loop, ${new Date(d.from).toLocaleDateString('de-CH', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})}`), ...list('Braucht dich', d.waits), ...list('Nicht geschafft', d.bad), ...list('Fertig', d.done), week(d.weeks)].filter(Boolean), `RED Loop ${name}`); }
 
+  /** Alles, was heute freigegeben wurde, auf einmal zurücknehmen. */
+  const turnBack = list => h('div', {className: 'row turn-back'}, h('button', {onclick: act(async () => {
+    if (!await confirmed(`${list.length === 1 ? 'Die Freigabe' : `Alle ${list.length} Freigaben`} von heute zurücknehmen? ${list.slice(0, 5).map(t => `«${t.title.slice(0, 60)}»`).join(', ')}${list.length > 5 ? ' und weitere' : ''}. Was schon übernommen ist, nimmt ein neuer Auftrag zurück, und den gibst du frei.`, 'Zurücknehmen')) return;
+    const r = await api('POST', 'heute/zurueck', {ids: list.map(t => t.id)}); toast([r.back && `${r.back} zurückgenommen`, r.later && `${r.later} als neuer Auftrag angelegt`, r.failed.length && `${r.failed.length} ging nicht: ${r.failed[0].error}`].filter(Boolean).join('. ')); seen = ''; await show(true);
+  })}, list.length === 1 ? 'Freigabe von heute zurücknehmen' : `Alle ${list.length} Freigaben von heute zurücknehmen`));
+
   // ---- Heute
   const root = h('div', {className: 'stack', hidden: true}); let back = 0, seen = '', timer;
   const number = (n, label, tone) => h('div', {'data-t': n ? tone : null}, h('strong', {}, String(n)), h('span', {}, label));
@@ -37,7 +48,7 @@ export function createToday(ctx) {
       root.replaceChildren(...[h('div', {className: 'day-nav'}, h('button', {'aria-label': 'Tag davor', onclick: go(1)}, '‹'), h('h2', {}, back === 0 ? 'Heute' : back === 1 ? 'Gestern' : new Date(d.from).toLocaleDateString('de-CH', {weekday: 'long', day: 'numeric', month: 'long'})), h('button', {'aria-label': 'Tag danach', disabled: back === 0, onclick: go(-1)}, '›'), d.done.length + d.waits.length + d.bad.length > 0 && h('button', {className: 'print', onclick: () => printDay(d, back === 0 ? 'Heute' : 'Tag')}, 'Drucken')),
         h('div', {className: 'numbers'}, number(d.done.length, 'fertig', 'good'), number(d.waits.length, d.waits.length === 1 ? 'wartet auf dich' : 'warten auf dich', 'warn'), number(d.bad.length, 'Fehler', 'bad'), number(d.open, 'offen')),
         steps(d.next), timeline(d.line, d.from + 25 * 3_600_000), total > 0 && h('p', {className: 'hint'}, `KI-Arbeit: ${took(total)}. ${d.work.map(x => `${now().boot.engines[x.engine]?.label ?? x.engine} ${took(x.ms)}`).join(', ')}.${d.tests.all ? ` Tests: ${d.tests.good} von ${d.tests.all} grün.` : ''}`),
-        list('Braucht dich', d.waits), list('Nicht geschafft', d.bad), list('Fertig', d.done), week(d.weeks), back === 0 && !now().boot.guest && everyday.reminders(d.reminders, async () => { seen = ''; await show(true); }), !d.done.length && !d.waits.length && !d.bad.length && h('p', {className: 'hint'}, d.open ? 'Es läuft noch etwas. Fertig ist noch nichts.' : 'An diesem Tag ist nichts passiert.')].filter(Boolean));
+        list('Braucht dich', d.waits), list('Nicht geschafft', d.bad), list('Fertig', d.done), back === 0 && d.back.length > 0 && !now().boot.guest && turnBack(d.back), week(d.weeks), back === 0 && !now().boot.guest && everyday.reminders(d.reminders, async () => { seen = ''; await show(true); }), !d.done.length && !d.waits.length && !d.bad.length && h('p', {className: 'hint'}, d.open ? 'Es läuft noch etwas. Fertig ist noch nichts.' : 'An diesem Tag ist nichts passiert.')].filter(Boolean));
     } catch (error) { toast(error.message); }
   }
 

@@ -437,6 +437,19 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
 - **Hilfe:** Das Fragezeichen oben erklärt die Seite, auf der du bist. Am Handy steht es unter «Mehr», dort ist auch der Not-Stopp.
 - **Aussehen:** Acht Farben und vier Hintergründe, pro Gerät.
 
+## Ordnung am Whiteboard, Note und Prüfliste
+
+- **Karten ordnen:** Unter «Mehr». Von links nach rechts nach dem Ablauf, Bereiche bleiben zusammen. Mit mehreren gewählten Karten ordnet
+  RED Loop nur diese. Freihand-Zeichnungen bleiben, wo sie sind. «Rückgängig» stellt alles wieder her.
+- **Einklappen:** Der Pfeil auf einer KI-Karte lässt nur Auftrag und Stand stehen. Unter «Mehr» geht es für alle zusammen.
+- **Auf der Karte:** Wie lange die KI gearbeitet hat, bei einem Fehler der Grund in einfachen Worten und «Beheben». Eine gewählte Karte öffnet
+  ihr Gespräch. In den Vorlagen gibt es zwei Abläufe für Redion, und eine neue Tafel kannst du auch sprechen, wenn der Browser das kann.
+- **Note:** Auf der Projektseite, 1 bis 6, 6 ist die beste. Tests zählen dreifach, Aufträge der letzten 30 Tage doppelt, dazu doppelter Code,
+  schwierige Funktionen und gemessene Testabdeckung. Was noch nicht gemessen ist, zählt nicht und steht darunter.
+- **Vor der Freigabe:** Tests, Schlüssel, gelöschte und heikle Dateien und die Grösse der Änderung auf einen Blick.
+- **Heute zurücknehmen:** Unter «Heute» für alle Freigaben des Tages. Was schon übernommen ist, wird zu einem neuen Auftrag, den du freigibst.
+- **Durchklicken:** Hat die App ein dunkles Aussehen, wird auch dort die Lesbarkeit gemessen.
+
 ## Update und Symbol neben der Uhr
 
 - **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.

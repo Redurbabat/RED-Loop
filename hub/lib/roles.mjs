@@ -103,6 +103,7 @@ export const SKILLS = [
   {kind: 'translate', name: 'Französisch und Italienisch', does: 'Alle Texte der App, danach auf Lücken geprüft', text: 'Französisch, Italienisch'},
   {kind: 'paint', name: 'Stimmungsbild', does: 'Mit Draw Things oder Forge auf deinem Rechner', text: 'Male ein ruhiges Bild ohne Text, passend zu den Farben dieser App.\n\nMotiv: '},
   {kind: 'research', name: 'Projekt erklären', does: 'Aufbau und wichtigste Dateien', text: 'Erkläre den Aufbau dieses Projekts: wichtigste Teile, wie sie zusammenhängen, wo man anfängt.'},
+  {kind: 'build', name: 'Rechtschreibung prüfen', does: 'Tippfehler in allen sichtbaren Texten', text: 'Lies alle Texte, die man in der App sieht, und berichtige Tippfehler, falsche Umlaute, falsche Einzahl oder Mehrzahl und uneinheitliche Wörter für dasselbe. Ändere keinen Sinn, keine Namen von Variablen und keine Platzhalter. Zähle am Schluss jede Änderung auf.\n\nSprache oder Bereich: '},
   {kind: 'research', name: 'Sicherheit prüfen', does: 'Risiken finden, nach Schwere geordnet', text: 'Suche Sicherheitsrisiken in diesem Projekt. Ordne sie nach Schwere und nenne Datei, Zeile und Lösung.'},
   {kind: 'research', name: 'Nächste Schritte', does: 'Die drei lohnendsten Verbesserungen', text: 'Nenne die drei Verbesserungen mit dem grössten Nutzen für dieses Projekt, je mit Begründung und Aufwand.'},
 ];
