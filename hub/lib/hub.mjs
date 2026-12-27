@@ -26,6 +26,7 @@ import {parseQuestions, smart, tooBig} from './smart.mjs';
 import {studio} from './studio.mjs';
 import {bench} from './bench.mjs';
 import {setup} from './setup.mjs';
+import {account} from './account.mjs';
 import {guard, readRights} from './guard.mjs';
 import {winBox} from './winbox.mjs';
 import {craft} from './craft.mjs';
@@ -803,6 +804,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, shift, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

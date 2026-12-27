@@ -15,7 +15,7 @@ export async function run(command, args, options = {}, start = once) {
 }
 
 /** Startet ein Programm in eigener Prozessgruppe, damit Stopp auch Unterprozesse trifft. Wirft nie. */
-function once(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, onLine, maxOutput = 2_000_000} = {}) {
+function once(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, onLine, onInput, maxOutput = 2_000_000} = {}) {
   return new Promise(resolve => {
     let out = '', rest = '', reason = null, timer, hard;
     let child; const start = launch(command, args, env);
@@ -43,7 +43,7 @@ function once(command, args, {cwd, env = process.env, input, signal, timeout = 6
     child.stdout.setEncoding('utf8').on('data', take);
     child.stderr.setEncoding('utf8').on('data', take);
     child.stdin.on('error', () => {});
-    child.stdin.end(input ?? '');
+    if (onInput) onInput(text => { if (child.stdin.writable) child.stdin.write(text); }); else child.stdin.end(input ?? '');
     timer = setTimeout(() => stop('timeout'), timeout);
     if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, {once: true});
   });

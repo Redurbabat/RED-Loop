@@ -514,6 +514,10 @@ Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `
 - **Nach dem Ruhezustand** geht ein abgebrochener Auftrag von selbst weiter.
 - **Gibt es unter Windows nicht:** Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
 
+## Claude Pro und Claude Max anmelden
+
+Unter «Agenten», Abschnitt «Konten», «Anmelden» drücken. Es braucht kein Terminal-Fenster: Der Browser öffnet die Seite von Claude, danach zeigt RED Loop, welches Konto angemeldet ist. Ist dort noch das andere Konto offen, den Link kopieren, in einem privaten Fenster öffnen und den Code von der Seite einfügen. Sind Pro und Max dasselbe Konto, warnt RED Loop. Dein Passwort sieht nur die Seite von Claude, die Anmeldung speichert Claude Code in seinem eigenen Ordner.
+
 ## Dauerlauf: bis zu einer Uhrzeit selbständig arbeiten
 
 Unter «Vorlagen», Abschnitt «Automationen», «Dauerlauf» einrichten. Du wählst Projekt, Auftragsdatei (Markdown), Start-Branch und Endzeit.

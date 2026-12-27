@@ -1,5 +1,5 @@
 /** Geführte Einrichtung und Knöpfe zum Installieren. Beide benutzen dieselbe Prüfliste wie der Einrichtungs-Check. */
-export function createSetup(dialog, {h, api, act, toast, addProject, now, confirmed}) {
+export function createSetup(dialog, {h, api, act, toast, addProject, now, confirmed, account}) {
   let poll = 0;
   /** Zeigt den Stand einer Installation und ruft danach `done` auf. */
   async function watch(box, done) {
@@ -12,7 +12,7 @@ export function createSetup(dialog, {h, api, act, toast, addProject, now, confir
     if (x.ok) return null; const box = h('div', {className: 'fixing'});
     if (x.form === 'git') return h('form', {className: 'fixing stack', onsubmit: act(async f => { await api('POST', 'setup/git', {name: f.elements.name.value, mail: f.elements.mail.value}); toast('Gespeichert'); await again(); })}, h('label', {}, 'Dein Name', h('input', {name: 'name', required: true, maxLength: 100, autocomplete: 'name'})), h('label', {}, 'E-Mail', h('input', {name: 'mail', type: 'email', required: true, autocomplete: 'email'})), h('p', {className: 'hint'}, 'Beides steht in jeder gespeicherten Änderung, auch auf GitHub.'), h('div', {className: 'row'}, h('button', {}, 'Speichern')));
     if (x.install) box.append(h('button', {type: 'button', 'aria-label': `${x.label} installieren`, onclick: act(async () => { if (!await confirmed(`${x.label} jetzt auf dem Rechner installieren, auf dem RED Loop läuft?${x.command ? ` Ausgeführt wird: ${x.command}` : ''}`, 'Installieren')) return; await api('POST', 'setup/install', {id: x.install}); await watch(box, again); })}, 'Installieren'));
-    else if (x.login) box.append(h('button', {type: 'button', 'aria-label': `Bei ${x.label} anmelden`, onclick: act(async () => { await api('POST', 'setup/login', {id: x.login}); box.replaceChildren(h('p', {className: 'hint', role: 'status'}, 'Ein Fenster hat sich auf dem Rechner geöffnet. Melde dich dort an.'), h('div', {className: 'row'}, h('button', {type: 'button', onclick: act(again)}, 'Ich bin angemeldet'))); })}, 'Anmelden'));
+    else if (x.login) box.append(h('button', {type: 'button', 'aria-label': `Bei ${x.label} anmelden`, onclick: act(async () => { if (x.login.startsWith('claude')) await account().open(x.login); else await api('POST', 'setup/login', {id: x.login}); box.replaceChildren(h('p', {className: 'hint', role: 'status'}, x.login.startsWith('claude') ? 'Melde dich im geöffneten Fenster an.' : 'Ein Fenster hat sich auf dem Rechner geöffnet. Melde dich dort an.'), h('div', {className: 'row'}, h('button', {type: 'button', onclick: act(again)}, 'Ich bin angemeldet'))); })}, 'Anmelden'));
     return box.children.length ? box : null;
   }
 

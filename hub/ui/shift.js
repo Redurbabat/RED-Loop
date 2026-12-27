@@ -1,5 +1,5 @@
 /** Dauerlauf: Formular in den Vorlagen und Karte auf der Übersicht. */
-export function createShift({h, api, act, toast, confirmed, now, showTask, clock}) {
+export function createShift({h, api, act, toast, confirmed, now, showTask, clock, account}) {
   const box = document.querySelector('#shift-box'), card = document.querySelector('#shift-card'), two = n => String(n).padStart(2, '0');
   const field = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
   const next = (hour, minute, from = new Date()) => { const d = new Date(from); d.setHours(hour, minute, 0, 0); if (d <= from) d.setDate(d.getDate() + 1); return d; };
@@ -24,6 +24,8 @@ export function createShift({h, api, act, toast, confirmed, now, showTask, clock
       h('div', {className: 'pair'}, h('label', {}, 'Claude Max ab', h('input', {name: 'max', type: 'datetime-local', value: field(max)})), h('label', {}, 'Ende', h('input', {name: 'until', type: 'datetime-local', required: true, value: field(next(14, 0, max))}))),
       h('ul', {className: 'plain hint'}, ['Zuerst arbeitet Codex, dazu Claude Pro. Ab der gewählten Zeit arbeitet Claude Max statt Claude Pro.', 'Hat eine KI unter 10 % frei, übernimmt der andere Anbieter. Sind beide knapp, wartet der Dauerlauf.', 'Jeder Auftrag wird von der anderen KI kontrolliert und getestet. Nichts kommt ohne deine Freigabe auf GitHub.'].map(x => h('li', {}, x))),
       h('div', {className: 'row end'}, h('button', {className: 'primary'}, 'Dauerlauf starten')));
+    const open = state.engines.filter(e => ['codex', 'claude-pro', 'claude-max'].includes(e.id) && e.ready === false).map(e => e.id);
+    if (open.length) form.prepend(h('section', {}, h('h2', {}, 'Noch nicht bereit'), account.list(open)));
     box.replaceChildren(h('div', {className: 'head'}, h('h1', {id: 'shift-title'}, 'Dauerlauf'), h('button', {type: 'button', onclick: () => box.close()}, 'Schliessen')), form); box.showModal();
   }
   function draw() {
