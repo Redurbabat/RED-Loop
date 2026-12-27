@@ -61,6 +61,8 @@ export async function walkDesk({desk, start, signal, log = () => {}, most = 40, 
       if (!fresh || via.length) now = await open(); let lost = false; for (const step of via) { const at = now.findIndex(x => id(x) === step); if (at < 0) { lost = true; break; } await desk.press(at); await wait(rest); now = await desk.look(); } const at = lost ? -1 : now.findIndex(x => id(x) === id(n)); if (at < 0) { fresh = false; continue; }
       const before = sight(now); log(`Drückt «${name}»`); await desk.press(at).catch(() => {}); clicks++; await wait(rest); if (!await desk.alive()) { add('schlimm', `Das Programm stürzt ab oder schliesst sich nach «${name}»`, via.length ? 'Weiter innen' : 'Start'); fresh = false; continue; }
       let after; try { after = await desk.look(); if (sight(after) === before) { await wait(rest * 2); after = await desk.look(); } } catch (error) { if (signal?.aborted) break; add('schlimm', `Nach «${name}» antwortet das Programm nicht mehr`, 'Start'); log(error.message); fresh = false; continue; }
+      // Auf einem langsamen Rechner kommt der Absturz erst jetzt an. Ein leeres Fenster ist darum keine neue Ansicht.
+      if (!after.length && !await desk.alive()) { add('schlimm', `Das Programm stürzt ab oder schliesst sich nach «${name}»`, via.length ? 'Weiter innen' : 'Start'); fresh = false; continue; }
       if (sight(after) === before) { add('stört', `«${name}» tut nichts Sichtbares`, via.length ? 'Weiter innen' : 'Start'); fresh = !via.length; } else { await judge(after, `Nach «${name}»`, via.length < 2 ? [...via, id(n)] : via); fresh = false; }
     }
   } finally { await desk.stop(); }

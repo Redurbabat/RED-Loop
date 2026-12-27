@@ -23,6 +23,14 @@ test('Programm durchklicken: findet tote Knöpfe, Abstürze und Namenlose, läss
   await hub.updateProject(p.id, {desk: '../fremd.exe'}); const b = await hub.addTask({project: p.id, kind: 'walk', text: ''}); await settle(hub, b.id, 'fehler'); assert.match(hub.task(b.id).error, /muss im Projekt liegen/);
 });
 
+test('Programm durchklicken: ein Absturz mit Verspätung zählt auch', async () => {
+  // Auf einem langsamen Rechner lebt das Programm direkt nach dem Klick noch. Beim ersten oder zweiten Hinsehen ist das Fenster weg.
+  for (const gone of [0, 1]) {
+    const f = fake(), {desk} = f, {press, look, alive} = desk; let left = Infinity; desk.press = async i => { const x = (await look())[i]; if (x.label === 'Bruch') { left = gone; return; } return press(i); }; desk.look = async () => { if (--left < 0) return []; return look(); }; desk.alive = async () => left >= 0 && alive(); const stop = desk.stop; desk.stop = async () => { left = Infinity; return stop(); };
+    const r = await walkDesk({desk, start: async () => {}, rest: 1}), said = r.found.map(x => x.what).join('\n'); assert.match(said, /stürzt ab .*«Bruch»/); assert.doesNotMatch(said, /«Zählen»/);
+  }
+});
+
 test('Ruhezustand: ein abgebrochener Schritt läuft einmal neu', async t => {
   let times = 0; const {hub, p} = await setup(t, async (e, o) => { if (!/Umsetzungsplan/.test(o.prompt)) return good(e, o); if (++times === 1) hub.pulse(1000 + 3_600_000); if (times < 3) throw new Error('Verbindung weg'); return good(e, o); });
   assert.equal(hub.pulse(1000), false); assert.equal(hub.pulse(21_000), false); hub.pulseAt = 1000; const real = Date.now; Object.defineProperty(hub, 'wokeAt', {get() { return this.woken ? this.woken : 0; }, set() { this.woken = real(); }, configurable: true});
