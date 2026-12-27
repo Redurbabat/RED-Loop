@@ -1,4 +1,7 @@
 import {codexApps, openApp} from './apps.mjs';
+import {access} from 'node:fs/promises';
+import {homedir, totalmem} from 'node:os';
+import path from 'node:path';
 import {run} from './exec.mjs';
 import {expandHome} from './store.mjs';
 
@@ -6,7 +9,9 @@ export const ENGINES = {
   'claude-max': {label: 'Claude Max 5x', kind: 'claude'},
   'claude-pro': {label: 'Claude Pro', kind: 'claude'},
   codex:        {label: 'Codex', kind: 'codex'},
+  gemini:       {label: 'Gemini', kind: 'gemini', extra: true},
   ollama:       {label: 'Ollama', kind: 'ollama', readOnly: true},
+  lmstudio:     {label: 'LM Studio', kind: 'lmstudio', readOnly: true, extra: true},
 };
 /** Ollama läuft hier oder auf dem zweiten Rechner. */
 export const ollamaAt = config => config.partner?.ollama && config.partner.url ? {url: `${config.partner.url}/partner/ollama`, headers: {authorization: `Bearer ${config.partner.key}`}, away: config.partner.name} : {url: process.env.RED_LOOP_OLLAMA || 'http://127.0.0.1:11434', headers: {}, away: null};
@@ -16,35 +21,49 @@ const LIMIT_TEXT = /usage limit|hit your .{0,30}limit|limit reached|rate.?limit|
 /** API-Schlüssel entfernen: es sollen die Abos laufen, nicht unbemerkt eine Abrechnung pro Token. */
 export function engineEnv(id, config, source = process.env) {
   const env = {...source};
-  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; delete env.OPENAI_API_KEY; delete env.CODEX_API_KEY;
+  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; delete env.OPENAI_API_KEY; delete env.CODEX_API_KEY; delete env.GEMINI_API_KEY; delete env.GOOGLE_API_KEY;
   if (id === 'claude-pro') { delete env.CLAUDE_CODE_OAUTH_TOKEN; env.CLAUDE_CONFIG_DIR = expandHome(config.claudeProDir); }
   return env;
 }
 
+const EMBED = /embed|bge|minilm/i;
+export const lmUrl = config => config.lmUrl || 'http://127.0.0.1:1234';
+/** Das grösste Modell, das bequem in den Speicher passt, zuerst. Was zu gross ist, kommt danach, reine Such-Modelle zuletzt. */
+export function bySize(models, ram = totalmem()) { const rank = m => EMBED.test(m.name) ? 2 : (m.size ?? 0) * 1.25 > ram * .65 ? 1 : 0; return [...models].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (a.size ?? 0) - (b.size ?? 0) : (b.size ?? 0) - (a.size ?? 0))).map(m => m.name); }
 export async function probe(id, config) {
   const {kind} = ENGINES[id];
   if (kind === 'ollama') {
     try {
       const {url, headers, away} = ollamaAt(config), response = await fetch(`${url}/api/tags`, {headers, signal: AbortSignal.timeout(away ? 8000 : 2500), redirect: 'error'});
-      const models = ((await response.json()).models ?? []).map(m => m.name);
+      const models = bySize((await response.json()).models ?? []);
       return models.length ? {ready: true, note: `${config.ollamaModel || models[0]}${away ? ` auf ${away}` : ''}`, models} : {ready: false, note: 'Kein Modell geladen'};
+    } catch { return {ready: false, note: 'Läuft nicht'}; }
+  }
+  if (kind === 'lmstudio') {
+    try {
+      const response = await fetch(`${lmUrl(config)}/v1/models`, {signal: AbortSignal.timeout(2500), redirect: 'error'}), models = ((await response.json()).data ?? []).map(m => m.id).filter(m => !EMBED.test(m));
+      return models.length ? {ready: true, note: config.lmModel || models[0], models} : {ready: false, note: 'Kein Modell geladen'};
     } catch { return {ready: false, note: 'Läuft nicht'}; }
   }
   const env = engineEnv(id, config);
   const version = await run(kind, ['--version'], {env, timeout: 15_000});
   if (version.reason === 'start') return {ready: false, note: 'Nicht installiert'};
+  // Gemini hat keinen Befehl für den Stand der Anmeldung. Die Datei entsteht beim Anmelden mit Google.
+  if (kind === 'gemini') return await access(path.join(process.env.GEMINI_CLI_HOME || homedir(), '.gemini', 'oauth_creds.json')).then(() => ({ready: true, note: 'Bereit'}), () => ({ready: false, note: 'Nicht angemeldet'}));
   const login = await run(kind, kind === 'claude' ? ['auth', 'status'] : ['login', 'status'], {env, timeout: 15_000});
   if (login.code !== 0 || /"loggedIn":\s*false/.test(login.out)) return {ready: false, note: 'Nicht angemeldet'};
   return {ready: true, note: 'Bereit'};
 }
 
-export function claudeArgs({write, web, mcp = null}) {
+export function claudeArgs({write, web, mcp = null, model = null}) {
   // Kein Bash: Tests führt der Server aus, die KI darf nur Dateien im Arbeitsordner ändern.
   const tools = write ? 'Read,Glob,Grep,Edit,Write' : web ? 'Read,Glob,Grep,WebSearch' : 'Read,Glob,Grep';
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
-    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', '--no-session-persistence', '--tools', tools];
+    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', '--no-session-persistence', ...(model ? ['--model', model] : []), '--tools', tools];
 }
-export const codexArgs = ({write, images = [], extra = []}) => ['exec', '--json', ...extra, '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), '-'];
+/** Ohne Freigabe von Hand lehnt Gemini Befehle ab. `auto_edit` erlaubt nur Änderungen an Dateien. */
+export const geminiArgs = ({write, model = null}) => ['--output-format', 'stream-json', '--approval-mode', write ? 'auto_edit' : 'default', ...(model ? ['--model', model] : [])];
+export const codexArgs = ({write, images = [], extra = [], model = null}) => ['exec', '--json', ...(model ? ['--model', model] : []), ...extra, '--sandbox', write ? 'workspace-write' : 'read-only', ...(write ? [] : ['--skip-git-repo-check']), ...images.map(f => `--image=${f}`), '-'];
 
 const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
 
@@ -54,7 +73,12 @@ export function createParser(kind, onActivity = () => {}) {
   const line = raw => {
     let event; try { event = JSON.parse(raw); } catch { return; }
     if (!event || typeof event !== 'object') return;
-    if (kind === 'claude') {
+    if (kind === 'gemini') {
+      if (event.type === 'message' && event.role === 'assistant' && typeof event.content === 'string') { result.text = event.delta ? result.text + event.content : event.content; if (!event.delta) onActivity(short(event.content)); }
+      if (event.type === 'tool_use') { result.text = ''; onActivity(`${event.tool_name} ${short(event.parameters?.file_path ?? event.parameters?.pattern ?? '')}`); }
+      if (event.type === 'error' && event.severity !== 'warning') result.error = short(event.message);
+      if (event.type === 'result') { result.done = event.status === 'success'; if (!result.done) result.error = short(event.error?.message ?? event.status); }
+    } else if (kind === 'claude') {
       if (event.type === 'assistant') for (const part of event.message?.content ?? []) {
         if (part.type === 'text') onActivity(short(part.text));
         if (part.type === 'tool_use') onActivity(`${part.name} ${short(part.input?.file_path ?? part.input?.pattern ?? part.input?.query ?? '')}`);
@@ -82,13 +106,14 @@ export function createParser(kind, onActivity = () => {}) {
   return {line, result};
 }
 
-export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, signal, onActivity}) {
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, signal, onActivity}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
+  if (engine.kind === 'lmstudio') return runLmStudio({config, prompt, model, signal}); if (engine.kind === 'ollama' && model) config = {...config, ollamaModel: model};
   if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
   const parser = createParser(engine.kind, onActivity), more = engine.kind === 'codex' && mcp?.list ? codexApps(mcp.list) : null; if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
-  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp}) : codexArgs({write, images, extra: more?.args});
-  const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env}, input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
+  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images, extra: more?.args, model});
+  const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};
   if (done.reason === 'timeout') return {ok: false, error: 'Zeitlimit von 45 Minuten erreicht', usage};
@@ -97,6 +122,16 @@ export async function runEngine(id, {config, prompt, cwd, write = false, web = f
   const message = error || short(done.out.slice(-300)) || `Beendet mit Code ${done.code}`;
   if (usage?.status === 'rejected' || LIMIT_TEXT.test(message)) return {ok: false, limit: {resetsAt: usage?.resetsAt ?? null}, error: message, usage};
   return {ok: false, error: message, usage};
+}
+
+/** LM Studio und andere Programme mit derselben Schnittstelle. Nur auf diesem Rechner. */
+async function runLmStudio({config, prompt, model, signal}) {
+  try {
+    model ||= config.lmModel || (await probe('lmstudio', config)).models?.[0]; if (!model) return {ok: false, error: 'LM Studio läuft nicht oder hat kein Modell'};
+    const response = await fetch(`${lmUrl(config)}/v1/chat/completions`, {method: 'POST', redirect: 'error', headers: {'content-type': 'application/json'}, body: JSON.stringify({model, stream: true, messages: [{role: 'user', content: prompt}]}), signal: AbortSignal.any([AbortSignal.timeout(STEP_TIMEOUT), ...(signal ? [signal] : [])])}); if (!response.ok) return {ok: false, error: `LM Studio antwortet mit ${response.status}`};
+    let text = '', rest = ''; for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) { const lines = (rest + chunk).split('\n'); rest = lines.pop(); for (const line of lines) { const data = line.replace(/^data:\s*/, '').trim(); if (!data || data === '[DONE]' || !line.startsWith('data:')) continue; const part = JSON.parse(data); if (part.error) return {ok: false, error: short(part.error.message ?? part.error)}; text += part.choices?.[0]?.delta?.content ?? ''; } }
+    text = text.replace(/<think>[^]*?<\/think>/g, ''); return text.trim() ? {ok: true, text} : {ok: false, error: 'Leere Antwort'};
+  } catch (error) { return signal?.aborted ? {ok: false, stopped: true} : {ok: false, error: `LM Studio: ${error.message}`}; }
 }
 
 async function runOllama({config, prompt, signal}) {

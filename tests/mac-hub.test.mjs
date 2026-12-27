@@ -128,7 +128,7 @@ test('Ereigniszeilen von Claude und Codex werden gelesen, Unbekanntes ignoriert'
 
 test('Chat antwortet nur lesend, nennt die KI und weicht aus, wenn Ollama fehlt', async t => {
   const seen = []; const {hub, p, root} = await setup(t, async (id, o) => { seen.push({id, ...o}); return {ok: true, text: 'Zwei Aufträge.'}; });
-  for (const e of Object.values(hub.engines)) e.ready = true; hub.engines.ollama.ready = false;
+  for (const e of Object.values(hub.engines)) e.ready = true; hub.engines.ollama.ready = hub.engines.lmstudio.ready = false;
   await hub.chat('Was läuft?', p.id); assert.equal(seen[0].id, 'claude-max'); assert.ok(!seen[0].write); assert.equal(seen[0].cwd, root);
   assert.deepEqual(hub.snapshot().chat.map(m => m.who), ['user', 'ai']); assert.equal(hub.snapshot().chat[1].engine, 'Claude Max 5x');
   for (const e of Object.values(hub.engines)) e.ready = false; await hub.chat('Und jetzt?'); assert.equal(hub.snapshot().chat.at(-1).who, 'error'); assert.equal(hub.snapshot().thinking, false);

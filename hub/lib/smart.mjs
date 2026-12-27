@@ -47,6 +47,7 @@ export const smart = {
 
   /** Bestes Zeugnis für diese Art, sonst wer mehr frei hat. Ein Auftrag bleibt bei seiner KI, solange sie kann. */
   choose(task, role) {
+    if (role === 'guardian') { const first = ENGINES[task.builder]?.kind, free = Object.keys(ENGINES).filter(e => !ENGINES[e].readOnly && this.engines[e].ready && !this.blocked(e)); return free.find(e => ENGINES[e].kind !== first) ?? task.builder ?? this.freest(); }
     const ids = [this.claudeId(), 'codex'].filter(e => this.engines[e].ready && !this.blocked(e)); if (role === 'boss' || !task.kind || !ids.length) return this.freest();
     if (ids.includes(task.picked)) return task.picked;
     const top = best(this.store.stats.marks, task.kind, ids, task.project); task.picked = top ?? this.freest(); if (top && task.id) this.log('info', `${ENGINES[top].label} gewählt: bestes Zeugnis bei dieser Art`, task); return task.picked;

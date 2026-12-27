@@ -5,6 +5,7 @@ export const ROLES = {
   developer: {label: 'Programmierer',    group: 'Entwicklung', engine: 'claude-max', does: 'Schreibt den Code', writes: true, auto: true},
   fixer:     {label: 'Fehlerbehebung',   group: 'Entwicklung', engine: 'claude-max', does: 'Behebt Befunde und rote Tests', writes: true, auto: true},
   reviewer:  {label: 'Codeprüfung',      group: 'Entwicklung', engine: 'codex',      does: 'Prüft die Änderungen auf Fehler', optional: true},
+  guardian:  {label: 'Zweitprüfer',      group: 'Entwicklung', engine: 'auto',       does: 'Schaut bei heiklen Dateien ein zweites Mal hin, wenn möglich von einem anderen Anbieter', optional: true, auto: true},
   analyst:   {label: 'Analyst',          group: 'Entwicklung', engine: 'claude-pro', does: 'Vergleicht Ergebnis und Auftrag', optional: true},
   designer:  {label: 'UI/UX-Designer',   group: 'Kreativität', engine: 'claude-max', does: 'Plant die Oberfläche bei Design-Aufträgen'},
   uicheck:   {label: 'RED UI',           group: 'Kreativität', engine: 'claude-max', does: 'Prüft Design-Aufträge streng vor deiner Freigabe', optional: true},
@@ -48,19 +49,27 @@ export const KINDS = {
   style:    {label: 'Meinen Stil lernen', steps: ['setup', 'style', 'report']},
   bisect:   {label: 'Schuldigen Commit suchen', steps: ['setup', 'bisect', 'report']},
   cover:    {label: 'Fehlende Tests schreiben', steps: ['setup', 'gaps', 'develop', 'onlytests', 'test', 'prove', 'report']},
+  measure:  {label: 'Tests messen', steps: ['setup', 'measure', 'report']},
+  dbtest:   {label: 'Datenbank-Umbau proben', steps: ['setup', 'dbtest', 'report']},
+  leak:     {label: 'Speicherlecks suchen', steps: ['setup', 'leak', 'report']},
+  merge:    {label: 'Konflikte lösen', steps: ['setup', 'merge', 'develop', 'marks', 'review', 'test', 'report'], hidden: true},
+  issues:   {label: 'Issues sortieren', steps: ['setup', 'issues', 'report']},
   undo:     {label: 'Rückgängig machen', steps: ['setup', 'undo', 'test', 'report'], hidden: true},
   phone:    {label: 'iPhone-Bilder für den zweiten Rechner', steps: ['setup', 'phone', 'report'], hidden: true},
   script:   {label: 'Eigenes Skript', steps: ['setup', 'script', 'report'], hidden: true},
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
 /** Diese Arten brauchen keinen Text. Bleibt das Feld leer, steht das hier. */
-export const EMPTY = {check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
+export const EMPTY = {measure: 'Testabdeckung und langsame Stellen messen', dbtest: 'Datenbank-Umbau an einer Kopie proben', leak: 'Speicherlecks suchen', issues: 'Issues auf GitHub sortieren', check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
 /** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
 export const SKILLS = [
   {kind: 'build', name: 'Fehler beheben', does: 'Ursache suchen statt Symptom überdecken', text: 'Suche die Ursache für diesen Fehler und behebe sie. Ergänze einen Test, der den Fehler ohne die Änderung zeigt.\n\nFehler: '},
   {kind: 'build', name: 'Tests ergänzen', does: 'Wichtige Lücken in den Tests schliessen', text: 'Finde die wichtigsten Abläufe ohne Test und ergänze Tests dafür. Ändere kein Verhalten.\n\nBereich: '},
   {kind: 'build', name: 'Aufräumen', does: 'Toten und doppelten Code entfernen', text: 'Entferne ungenutzten und doppelten Code. Das Verhalten muss genau gleich bleiben.\n\nBereich: '},
   {kind: 'build', name: 'Neue Funktion', does: 'Klein bauen, mit Test', text: 'Baue diese Funktion möglichst einfach und passend zum vorhandenen Code. Ergänze einen Test.\n\nFunktion: '},
+  {kind: 'build', name: 'Kommentare auffrischen', does: 'Veraltete Kommentare an den Code angleichen', text: 'Vergleiche die Kommentare mit dem Code. Berichtige, was nicht mehr stimmt, und entferne Kommentare, die nur den Code wiederholen. Ändere nur Kommentare, keinen Code.\n\nBereich: '},
+  {kind: 'build', name: 'Anleitung nachführen', does: 'README und Hilfe an den heutigen Stand anpassen', text: 'Vergleiche README und Anleitungen mit dem, was die App heute wirklich kann. Berichtige Falsches, ergänze Fehlendes und entferne, was es nicht mehr gibt. Ändere nur Anleitungen, keinen Code.\n\nBesonders wichtig: '},
+  {kind: 'build', name: 'Schnittstelle beschreiben', does: 'Eine OpenAPI-Datei aus dem Code', text: 'Beschreibe die HTTP-Schnittstelle dieses Projekts als OpenAPI 3.1 in docs/openapi.yaml. Nimm jede Adresse auf, die der Code anbietet, mit Eingaben, Antworten, Fehlern und Anmeldung. Schreib nur auf, was der Code wirklich tut. Ändere keinen Code.\n\nBereich: '},
   {kind: 'design', name: 'Handy-Ansicht', does: 'Für kleine Bildschirme verbessern', text: 'Verbessere diese Ansicht für das Handy: nichts abgeschnitten, Knöpfe mindestens 44 px hoch, Eingaben nicht von der Tastatur verdeckt.\n\nAnsicht: '},
   {kind: 'design', name: 'Einheitliches Design', does: 'Abstände, Farben und Knöpfe angleichen', text: 'Gleiche Abstände, Farben, Ecken und Knöpfe dieser Ansicht an den Rest der App an.\n\nAnsicht: '},
   {kind: 'design', name: 'Leere Zustände', does: 'Leer, lädt und Fehler gestalten', text: 'Gestalte die Zustände leer, lädt und Fehler. Jeder Text sagt kurz, was man als Nächstes tun kann.\n\nAnsicht: '},
@@ -83,6 +92,7 @@ export const STEPS = {
   develop: {label: 'Programmieren', role: 'developer'}, analyse: {label: 'Analysieren', role: 'analyst'},
   review: {label: 'Code prüfen', role: 'reviewer'}, fix: {label: 'Fehler beheben', role: 'fixer'},
   split: {label: 'Aufteilen', role: 'planner'}, uicheck: {label: 'Design prüfen', role: 'uicheck'},
+  second: {label: 'Zweite Prüfung', role: 'guardian'}, measure: {label: 'Messen', builtin: 'tester'}, dbtest: {label: 'Umbau proben', builtin: 'tester'}, leak: {label: 'Speicher beobachten', builtin: 'walker'}, merge: {label: 'Zusammenführen', builtin: 'github'}, marks: {label: 'Alles gelöst?', builtin: 'github'}, issues: {label: 'Issues lesen', role: 'planner'},
   test: {label: 'Testen', builtin: 'tester'}, shot: {label: 'Bildschirmfoto', builtin: 'tester'},
   brief: {label: 'Aufgaben verteilen', role: 'boss'}, local: {label: 'Lokal schreiben', role: 'coder'}, accept: {label: 'Kontrollieren', role: 'boss'},
   takeover: {label: 'Selbst fertig machen', role: 'developer'}, update: {label: 'Pakete aktualisieren', builtin: 'tester'},

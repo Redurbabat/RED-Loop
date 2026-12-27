@@ -63,7 +63,7 @@ test('Limit: weicht nur auf Wunsch aus und nie auf ein zweites Claude-Konto', as
   hub.config.fallback = true; hub.engines['claude-max'].blockedUntil = null; await hub.resume(a.id); await settle(hub, a.id, 'freigabe');
   assert.ok(used.includes('codex')); assert.match(a.notes.join(), /Programmierer: Codex statt Claude Max 5x/); assert.equal(a.history.filter(x => x.step === 'develop').at(-1).engine, 'Codex');
   const roles = hub.config.roles; assert.equal(hub.engineFor(a, 'developer'), 'codex'); hub.engines.codex.ready = false; assert.equal(hub.engineFor(a, 'developer'), roles.developer, 'ohne Codex wird gewartet');
-  hub.engines.ollama.ready = false; used.length = 0; await hub.chat('Hallo'); assert.equal(used.length, 0, 'auch der Chat wechselt nicht zum zweiten Konto');
+  for (const e of ['ollama', 'gemini', 'lmstudio']) hub.engines[e].ready = false; used.length = 0; await hub.chat('Hallo'); assert.equal(used.length, 0, 'auch der Chat wechselt nicht zum zweiten Konto');
 });
 
 test('Zwei Lösungen: Claude und Codex arbeiten getrennt am selben Auftrag', async t => {

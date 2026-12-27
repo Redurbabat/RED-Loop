@@ -72,7 +72,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
   }, 2500); meter.unref();
 
-  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, sharePackages: config.sharePackages, archiveDays: config.archiveDays, fallback: config.fallback, autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, monthly: config.monthly, paintUrl: config.paintUrl, mac: process.platform === 'darwin', win: isWin, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
+  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, sharePackages: config.sharePackages, archiveDays: config.archiveDays, fallback: config.fallback, models: config.models ?? {}, reports: config.reports ?? 'normal', lmModel: config.lmModel ?? '', lmUrl: config.lmUrl ?? '', autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, monthly: config.monthly, paintUrl: config.paintUrl, mac: process.platform === 'darwin', win: isWin, remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
     const time = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (b.night) { if (!time(b.night.start) || !time(b.night.end) || b.night.start === b.night.end) throw fail(400, 'Bitte gültige, verschiedene Uhrzeiten eingeben'); }
@@ -88,6 +88,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (b.skillFolders !== undefined && !(Array.isArray(b.skillFolders) && b.skillFolders.length <= 10 && b.skillFolders.every(f => typeof f === 'string' && path.isAbsolute(expandHome(f))))) throw fail(400, 'Skill-Ordner bitte mit ganzem Pfad angeben');
     if (b.reposDir !== undefined && !(typeof b.reposDir === 'string' && path.isAbsolute(expandHome(b.reposDir.trim())))) throw fail(400, 'Ordner für GitHub bitte mit ganzem Pfad angeben');
     if (b.paintUrl && !(URL.canParse(b.paintUrl) && /^https?:$/.test(new URL(b.paintUrl).protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(b.paintUrl).hostname))) throw fail(400, 'Das Malprogramm muss auf diesem Rechner laufen, zum Beispiel http://127.0.0.1:7860');
+    if (b.lmUrl && !(URL.canParse(b.lmUrl) && new URL(b.lmUrl).protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(b.lmUrl).hostname))) throw fail(400, 'LM Studio muss auf diesem Rechner laufen, zum Beispiel http://127.0.0.1:1234'); if (b.reports !== undefined && !['kurz', 'normal', 'lang'].includes(b.reports)) throw fail(400, 'Berichte: kurz, normal oder lang');
     const hosts = b.net && cleanHosts(b.net.hosts); if (b.net && !['offen', 'liste', 'zu'].includes(b.net.mode)) throw fail(400, 'Unbekannte Wahl fürs Internet');
     if (typeof b.keychain === 'boolean' && b.keychain !== config.keychain) { if (b.keychain && process.platform !== 'darwin' && !isWin) throw fail(400, 'Das gibt es nur auf Mac und Windows'); await hub.store.useKeychain(b.keychain); }
     if (b.net) config.net = {mode: b.net.mode, hosts};
@@ -95,6 +96,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (b.night) Object.assign(config.night, {enabled: Boolean(b.night.enabled), start: b.night.start, end: b.night.end, importIssues: Boolean(b.night.importIssues)});
     if (b.roles) Object.assign(config.roles, b.roles);
     for (const key of ['claudeProDir', 'ollamaModel', 'remoteHost', 'paintUrl']) if (typeof b[key] === 'string') config[key] = b[key].trim().slice(0, 300);
+    if (typeof b.lmUrl === 'string') config.lmUrl = b.lmUrl.trim().replace(/\/+$/, ''); if (typeof b.lmModel === 'string') config.lmModel = b.lmModel.trim().slice(0, 200); if (b.reports) config.reports = b.reports;
     if (b.maxFixes !== undefined) config.maxFixes = b.maxFixes; if (b.archiveDays !== undefined) config.archiveDays = b.archiveDays; if (b.parallel !== undefined) config.parallel = b.parallel;
     for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit', 'monthly', 'sharePackages']) if (typeof b[key] === 'boolean') config[key] = b[key];
     if (b.weekly) config.weekly = {enabled: Boolean(b.weekly.enabled), day: b.weekly.day, time: b.weekly.time};
@@ -172,7 +174,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/local/model': ({body}) => hub.pickModel(String(body.model)),
     'POST /api/sandbox/test': () => hub.testSandbox(),
     'PUT /api/local': async ({body}) => {
-      const l = config.local; for (const key of ['enabled', 'auto']) if (typeof body[key] === 'boolean') l[key] = body[key]; if ([1, 2, 3, 5, 10].includes(body.open)) l.open = body.open;
+      const l = config.local; for (const key of ['enabled', 'auto', 'plugged', 'games', 'cool']) if (typeof body[key] === 'boolean') l[key] = body[key]; if ([1, 2, 3, 5, 10].includes(body.open)) l.open = body.open;
       if (Array.isArray(body.projects)) l.projects = hub.state.projects.map(p => p.id).filter(p => body.projects.includes(p)); hub.restUntil = 0; await hub.store.saveConfig(); hub.tick(); hub.emit('change'); return hub.localView();
     },
     'POST /api/finds/:id': ({id, body}) => body.action === 'weg' ? hub.hideFind(id) : hub.useFind(id, body.action === 'claude' ? 'build' : 'local'),
@@ -224,6 +226,20 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/arrange': ({id, body}) => hub.arrange(id, body),
     'POST /api/own-templates': ({body}) => hub.saveOwn(body),
     'DELETE /api/own-templates/:id': ({id}) => hub.removeOwn(id),
+    'POST /api/tasks/:id/explain': ({id}) => hub.explain(id),
+    'POST /api/tasks/:id/replies': ({id}) => hub.sendReplies(id),
+    'POST /api/tasks/:id/labels': ({id}) => hub.setLabels(id),
+    'POST /api/compare-prompts': ({body}) => hub.comparePrompts(body),
+    'PUT /api/roles/:id/model': async ({id, body}) => ({models: await hub.setModel(id, body.model)}),
+    'GET /api/docs': () => hub.docList(),
+    'POST /api/docs/remove': ({body}) => hub.removeDoc(String(body.name)),
+    'GET /api/projects/:id/quality': ({id}) => hub.codeCheck(id),
+    'GET /api/projects/:id/pulls': ({id}) => hub.pulls(id),
+    'POST /api/projects/:id/pulls': async ({id, body}) => ({id: (await hub.pullTask(id, body.nr, body.what)).id}),
+    'GET /api/projects/:id/release': ({id}) => hub.releasePlan(id),
+    'POST /api/projects/:id/release': ({id, body}) => hub.draftRelease(id, body),
+    'GET /api/projects/:id/branches': ({id}) => hub.oldBranches(id),
+    'POST /api/projects/:id/branches': ({id, body}) => hub.dropBranches(id, body.list),
     'GET /api/calendar': ({url}) => hub.calendar(url.searchParams.get('month')),
     'GET /api/insight': ({url}) => hub.insight([7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30),
     'PUT /api/insight': ({body}) => hub.saveInsight(body),
@@ -320,6 +336,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       }
       const shot = method === 'GET' && url.pathname.match(/^\/api\/tasks\/([0-9a-f]{10})\/shot$/);
       if (shot) { const t = hub.task(shot[1]), when = url.searchParams.get('when'), list = when === 'vorher' ? t.before : when === 'anders' ? t.diffs : t.photos, photo = list?.[Number(url.searchParams.get('n') ?? 0)]?.file ?? (['vorher', 'anders'].includes(when) ? null : t.photo); if (!photo) throw fail(404, 'Kein Bild'); response.writeHead(200, {...HEADERS, 'content-type': 'image/png'}); return response.end(await readFile(photo)); }
+      if (method === 'POST' && url.pathname === '/api/docs') { const parts = []; let size = 0; for await (const c of request) { size += c.length; if (size > 30_000_000) throw fail(413, 'Höchstens 30 MB pro Dokument'); parts.push(c); } return send(200, await hub.addDoc(url.searchParams.get('name'), Buffer.concat(parts))); }
       if (method === 'POST' && url.pathname === '/api/uploads') {
         const chunks = []; let size = 0; for await (const c of request) { size += c.length; if (size > 10 * 2 ** 20) throw fail(413, 'Bilder dürfen höchstens 10 MB gross sein'); chunks.push(c); }
         return send(200, await hub.addUpload(Buffer.concat(chunks)));

@@ -7,6 +7,7 @@ export const VIEWS = {
   sicherheit: {label: 'Sicherheit', ask: 'Sicherheitslücken: ungeprüfte Eingaben, eingeschleuster Code, Schlüssel oder Passwörter im Code'},
   tests: {label: 'Fehlende Tests', ask: 'wichtiges Verhalten, das man testen sollte und das leicht kaputtgeht'},
   bedienung: {label: 'Bedienung', ask: 'Texte und Bedienung: unklare oder falsche Texte, fehlende Zustände für leer, lädt und Fehler, fehlende Beschriftung', only: /\.(html|css|tsx|jsx|vue|svelte|swift)$/i},
+  kommentare: {label: 'Kommentare', ask: 'Kommentare und Beschreibungen, die nicht mehr zum Code darunter passen'},
   einfacher: {label: 'Aufräumen', ask: 'toten, doppelten oder unnötig komplizierten Code'},
 };
 const CODE = /\.(m?[jt]sx?|cjs|py|swift|kt|java|go|rs|rb|php|html|css|vue|svelte|sh|sql|c|h|cpp|cs)$/i, SKIP = /(^|\/)(node_modules|vendor|dist|build|Pods|DerivedData|graphify-out|\.agents|\.claude)\/|\.min\.|\.lock$|package-lock/i;

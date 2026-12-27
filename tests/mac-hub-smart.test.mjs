@@ -62,7 +62,7 @@ test('Grosse Aufträge: werden geteilt, auf Wunsch doch in einem Stück gebaut',
 test('Beratung: zwei verschiedene KIs und ein Entscheid, fehlt eine, springt eine andere ein', async t => {
   const seen = [], {hub, p} = await setup(t, async (id, o) => { seen.push(id); return {ok: true, text: /Schiedsrichter/.test(o.prompt) ? `Wir nehmen A ${/GEGENREDE:\nMeinung/.test(o.prompt)}` : `Meinung ${id}`}; });
   const a = await hub.addTask({text: 'A oder B?', project: p.id, kind: 'debate'}); await settle(hub, a.id, 'fertig'); assert.deepEqual(seen, ['claude-pro', 'codex', 'claude-max']); assert.equal(a.out.research, 'Wir nehmen A true');
-  hub.engines.codex.ready = false; seen.length = 0; const b = await hub.addTask({text: 'A oder B?', project: p.id, kind: 'debate'}); await settle(hub, b.id, 'fertig'); assert.deepEqual(seen, ['claude-pro', 'ollama', 'claude-max']); await hub.helped(b.id, true); assert.equal(hub.grades()[0].yes, 1);
+  hub.engines.codex.ready = hub.engines.gemini.ready = false; seen.length = 0; const b = await hub.addTask({text: 'A oder B?', project: p.id, kind: 'debate'}); await settle(hub, b.id, 'fertig'); assert.deepEqual(seen, ['claude-pro', 'ollama', 'claude-max']); await hub.helped(b.id, true); assert.equal(hub.grades()[0].yes, 1);
 });
 test('Projekt-Wissen und Rückmeldungen gehen beim nächsten Auftrag mit', async t => {
   const prompts = [], {hub, p} = await setup(t, async (id, o) => { prompts.push(o.prompt); return /Übersicht für andere KIs/.test(o.prompt) ? {ok: true, text: 'Start mit a.js'} : good(id, o); }, {config: quiet});

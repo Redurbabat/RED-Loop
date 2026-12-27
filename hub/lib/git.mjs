@@ -30,8 +30,8 @@ export async function repoStatus(root) {
 
 export async function githubUrl(root) {
   const remote = (await run('git', ['remote', 'get-url', 'origin'], {cwd: root})).out.trim();
-  const match = remote.match(/github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/);
-  return match ? `https://github.com/${match[1]}/${match[2]}` : null;
+  const match = remote.match(/github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/); if (match) return `https://github.com/${match[1]}/${match[2]}`;
+  const lab = remote.match(/(?:^|@|\/\/)(gitlab\.[\w.-]+)[:/]((?:[\w.-]+\/)+[\w.-]+?)(?:\.git)?$/); return lab ? `https://${lab[1]}/${lab[2]}` : null;
 }
 
 export async function addWorktree(root, folder, wanted, start = 'HEAD') {

@@ -54,6 +54,18 @@ const TOOLS = `(() => { if (window.__red) return; const R = window.__red = {chan
     if (!document.body.innerText.trim() && !document.querySelector('canvas,svg,img,video')) add('Die Seite ist leer', 'schlimm'); return out; };
 })()`;
 
+/** Wächst der Speicher, wenn man immer wieder dasselbe tut? Nach jeder Runde wird aufgeräumt und gemessen. Die erste Runde zählt nicht. */
+export async function leaks(browser, start, {signal, log = () => {}, rounds = 6, most = 8} = {}) {
+  const page = await browser.page(), series = [], pressed = new Set(); await page.ask('HeapProfiler.enable'); await page.ask('Performance.enable'); await page.go(start); await page.run(TOOLS); const items = (await page.run('__red.items()')).filter(i => i.label && !i.submit && !i.blank && !RISKY.test(i.label) && !(i.href && (new URL(i.href, start).origin !== new URL(start).origin || same(i.href).split('#')[0] !== same(start).split('#')[0]))).slice(0, most);
+  for (let r = 0; r < rounds && !signal?.aborted; r++) {
+    for (const i of items) for (let twice = 0; twice < 2; twice++) { await page.run(TOOLS); const aim = await page.run(`__red.aim(${JSON.stringify(i.key)})`); if (!aim?.free) break; await page.click(aim.x, aim.y); pressed.add(i.label); await page.calm(80, 600); }
+    await page.ask('HeapProfiler.collectGarbage'); await page.ask('HeapProfiler.collectGarbage'); const {metrics} = await page.ask('Performance.getMetrics'), m = Object.fromEntries(metrics.map(x => [x.name, x.value])); series.push({heap: m.JSHeapUsedSize, nodes: m.Nodes, listeners: m.JSEventListeners}); log(`Runde ${r + 1}: ${(m.JSHeapUsedSize / 1e6).toFixed(1)} MB, ${m.Nodes} Elemente, ${m.JSEventListeners} Horcher`);
+  }
+  await page.close(); return {series, pressed: [...pressed]};
+}
+/** Verdacht nur, wenn ein Wert in jeder Runde wächst und am Ende deutlich höher ist. */
+export function judgeLeaks({series}) { const s = series.slice(1), up = (k, least) => s.length > 2 && s.every((x, i) => !i || x[k] > s[i - 1][k]) && s.at(-1)[k] - s[0][k] >= least && s.at(-1)[k] > s[0][k] * 1.05; return {heap: up('heap', 200_000), nodes: up('nodes', 40), listeners: up('listeners', 12)}; }
+
 /** «/», «/index.html» und «/#» sind dieselbe Seite. */
 export const same = url => { const u = new URL(url); u.pathname = u.pathname.replace(/\/index\.html?$/i, '/'); return u.href.replace(/#$/, ''); };
 /** Was in ein Feld getippt wird. Umlaute, Zeichen und ein HTML-Rest zeigen, ob die App sauber damit umgeht. */
