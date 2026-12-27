@@ -85,8 +85,8 @@ test('RED UI prüft Design-Aufträge mit Bild und schickt Mängel zurück', asyn
 
 test('Angehängte Bilder und das Projekt-Gedächtnis erreichen die KI', async t => {
   const seen = []; const {hub, p} = await setup(t, async (id, o) => { seen.push(o); return good(id, o); }, {project: {rules: 'Farben nie ändern'}});
-  await assert.rejects(hub.addUpload(Buffer.from('<svg onload=1>')), /Nur PNG/); assert.equal(imageKind(PNG), 'png'); const {name} = await hub.addUpload(PNG);
-  for (const bad of ['../config.json', 'x.png', 'config.json']) await assert.rejects(hub.addTask({text: 'x', project: p.id, images: [bad]}), /Unbekanntes Bild/);
+  await assert.rejects(hub.addUpload(Buffer.from('<svg onload=1>')), /Es gehen Bilder/); assert.equal(imageKind(PNG), 'png'); const {name} = await hub.addUpload(PNG);
+  for (const bad of ['../config.json', 'x.png', 'config.json']) await assert.rejects(hub.addTask({text: 'x', project: p.id, images: [bad]}), /Unbekannter Anhang/);
   const x = await hub.addTask({text: 'x', project: p.id, images: [name]}); await settle(hub, x.id, 'freigabe');
   assert.ok(seen.every(o => o.prompt.includes('Farben nie ändern') && o.prompt.includes('.red-loop-anhang/vorlage-1.png') && o.images.length === 1)); assert.equal(sh(x.worktree, 'ls-files'), 'a.txt');
   await hub.change(x.id, 'Bitte  kurz', true); assert.equal(hub.project(p.id).rules, 'Farben nie ändern\n- Bitte kurz'); await settle(hub, x.id, 'freigabe');

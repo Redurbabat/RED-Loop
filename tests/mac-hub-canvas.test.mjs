@@ -36,7 +36,7 @@ test('Web-Anfrage und E-Mail-Entwurf: setzen das Ergebnis davor sicher ein, gesp
 
 test('PDF auf dem Whiteboard: geht zur KI mit, aber nicht als Bild und nicht zu Ollama', async t => {
   const seen = [], {hub, p} = await setup(t, async (id, o) => { seen.push(o); return {ok: true, text: 'Gelesen'}; }), {name} = await hub.addUpload(Buffer.from('%PDF-1.4 x')), cards = engine => [node('f', 'folder', {ref: p.id}), node('d', 'file', {ref: name, name: 'Plan.pdf'}), node('a', 'ai', {kind: 'research', text: 'Lies', engine})], links = [edge('f', 'a'), edge('d', 'a')];
-  await put(hub, cards('claude-max'), links); const {ids} = await hub.runBoard(null); await settle(hub, ids[0], 'fertig'); assert.match(seen[0].prompt, /BILDER UND DOKUMENTE[^]*vorlage-1\.pdf/); assert.ok(hub.boardImages().includes(name)); await put(hub, cards('ollama'), links); await assert.rejects(hub.runBoard(null), /keine PDF/);
+  await put(hub, cards('claude-max'), links); const {ids} = await hub.runBoard(null); await settle(hub, ids[0], 'fertig'); assert.match(seen[0].prompt, /BILDER UND DOKUMENTE[^]*vorlage-1\.pdf/); assert.ok(hub.boardImages().includes(name)); await put(hub, cards('ollama'), links); const later = await hub.runBoard(null); await settle(hub, later.ids[0], 'fertig'); assert.match(seen.at(-1).prompt, /Du kannst dieses PDF nicht lesen, sag das/);
 });
 
 test('Verlauf: merkt sich Stände, holt sie zurück und wächst nicht bei jedem Tastendruck', async t => {

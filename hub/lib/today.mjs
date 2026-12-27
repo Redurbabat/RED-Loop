@@ -15,9 +15,9 @@ export const today = {
   /** Was du sagst, bekommen alle Agenten, die danach noch arbeiten. `now` bricht den laufenden Schritt ab und beginnt ihn mit deinem Hinweis neu. */
   async tell(id, text, now = false, images = []) {
     const task = this.task(id); text = String(text ?? '').trim(); if (!text || text.length > 5000) throw new Error('Bitte schreib etwas, höchstens 5000 Zeichen');
-    if (!Array.isArray(images) || images.length > 1) throw new Error('Ein Bild pro Nachricht'); for (const name of images) { if (name.endsWith('.pdf')) throw new Error('Bitte ein Bild'); await this.upload(name); }
+    if (!Array.isArray(images) || images.length > 1) throw new Error('Ein Bild pro Nachricht'); for (const name of images) { if (/\.(pdf|txt)$/.test(name)) throw new Error('Bitte ein Bild'); await this.upload(name); }
     // Eine Zeichnung geht als Vorlage mit. Bei einem fertigen Auftrag gehört sie zum neuen.
-    if (images.length && !['fertig', 'ausgelassen'].includes(task.status)) { task.images ??= []; if (task.images.length >= 5) throw new Error('Höchstens 5 Bilder pro Auftrag'); task.images.push(...images); text += `\n(Die Stelle ist auf dem Bild «vorlage-${task.images.length}» rot markiert.)`; } else if (images.length) text += '\n(Die Stelle ist auf dem Bild «vorlage-1» rot markiert.)';
+    if (images.length && !['fertig', 'ausgelassen'].includes(task.status)) { task.images ??= []; if (task.images.length >= 5) throw new Error('Höchstens 5 Anhänge pro Auftrag'); task.images.push(...images); text += `\n(Die Stelle ist auf dem Bild «vorlage-${task.images.length}» rot markiert.)`; } else if (images.length) text += '\n(Die Stelle ist auf dem Bild «vorlage-1» rot markiert.)';
     const said = async () => { const dir = this.talkDir(id), r = `ich${Date.now().toString(36)}${randomBytes(2).toString('hex')}`; await mkdir(dir, {recursive: true, mode: 0o700}); await appendFile(path.join(dir, 'text.jsonl'), `${JSON.stringify({r, t: 'me', at: Date.now(), text})}\n`, {mode: 0o600}); };
     if (task.status === 'freigabe') { await this.change(id, text); await said(); return {how: 'aendern'}; }
     if (task.status === 'frage') { await this.answer(id, text); await said(); return {how: 'antwort'}; }

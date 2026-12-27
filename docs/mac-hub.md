@@ -66,9 +66,15 @@ Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
 - **Mehrere Tafeln:** oben links wechseln. Hat eine Tafel ein Projekt, brauchen ihre KIs keine Ordner-Karte.
 - **Tafel aus einem Satz:** beschreiben, was passieren soll. Eine KI zeichnet den Ablauf, starten tust du.
 - **Auswählen, zeichnen, ordnen:** mit Umschalt einen Rahmen ziehen oder unten links das Werkzeug nehmen. Farben, Duplizieren und Bereiche gibt es in der Leiste oben. Wer einen Bereich verschiebt, nimmt mit, was darin liegt.
-- **Bilder und Textdateien:** hineinziehen oder einfügen, auch direkt auf eine KI. Bilder bis 10 MB, höchstens 5 pro KI. Texte bis 18 000 Zeichen. PDF geht noch nicht.
+- **Bilder und Textdateien:** hineinziehen oder einfügen, auch direkt auf eine KI. Bilder bis 10 MB, höchstens 5 pro KI. Texte bis 18 000 Zeichen, PDF bis 10 MB.
 - **Vorlagen:** sieben fertige, eigene lassen sich speichern.
 - Ohne Ordner, bei einem Kreis oder wenn etwas fehlt, startet nichts und die Meldung sagt, warum.
+
+## Dokumente am Auftrag
+
+Mit der Büroklammer, durch Hineinziehen oder Einfügen hängst du bis zu fünf Bilder, PDF oder Textdateien an einen Auftrag. RED Loop holt den Text selbst
+aus dem PDF, darum können ihn auch Codex und die lokale KI lesen. Lokale KIs bekommen zusammen höchstens 24 000 Zeichen, der Rest ist als gekürzt markiert.
+Gescannte Seiten enthalten nur Bilder. Dafür braucht es Claude oder Gemini. PDF mit Passwort gehen nicht. Das gilt auch für «Meine Dokumente» im Chat.
 
 ## Verbindungen
 

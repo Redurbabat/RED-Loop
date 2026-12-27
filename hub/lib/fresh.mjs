@@ -58,7 +58,7 @@ const MARKET = new URL('../vorlagen/', import.meta.url);
 export const fresh = {
   /** Legt Ordner, Git und Projekt an und gibt den ersten Auftrag. */
   async newApp({text, name, shape = 'web', images = []}) {
-    text = stripHidden(String(text ?? '')).trim(); if (text.length < 8 || text.length > 8000) throw new Error('Beschreibe die App in einem Satz oder mehr'); if (!Object.hasOwn(SHAPES, shape)) throw new Error('Unbekannte Art von App'); if (!Array.isArray(images) || images.length > 5) throw new Error('Höchstens 5 Bilder pro Auftrag'); for (const x of images) await this.upload(x); if (images.length && shape === 'werkzeug') throw new Error('Nach einem Bild geht nur, was man sehen kann');
+    text = stripHidden(String(text ?? '')).trim(); if (text.length < 8 || text.length > 8000) throw new Error('Beschreibe die App in einem Satz oder mehr'); if (!Object.hasOwn(SHAPES, shape)) throw new Error('Unbekannte Art von App'); if (!Array.isArray(images) || images.length > 5) throw new Error('Höchstens 5 Anhänge pro Auftrag'); for (const x of images) await this.upload(x); if (images.length && shape === 'werkzeug') throw new Error('Nach einem Bild geht nur, was man sehen kann');
     name = stripHidden(String(name ?? '')).replace(/[\r\n]/g, ' ').trim().slice(0, 40) || appName(text); const base = path.resolve(expandHome(this.config.reposDir || '~/Developer')); await mkdir(base, {recursive: true}); let folder; for (let i = 1; !folder; i++) { const at = path.join(base, slug(name) + (i > 1 ? `-${i}` : '')); try { await mkdir(at); folder = at; } catch (error) { if (error.code !== 'EEXIST' || i > 50) throw error; } }
     try {
       await repo.git(folder, ['init', '-q', '-b', 'main']); await writeFile(path.join(folder, 'README.md'), `# ${name}\n\n${text}\n`); await writeFile(path.join(folder, '.gitignore'), 'node_modules/\n.env\n.DS_Store\n'); await repo.git(folder, ['add', '-A']);
@@ -71,7 +71,7 @@ export const fresh = {
 
   /** Fotografiert das Ergebnis so breit wie die Vorlage und lässt beides vergleichen. */
   async do_match(task, project, signal) {
-    const wish = task.images?.length ? await this.upload(task.images[0]) : null; if (!wish || wish.type === 'application/pdf') { task.skipped.push('match'); task.notes.push('Kein Vergleich: Es hängt kein Bild am Auftrag'); return null; }
+    const wish = task.images?.length ? await this.upload(task.images[0]) : null; if (!wish || !wish.type.startsWith('image/')) { task.skipped.push('match'); task.notes.push('Kein Vergleich: Es hängt kein Bild am Auftrag'); return null; }
     const goal = await readFile(wish.file), size = readPng(goal), scale = size && size.width > 1000 && size.height > size.width * 1.6 ? 3 : size && size.width > 2200 ? 2 : 1, width = size ? Math.min(2000, Math.max(320, Math.round(size.width / scale))) : 1280, height = size ? Math.min(3000, Math.max(400, Math.round(size.height / scale))) : 800; let site, browser, shot;
     try { browser = await this.openChrome({signal}); site = await this.openSite(task, project, signal); const page = await browser.page({width, height, ...(width < 500 ? {phone: true} : {})}); await page.go(site.url); await page.calm(500, 4000); shot = await page.photo(); }
     catch (error) { if (signal.aborted) return {status: 'gestoppt'}; task.skipped.push('match'); task.notes.push(`Kein Vergleich mit dem Bild: ${error.message}`); return null; } finally { await browser?.close(); await site?.stop(); await repo.cleanup(task.worktree).catch(() => {}); }

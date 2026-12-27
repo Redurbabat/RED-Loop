@@ -439,8 +439,8 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       if (seen) { const {data, type} = await hub.talkPic(seen[1], url.searchParams.get('n') ?? '').catch(() => { throw fail(404, 'Kein Bild'); }); response.writeHead(200, {...HEADERS, 'content-type': type}); return response.end(data); }
       if (method === 'POST' && url.pathname === '/api/docs') { const parts = []; let size = 0; for await (const c of request) { size += c.length; if (size > 30_000_000) throw fail(413, 'Höchstens 30 MB pro Dokument'); parts.push(c); } return send(200, await hub.addDoc(url.searchParams.get('name'), Buffer.concat(parts))); }
       if (method === 'POST' && url.pathname === '/api/uploads') {
-        const chunks = []; let size = 0; for await (const c of request) { size += c.length; if (size > 10 * 2 ** 20) throw fail(413, 'Bilder dürfen höchstens 10 MB gross sein'); chunks.push(c); }
-        return send(200, await hub.addUpload(Buffer.concat(chunks)));
+        const chunks = []; let size = 0; for await (const c of request) { size += c.length; if (size > 10 * 2 ** 20) throw fail(413, 'Dateien dürfen höchstens 10 MB gross sein'); chunks.push(c); }
+        return send(200, await hub.addUpload(Buffer.concat(chunks), url.searchParams.get('name') ?? ''));
       }
       const upload = method === 'GET' && url.pathname.match(/^\/api\/uploads\/([\w.]+)$/);
       if (upload) { const {file, type} = await hub.upload(upload[1]); response.writeHead(200, {...HEADERS, 'content-type': type}); return response.end(await readFile(file)); }
