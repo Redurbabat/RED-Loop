@@ -4,6 +4,8 @@ import {createWave, play} from './live.js';
 import {createBoard} from './board.js';
 import {createLand, createNet, DAYS as LAND_DAYS, workHours} from './admin.js';
 import {createDash} from './dash.js';
+import {createCalendar, createCity, createInsight} from './insight.js';
+import {createTour, look, lookForm, setLook} from './look.js';
 import {byRank, createTasks, dueText, extraFields, readFields} from './tasks.js';
 import {createConnect, createLocal} from './connect.js';
 import {createSetup} from './setup.js';
@@ -85,7 +87,7 @@ function render() {
   renderNetwork(active ? t : null); renderChat(); renderMetrics();
   $('#engines').replaceChildren(...engines.map(e => { const limit = e.blockedUntil > Date.now(), use = e.usage?.utilization; return h('li', {}, e.label, h('span', {'data-s': limit || e.ready === false || use >= .8 ? 'bad' : e.ready ? 'ok' : null}, limit ? `bis ${clock(e.blockedUntil)}` : typeof use === 'number' ? `${Math.round(use * 100)} %` : e.note)); }));
   // Töne nur bei echten Wechseln, nie beim ersten Laden.
-  const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) play(x.status === 'frage' ? 'freigabe' : x.status); moods = seen;
+  const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) { play(x.status === 'frage' ? 'freigabe' : x.status); const move = {fertig: 'jubeln', fehler: 'schuetteln', freigabe: 'winken', frage: 'winken', laeuft: 'nicken'}[x.status]; if (move && !$('#uebersicht').hidden) robot.gesture(move); } moods = seen;
   renderAgents(); renderProjects(); renderInbox(); board?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin(); dash?.renderTv(); tvNet?.wake();
   if (openTask) { const x = tasks.find(y => y.id === openTask); if (x && detailKey !== `${x.status}${x.updated}`) showTask(openTask, true); }
   document.title = active ? `${p} % · RED Loop` : tasks.some(x => x.status === 'freigabe') ? 'Freigabe nötig · RED Loop' : 'RED Loop';
@@ -143,7 +145,7 @@ async function showEstimate() {
   box.hidden = !parts.length; box.dataset.hot = e?.tight ? '1' : ''; box.textContent = parts.length ? `${parts.join(', ')}${e.tight ? '. Das wird knapp' : ''}.` : '';
 }
 /** Etiketten, Termin, Checkliste, Vorgänger: selten gebraucht, darum in einem eigenen Fenster. */
-let extras = {}, orders = null;
+let extras = {}, orders = null, insight = null, tour = null, lookPanel = null;
 function setExtras(next) { extras = next; const n = Object.values(next).filter(v => Array.isArray(v) ? v.length : v).length; $('#extras').textContent = n ? `Weitere Angaben (${n})` : 'Weitere Angaben'; }
 function openExtras() {
   const box = $('#extra-box'), project = $('#composer').project.value; box.replaceChildren(h('div', {className: 'head'}, h('h1', {id: 'extra-title'}, 'Weitere Angaben'), h('button', {type: 'button', onclick: () => box.close()}, 'Schliessen')), h('form', {className: 'stack', onsubmit: e => { e.preventDefault(); setExtras(readFields(e.currentTarget)); box.close(); }}, extraFields({h, now: () => ({state})}, {...extras, project}, {pair: ['build', 'design'].includes($('#kind').value)}), h('div', {className: 'row end'}, h('button', {className: 'primary'}, 'Übernehmen')))); box.showModal();
@@ -252,6 +254,8 @@ function renderPlans() {
   const box = $('#plans'); if (!box) return; const list = state.schedules.filter(x => x.project === chosen);
   keepFocus(box, list.length ? list.map(x => h('li', {}, h('div', {}, h('strong', {}, x.text.split('\n')[0]), h('p', {className: 'hint'}, `${dayText(x.days)} um ${x.time}, ${boot.kinds[x.kind].label}`)), h('button', {'data-key': x.id, onclick: act(async () => { if (await confirmed('Diesen wiederkehrenden Auftrag entfernen?', 'Entfernen')) await api('DELETE', `schedules/${x.id}`); })}, 'Entfernen'))) : [h('li', {className: 'hint'}, 'Noch keine. Zum Beispiel jeden Montag die Sicherheit prüfen.')]);
 }
+/** Die Stadt lädt erst, wenn man sie aufklappt. */
+function cityBlock(id, block) { let city = null; return block('Code-Stadt', 'Dein Projekt in 3D. Mit der Zeitreise siehst du, wie es gewachsen ist.', h('details', {className: 'city-fold', ontoggle: act(async e => { if (e?.open && !city) { city = createCity({h, api, act, openFile}, id); e.append(city.box); await city.open(); } })}, h('summary', {}, 'Stadt ansehen'))); }
 async function showProject(id) {
   chosen = id; renderProjects(); const p = state.projects.find(x => x.id === id), git = h('p', {className: 'hint'}, 'Git wird gelesen'), files = h('div', {className: 'files'}), [tone, text] = light(p);
   const field = (name, label, placeholder) => h('label', {}, label, h('input', {name, value: p[name] ?? '', placeholder, spellcheck: false, autocomplete: 'off'})), block = (title, note, ...rest) => h('section', {className: 'stack block'}, h('div', {}, h('h3', {}, title), note && h('p', {className: 'hint'}, note)), ...rest);
@@ -267,7 +271,7 @@ async function showProject(id) {
       block('Herstellen und aktualisieren', 'Der erste Befehl stellt Videos oder andere Dateien her und legt sie in $RED_LOOP_OUT. Der zweite aktualisiert Pakete, bei Node geht es ohne.', field('make', 'Herstellungs-Befehl', 'python render.py --out "$RED_LOOP_OUT"'), field('update', 'Befehl für Updates', 'npm update')),
       h('div', {className: 'row'}, h('button', {className: 'primary'}, 'Speichern'), h('button', {type: 'button', onclick: act(async () => { const {added} = await api('POST', `projects/${id}/issues`, {}); toast(added === 1 ? '1 Issue übernommen' : added ? `${added} Issues übernommen` : 'Keine neuen Issues mit dem Label «red-loop»'); })}, 'GitHub-Issues laden'),
         h('button', {type: 'button', onclick: act(async () => { if (await confirmed(`${p.name} aus RED Loop entfernen? Der Ordner auf dem Rechner bleibt unverändert.`, 'Entfernen')) await api('DELETE', `projects/${id}`); })}, 'Entfernen'))),
-    searchBlock(id, block), knowBlock(p, block), crashBlock(id, block),
+    cityBlock(id, block), searchBlock(id, block), knowBlock(p, block), crashBlock(id, block),
     block('Wiederkehrende Aufträge', null, h('ul', {id: 'plans', className: 'plain'}),
       h('details', {}, h('summary', {}, 'Neuer Zeitplan'), h('form', {className: 'stack', onsubmit: act(async f => { await api('POST', 'schedules', {project: id, text: f.text.value, kind: f.kind.value, time: f.time.value, days: [...f.querySelectorAll('[name=day]:checked')].map(x => Number(x.value))}); f.reset(); toast('Zeitplan gespeichert'); })},
         h('label', {}, 'Art', h('select', {name: 'kind', onchange: e => { e.target.form.text.required = !NOTEXT.includes(e.target.value); }}, Object.entries(boot.kinds).filter(([, v]) => !v.hidden).map(([k, v]) => h('option', {value: k, selected: k === 'research'}, v.label)))),
@@ -396,6 +400,7 @@ async function showTask(id, refresh = false) {
       t.status === 'fertig' && t.commit && !t.undone && t.tested !== false && CHANGES.includes(t.kind) && ((p => p?.release || p?.iosScheme)(state.projects.find(p => p.id === t.project))) && h('button', {'data-key': 'flight', onclick: act(async () => { if (!await confirmed('Diesen freigegebenen Stand bauen und zu TestFlight hochladen? Deine Tester sehen ihn danach.', 'Hochladen')) return; const r = await api('POST', `tasks/${id}/testflight`, {proof: await prove(api, boot, `testflight:${id}`)}); toast('Wird gebaut und hochgeladen'); showTask(r.id, true); })}, 'Zu TestFlight'),
       ['research', 'debate', 'walk', ...(t.culprit ? ['bisect'] : [])].includes(t.kind) && t.status === 'fertig' && h('button', {'data-key': 'use', onclick: () => { box.close(); location.hash = 'uebersicht'; $('#composer').project.value = t.project; $('#kind').value = 'build'; setMode('task'); const f = $('#composer').text; f.value = `${t.title}\n\nSetze das um:\n${t.out.research}`.slice(0, 20000); f.focus(); f.setSelectionRange(0, 0); f.scrollTop = 0; render(); }}, 'Als Auftrag geben'),
       t.proposal && t.wasKind && t.status === 'freigabe' && h('button', {'data-key': 'whole', onclick: act(async () => { await api('POST', `tasks/${id}/whole`, {}); box.close(); toast('Wird in einem Stück gebaut'); })}, 'Doch in einem Stück'),
+      (t.out.research || t.out.develop) && h('button', {'data-key': 'pdf', onclick: () => printOut([h('h1', {}, t.title), h('p', {}, `${projectName(t.project)}, ${new Date(t.updated).toLocaleDateString('de-CH')}. ${t.testLine ?? ''}`), rich(t.out.research ?? t.out.develop)], t.title)}, 'Als PDF'),
       t.status === 'fertig' && t.link && !t.pr && h('button', {'data-key': 'pr', className: 'primary', onclick: act(async () => { if (await confirmed('Auf GitHub einen Pull Request für diesen Branch eröffnen? Andere mit Zugang zum Projekt sehen ihn.', 'Eröffnen')) { await api('POST', `tasks/${id}/pr`, {proof: await prove(api, boot, `pr:${id}`)}); toast('Pull Request ist eröffnet'); showTask(id, true); } })}, 'Pull Request eröffnen'),
       t.proposal && t.status === 'freigabe' && h('button', {'data-key': 'accept', className: 'primary', onclick: act(async () => { if (!$('#parts')) select('Vorschlag'); await api('POST', `tasks/${id}/accept`, {items: [...$('#parts').children].filter(li => li.querySelector('input').checked).map(li => { const x = li.querySelector('textarea'); return {text: x.value, kind: x.dataset.kind}; }), pace: Number($('#pace').value)}); box.close(); toast('Aufträge angelegt'); })}, 'Aufträge anlegen'),
       t.status === 'freigabe' && !t.proposal && h('button', {'data-key': 'ok', className: 'primary', onclick: act(async () => { if (t.tested !== true && !await confirmed('Diese Änderungen sind nicht getestet. Trotzdem freigeben?', 'Freigeben')) return; const send = async force => api('POST', `tasks/${id}/approve`, {commit: t.commit, force, proof: await prove(api, boot, `frei:${id}:${t.commit}`)}); if (t.secrets?.length && !await confirmed('In den Änderungen steht vermutlich ein Schlüssel oder Passwort. Nach dem Hochladen muss man ihn als bekannt ansehen. Wirklich hochladen?', 'Trotzdem hochladen')) return; if (t.deleted && !await confirmed(`Dieser Auftrag löscht ${t.deleted.n} von ${t.deleted.all} Dateien. Ist das gewollt?`, 'Trotzdem freigeben')) return; await send(Boolean(t.secrets?.length || t.deleted)); comments.delete(id); toast('Freigegeben'); if (twin && !['fertig', 'laeuft'].includes(twin.status) && await confirmed(`Die Lösung von ${twin.variant} löschen? Du brauchst sie nicht mehr.`, 'Löschen')) await api('DELETE', `tasks/${twin.id}`); })}, 'Freigeben')].filter(Boolean)));
@@ -413,20 +418,21 @@ $('#detail').addEventListener('close', () => { if (!opening) openTask = null; })
 function fillSettings() {
   const f = $('#settings').elements, s = boot.settings;
   f.nightEnabled.checked = s.night.enabled; f.start.value = s.night.start; f.end.value = s.night.end; f.importIssues.checked = s.night.importIssues; f.chatId.value = s.telegram.chatId; f.botToken.value = '';
-  for (const k of ['claudeProDir', 'ollamaModel', 'maxFixes', 'remoteHost']) f[k].value = s[k]; f.theme.value = localStorage.getItem('theme') || 'dark';
+  for (const k of ['claudeProDir', 'ollamaModel', 'maxFixes', 'remoteHost']) f[k].value = s[k];
   f.parallel.value = s.parallel; f.fallback.checked = s.fallback; f.questions.checked = s.questions; f.autoSplit.checked = s.autoSplit; f.netMode.value = s.net.mode; f.netHosts.value = s.net.hosts.join('\n'); $('#net-hosts').hidden = s.net.mode !== 'liste'; f.keychain.checked = s.keychain; safety.show(); phone.show(); partner.draw(); partner.showAbout(); f.desktop.checked = s.desktop; f.sandbox.checked = s.sandbox; f.sandbox.disabled = $('#sandbox-test').disabled = !s.canSandbox; f.weekly.checked = s.weekly.enabled; f.monthly.checked = s.monthly; f.sharePackages.checked = s.sharePackages; f.archiveDays.value = s.archiveDays; f.paintUrl.value = s.paintUrl; apple.show(); f.weeklyDay.value = s.weekly.day; f.weeklyTime.value = s.weekly.time;
   $('#mac').hidden = !s.mac && !s.win; if (s.win) windowsTexts(); if (s.mac || s.win) api('GET', 'autostart').then(({on}) => { $('#autostart').checked = on; }, () => {}); loadBackups();
   $('#telegram-state').textContent = s.telegram.ready ? 'Eingerichtet. Du bekommst Berichte und kannst im Chat freigeben.' : 'Nicht eingerichtet. Berichte erscheinen nur hier.';
   $('#telegram-test').disabled = $('#telegram-off').disabled = !s.telegram.ready;
 }
-const theme = value => { document.documentElement.dataset.theme = value === 'light' ? 'light' : 'dark'; $('#light').setAttribute('aria-checked', String(value !== 'light')); wave?.paint(); };
+const theme = value => { document.documentElement.dataset.theme = value === 'light' ? 'light' : 'dark'; $('#light').setAttribute('aria-checked', String(value !== 'light')); wave?.paint(); lookPanel?.draw(); };
+addEventListener('aussehen', () => { wave?.paint(); net?.wake(); land?.wake(); });
 $('#light').setAttribute('aria-label', 'Dunkle Darstellung'); $('#sound').setAttribute('aria-label', 'Ton');
 $('#light').onclick = () => { const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; localStorage.setItem('theme', next); theme(next); };
 const sound = on => { $('#sound').setAttribute('aria-checked', String(on)); };
 $('#sound').onclick = () => { const on = localStorage.getItem('sound') !== 'on'; localStorage.setItem('sound', on ? 'on' : 'off'); sound(on); if (on) play('fertig'); };
 sound(localStorage.getItem('sound') === 'on');
 $('#settings').onsubmit = act(async form => {
-  const f = form.elements; localStorage.setItem('theme', f.theme.value); theme(f.theme.value);
+  const f = form.elements;
   boot.settings = await api('PUT', 'settings', {night: {enabled: f.nightEnabled.checked, start: f.start.value, end: f.end.value, importIssues: f.importIssues.checked}, telegram: {chatId: f.chatId.value, botToken: f.botToken.value.trim()}, claudeProDir: f.claudeProDir.value, ollamaModel: f.ollamaModel.value, maxFixes: Number(f.maxFixes.value), parallel: Number(f.parallel.value), fallback: f.fallback.checked, desktop: f.desktop.checked, sandbox: f.sandbox.checked, questions: f.questions.checked, autoSplit: f.autoSplit.checked, keychain: f.keychain.checked, net: {mode: f.netMode.value, hosts: f.netHosts.value.split('\n')}, weekly: {enabled: f.weekly.checked, day: Number(f.weeklyDay.value), time: f.weeklyTime.value}, remoteHost: f.remoteHost.value.trim(), monthly: f.monthly.checked, sharePackages: f.sharePackages.checked, archiveDays: Number(f.archiveDays.value), paintUrl: f.paintUrl.value.trim()});
   fillSettings(); render(); toast('Gespeichert');
 });
@@ -495,6 +501,8 @@ function renderGrades(list) {
   box.replaceChildren(h('div', {}, h('h2', {}, 'KI-Zeugnis'), h('p', {className: 'hint'}, 'Gleich freigegeben zählt voll, nach Änderungswünschen weniger, verworfen gar nicht. In Klammern die Zahl der Aufträge. Unter Agenten kannst du «Wer es am besten kann» wählen.')), h('div', {className: 'data', tabIndex: 0}, h('table', {}, h('thead', {}, h('tr', {}, ['KI', 'Note', 'Gleich gut', 'Mit Änderung', 'Verworfen', ...kinds.map(k => boot.kinds[k].label)].map(x => h('th', {scope: 'col'}, x)))), h('tbody', {}, list.map(r => h('tr', {}, h('th', {scope: 'row'}, r.label), h('td', {}, h('b', {}, `${r.score} %`)), ...[r.yes - 0, r.redo, r.no].map(n => h('td', {}, String(n))), ...kinds.map(k => h('td', {}, r.kinds[k] ? `${r.kinds[k].score} % (${r.kinds[k].n})` : '–'))))))));
 }
 
+/** PDF macht der Browser selbst: Im Druckfenster «Als PDF sichern» wählen. */
+function printOut(parts, title) { const old = document.title; $('#print').replaceChildren(...parts); document.title = title; addEventListener('afterprint', () => { document.title = old; $('#print').replaceChildren(); }, {once: true}); print(); }
 /** Auswertung: lädt neu, solange sie offen ist, und zeichnet nur bei neuen Daten. */
 let drawStats, statsKey = '', days = Number(localStorage.getItem('days')) || 30;
 async function loadStats(force = false) {
@@ -503,7 +511,7 @@ async function loadStats(force = false) {
   for (const b of $('#range').children) b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days));
   let data; try { data = await api('GET', 'stats'); } catch (error) { if (force) toast(error.message); return; }
   dash.ends(data.ends); showLand(data.steps); const key = JSON.stringify(data); if (!force && key === statsKey) return; statsKey = key;
-  drawStats ??= createStats($('#stats'), {role: id => boot.roles[id]?.label ?? boot.builtin.find(b => b.id === id)?.label ?? id}); drawStats(data, {days, project: pick.value}); renderGrades(data.grades); renderQuota(); $('#reports').replaceChildren(...(state.reports.length ? [h('h2', {}, 'Berichte'), ...[...state.reports].reverse().map((x, i) => h('details', {open: !i}, h('summary', {}, x.text.startsWith('Monatsbericht') ? x.text.split('\n')[0] : `Woche bis ${new Date(x.at).toLocaleDateString('de-CH', {day: 'numeric', month: 'long', year: 'numeric'})}`), h('p', {className: 'text'}, x.text.split('\n').slice(2).join('\n'))))] : []));
+  drawStats ??= createStats($('#stats'), {role: id => boot.roles[id]?.label ?? boot.builtin.find(b => b.id === id)?.label ?? id}); drawStats(data, {days, project: pick.value}); renderGrades(data.grades); renderQuota(); $('#reports').replaceChildren(...(state.reports.length ? [h('h2', {}, 'Berichte'), ...[...state.reports].reverse().map((x, i) => h('details', {open: !i}, h('summary', {}, x.text.startsWith('Monatsbericht') ? x.text.split('\n')[0] : `Woche bis ${new Date(x.at).toLocaleDateString('de-CH', {day: 'numeric', month: 'long', year: 'numeric'})}`), h('p', {className: 'text'}, x.text.split('\n').slice(2).join('\n')), h('div', {className: 'row'}, h('button', {onclick: () => printOut([h('h1', {}, x.text.split('\n')[0]), h('p', {}, x.text.split('\n').slice(2).join('\n'))], x.text.split('\n')[0])}, 'Als PDF'))))] : []));
 }
 $('#range').onclick = e => { if (e.target.dataset.days) { days = Number(e.target.dataset.days); localStorage.setItem('days', days); loadStats(true); } };
 $('#stats-project').onchange = () => loadStats(true); setInterval(() => { if (!document.hidden && !$('#stats').matches(':hover,:focus-within')) loadStats(); }, 20_000);
@@ -568,6 +576,7 @@ function commands() {
   return [['Aktion', 'Neuer Auftrag', write('task')], ['Aktion', 'Frage stellen', write('ask')],
     ['Aktion', state.paused ? 'Fortsetzen' : 'Alles pausieren', act(() => api('POST', 'pause', {paused: !state.paused}))], ['Aktion', 'Not-Stopp: alles sofort anhalten', act(stopAll)],
     ['Aktion', 'Vorlagen öffnen', openLibrary], ['Aktion', 'Grossansicht für den Fernseher', () => $('#tv-open').click()], ['Aktion', 'Einrichtung prüfen', () => { location.hash = 'einstellungen'; act(runCheck)(); }], ['Aktion', 'Alle Projekte testen', () => $('#test-all').click()], ['Aktion', 'Jetzt sichern', () => $('#backup').click()], ['Aktion', 'KI-Zugänge neu prüfen', act(async () => { await api('POST', 'engines/refresh', {}); toast('Zugänge geprüft'); })], ['Aktion', 'Chat leeren', act(async () => { if (await confirmed('Den ganzen Chat-Verlauf löschen?', 'Löschen')) await api('DELETE', 'chat'); })],
+    ['Aktion', 'Rundgang starten', () => tour.start()], ['Aktion', look.simple ? 'Alles zeigen' : 'Einfache Ansicht', () => { setLook({simple: !look.simple}); lookPanel.draw(); }], ['Aktion', 'Aussehen und Farben', () => { location.hash = 'einstellungen'; setTimeout(() => $('#look').scrollIntoView({block: 'center'})); }],
     ['Aktion', document.documentElement.dataset.theme === 'light' ? 'Dunkle Darstellung' : 'Helle Darstellung', () => $('#light').click()],
     ...[['uebersicht', 'Übersicht'], ['whiteboard', 'Whiteboard'], ['projekte', 'Projekte'], ['auswertung', 'Dashboard und Auswertung'], ['agenten', 'Agenten und lokale KI'], ['verbindungen', 'Verbindungen, GitHub, Apps und Skills'], ['einstellungen', 'Einstellungen'], ['auftraege', 'Aufträge ordnen und suchen']].map(([id, name]) => ['Bereich', name, open(id)]),
     ...[...state.tasks].sort((a, b) => b.updated - a.updated).map(t => ['Auftrag', t.title, () => showTask(t.id), statusText(t)]),
@@ -590,7 +599,7 @@ function route() {
   for (const id of ['login', ...views]) $(`#${id}`).hidden = id !== view;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#${view}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   ['auftraege', 'agenten', 'verbindungen', 'einstellungen'].includes(view) ? $('#nav-more').setAttribute('aria-current', 'page') : $('#nav-more').removeAttribute('aria-current'); $('#more-menu').close();
-  if (boot) { orders?.show(view === 'auftraege'); board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); tvNet.show(view === 'tv'); dash.tv(view === 'tv'); if (view !== 'auswertung') dash.stop(); if (['tv', 'auswertung'].includes(view)) loadHealth(); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') loadAdmin(); }
+  if (boot) { orders?.show(view === 'auftraege'); board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); tvNet.show(view === 'tv'); dash.tv(view === 'tv'); if (view !== 'auswertung') dash.stop(); if (['tv', 'auswertung'].includes(view)) loadHealth(); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') { loadAdmin(); insight.load().catch(error => toast(error.message)); } }
   $('nav').hidden = $('#find-all').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
   if (view === 'auswertung') loadStats(true); if (view === 'projekte') loadHealth(); if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
 }
@@ -611,7 +620,9 @@ async function start() {
   if (!board) {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
     board = createBoard($('#whiteboard'), ctx); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); phone = createPhone($('#phone'), ctx); apple = createApple($('#apple'), ctx); talk = createTalk($('#talk'), {...ctx, chosen: () => $('#composer').project.value}); partner = createPartner({settings: $('#partner'), card: $('#partner-card'), about: $('#about')}, ctx); setupGuide = createSetup($('#guided'), ctx);
-    orders = createTasks($('#auftraege'), {...ctx, prove, projectName, keepFocus, newTask: () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); }});
+    orders = createTasks($('#auftraege'), {...ctx, prove, projectName, keepFocus, calendar: createCalendar({...ctx, projectName}), newTask: () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); }});
+    insight = createInsight($('#insight'), {...ctx, clock: soon}); tour = createTour({h}); lookPanel = lookForm($('#look'), {h, theme, startTour: () => tour.start()});
+    $('#guided').addEventListener('close', () => { if (!localStorage.getItem('rundgang')) tour.start(); });
     net = createNet($('#net'), {now: ctx.now, open: (view, id) => { if (id) chosen = id; location.hash = view; if (id) showProject(id); }}); land = createLand($('#land'), $('#land-tip'), {data: () => landscape}); tvNet = createNet($('#tv-net'), {now: ctx.now, open: () => {}});
     dash = createDash({...ctx, light, gauges, stateLine, keepFocus, openProject: id => { chosen = id; location.hash = 'projekte'; showProject(id); }});
   }

@@ -175,6 +175,21 @@ Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fert
 - **Kaputte Dateien:** Nach einem Stromausfall holt RED Loop den letzten guten Stand aus der täglichen Sicherung, pausiert alles und lässt die kaputte Datei daneben liegen.
 - **Fehlerbericht:** unter Einstellungen. Namen, Pfade, Adressen und Schlüssel sind entfernt, gesendet wird nichts. Lies ihn trotzdem kurz durch.
 
+## Aussehen und Rundgang
+
+Unter «Einstellungen», «Aussehen» wählst du Hell oder Dunkel, eine von fünf Farben und die Schriftgrösse. «Kompakt» zeigt mehr auf einen Blick, «Hoher Kontrast» macht Linien und Schrift kräftiger, «Einfache Ansicht» blendet Whiteboard, Agenten, Netzwerk und Protokoll aus. Alles gilt sofort und nur auf diesem Gerät. Rot für Fehler bleibt in jeder Farbe rot.
+
+Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der Einrichtung und jederzeit mit «Rundgang starten». Der Roboter winkt, nickt, jubelt oder schüttelt den Kopf, wenn ein Auftrag seinen Stand ändert. Bei «weniger Bewegung» im System bleibt er ruhig.
+
+## Kalender, Vergleich und Code-Stadt
+
+- **Kalender** (Seite «Aufträge»): was fertig wurde, was fällig ist und welche Zeitpläne kommen.
+- **Projekte im Vergleich** (Dashboard): Quote, Tests, KI-Zeit, Kontingent, Kosten und gesparte Zeit. Bei «Ziel und Kosten» trägst du dein Wochenziel, den Preis deiner Abos und die Minuten ein, die du selbst gebraucht hättest. Die Kosten verteilen sich nach Arbeitszeit. Die gesparte Zeit ist eine Schätzung aus deiner Zahl.
+- **Reichweite:** für wie viele Aufträge das Kontingent noch reicht. Steht erst da, wenn eine KI mindestens drei Aufträge mit gemessenem Verbrauch gemacht hat.
+- **Code-Stadt** (Projekt öffnen): jedes Haus ist eine Datei, je grösser, desto höher. «Zeitreise» zeigt, wie das Projekt gewachsen ist. Ein Klick öffnet die Datei.
+- **Als PDF:** Berichte öffnen das Druckfenster. Dort «Als PDF sichern» wählen.
+- **Als Tabelle:** Aufträge und Schritte als CSV für Excel oder Numbers.
+
 ## Telegram
 
 Bei `@BotFather` einen Bot anlegen, dem Bot eine Nachricht schreiben und Schlüssel sowie Chat-Nummer in den Einstellungen eintragen. Nur dieser Chat darf steuern: `/status`, `/pause`, `/weiter` und der Freigabe-Knopf. Keinen Gruppenchat eintragen, dort könnten alle freigeben. Berichte enthalten Auftrag, Zusammenfassung und Bildschirmfoto und laufen über Telegrams Server.

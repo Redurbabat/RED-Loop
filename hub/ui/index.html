@@ -110,7 +110,8 @@
     <div class="slot" data-block="home" data-name="Red Home"><section id="home-card" class="chart"></section></div>
     <div class="slot" data-block="problems" data-name="Zustand"><section id="problems" class="chart"></section></div>
     <div class="slot w3" data-block="quota" data-name="Kontingent"><section id="quota"></section></div>
-    <div class="slot w3" data-block="stats" data-name="Auswertung"><h2 class="between">Auswertung</h2><div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div><div id="stats"></div></div>
+    <div class="slot w3" data-block="insight" data-name="Projekte im Vergleich"><section id="insight" class="chart"></section></div>
+    <div class="slot w3" data-block="stats" data-name="Auswertung"><div class="chart-head between wraps"><h2>Auswertung</h2><div class="row"><a class="button" href="/api/export.csv?was=auftraege" download>Aufträge als Tabelle</a><a class="button" href="/api/export.csv?was=schritte" download>Schritte als Tabelle</a></div></div><div class="filters"><div id="range" class="segments" role="group" aria-label="Zeitraum"><button data-days="7">7 Tage</button><button data-days="30">30 Tage</button><button data-days="90">90 Tage</button></div><label class="inline">Projekt<select id="stats-project"></select></label></div><div id="stats"></div></div>
     <div class="slot w3" data-block="grades" data-name="KI-Zeugnis"><section id="grades" class="chart" hidden></section></div>
     <div class="slot w3" data-block="reports" data-name="Berichte"><section id="reports"></section></div>
   </div>
@@ -158,6 +159,7 @@
 <main id="einstellungen" class="page narrow" hidden>
   <h1>Einstellungen</h1>
   <section class="check-setup"><div class="head"><div><h2>Einrichtungs-Check</h2><p class="hint" id="check-note">Prüft alle Programme, Anmeldungen und Projekte.</p></div><div class="row"><button id="guide">Schritt für Schritt</button><button id="check">Alles prüfen</button></div></div><ul id="check-list"></ul></section>
+  <section class="check-setup stack"><div><h2>Aussehen</h2><p class="hint">Gilt sofort und nur auf diesem Gerät.</p></div><div id="look" class="stack"></div></section>
   <form id="settings" class="stack">
     <fieldset><legend>Nachtlauf</legend>
       <label class="check"><input type="checkbox" name="nightEnabled"><span>Aufträge mit «Erst nachts» nur in dieser Zeit ausführen</span></label>
@@ -203,22 +205,19 @@
       <label class="check"><input type="checkbox" id="autostart"><span id="autostart-text">Mit dem Mac starten, auch nach einem Absturz</span></label>
       <p class="hint" id="autostart-note">Wirkt sofort. Liegt RED Loop unter Dokumente oder Schreibtisch, kann macOS den Start blockieren. Besser ist ein Ordner wie Developer.</p>
     </fieldset>
-    <fieldset><legend>Privates Netz</legend>
+    <fieldset data-adv><legend>Privates Netz</legend>
       <label>Private Adresse dieses Rechners<input name="remoteHost" placeholder="macbook.beispiel.ts.net" spellcheck="false" autocapitalize="none"></label>
       <p class="hint">Für das iPhone und den zweiten Rechner, über einen privaten Tunnel wie Tailscale. Anleitung in docs/mac-hub.md.</p>
-    </fieldset>
-    <fieldset><legend>Darstellung</legend>
-      <label>Farben<select name="theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select></label>
     </fieldset>
     <button class="primary">Speichern</button>
   </form>
   <section class="check-setup"><div class="head"><div><h2>Sicherung</h2><p class="hint">Jeden Tag eine Kopie von Aufträgen, Auswertung und Einstellungen, 14 Tage lang. Sie liegt auf diesem Rechner.</p></div><button id="backup">Jetzt sichern</button></div><ul id="backups" class="plain"></ul></section>
   <section class="check-setup stack"><div class="head"><div><h2>Speicherplatz</h2><p class="hint" id="clutter-note">Findet alte Arbeitsordner, Bilder und gemerkte Pakete, die niemand mehr braucht.</p></div><button id="clutter">Nachsehen</button></div><ul id="clutter-list" class="plain" hidden></ul></section>
   <section class="check-setup"><div class="head"><div><h2>Fehler melden</h2><p class="hint">Sammelt Version, System und die letzten Meldungen. Namen, Pfade, Adressen und Schlüssel werden entfernt. Gesendet wird nichts.</p></div><button id="report">Bericht erstellen</button></div></section>
-  <section class="check-setup stack"><div><h2>Zweiter Rechner</h2><p class="hint">Mac und Windows arbeiten zusammen: Stand in einem Dashboard, Aufträge dorthin schicken, iPhone-Bilder vom Mac.</p></div><div id="partner" class="stack"></div></section>
+  <section class="check-setup stack" data-adv><div><h2>Zweiter Rechner</h2><p class="hint">Mac und Windows arbeiten zusammen: Stand in einem Dashboard, Aufträge dorthin schicken, iPhone-Bilder vom Mac.</p></div><div id="partner" class="stack"></div></section>
   <section class="check-setup stack"><h2>Update</h2><div id="about" class="stack"></div></section>
   <div id="phone"></div>
-  <section class="check-setup stack"><div><h2>Apple-Konto</h2><p class="hint">Für Abstürze aus TestFlight und die Live-Anzeige auf dem Sperrbildschirm. Beides ist freiwillig.</p></div><div id="apple" class="stack"></div></section>
+  <section class="check-setup stack" data-adv><div><h2>Apple-Konto</h2><p class="hint">Für Abstürze aus TestFlight und die Live-Anzeige auf dem Sperrbildschirm. Beides ist freiwillig.</p></div><div id="apple" class="stack"></div></section>
   <div id="safety"></div>
 </main>
 
@@ -230,6 +229,7 @@
 <dialog id="extra-box" aria-labelledby="extra-title"></dialog>
 <dialog id="viewer" aria-label="Datei"></dialog>
 <dialog id="confirm" class="small"><p></p><div class="extra stack"></div><div class="row end"><button value="no">Abbrechen</button><button value="yes" class="primary"></button></div></dialog>
+<article id="print"></article>
 <div id="toast" role="alert"></div>
 </body>
 </html>

@@ -49,9 +49,10 @@ void main(){vec2 v=(gl_FragCoord.xy*2.-R)/min(R.y,R.x*1.12);vec3 o=vec3(0.,.02,6
  c=c/(c+.62)*1.42;float fade=smoothstep(-.98,-.72,p.y);
  gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(.8))*fade,fade);}`;
 
+const TAU = Math.PI * 2;
 export function createRobot(box) {
   const canvas = box.querySelector('canvas'), gl = canvas.getContext('webgl', {alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power'});
-  const flat = why => { box.dataset.why = why; box.classList.add('flat'); canvas.hidden = true; return {set() {}, show() {}}; };
+  const flat = why => { box.dataset.why = why; box.classList.add('flat'); canvas.hidden = true; return {set() {}, show() {}, gesture() {}}; };
   if (!gl) return flat('kein WebGL');
   let at, losses = 0;
   /** Gibt den Grund zurück, wenn es nicht geht. */
@@ -66,7 +67,7 @@ export function createRobot(box) {
   };
   const wrong = build(); if (wrong) return flat(wrong);
   const still = matchMedia('(prefers-reduced-motion:reduce)');
-  const goal = {x: 0, y: 0, yaw: -.12, work: 0, wave: 0, tired: 0}, now = {...goal};
+  let act = null; const goal = {x: 0, y: 0, yaw: -.12, work: 0, wave: 0, tired: 0}, now = {...goal};
   let lost = false, quality = 2, slow = 0, drag = null, visible = false, last = 0, clock = 1, frame = 0, color = [.95, .3, .4];
   const colors = {laeuft: [.95, .25, .38], freigabe: [.98, .45, .52], limit: [.95, .65, .25], pausiert: [.95, .65, .25], fehler: [1, .2, .2], frei: [1, .82, .55]};
   function draw(time) {
@@ -76,7 +77,8 @@ export function createRobot(box) {
     if (!quiet && time - last < 31) return; // rund 30 Bilder pro Sekunde reichen
     if (!quiet) { slow = slow * .9 + (time - last) * .1; if (slow > 52 && quality > .7) { quality *= .78; slow = 33; } }
     const dt = Math.min((time - last) / 1000, .1); last = time; if (!quiet) clock += dt;
-    for (const k in goal) now[k] += (goal[k] - now[k]) * (quiet ? 1 : Math.min(1, dt * 6));
+    const g = act && !quiet ? act.fn((clock - act.at) / act.long) : null; if (act && clock - act.at >= act.long) act = null; const aim = g ? {...goal, ...Object.fromEntries(Object.entries(g).map(([k, v]) => [k, k === 'wave' ? Math.max(goal.wave, v) : goal[k] + v]))} : goal;
+    for (const k in goal) now[k] += (aim[k] - now[k]) * (quiet ? 1 : Math.min(1, dt * 6));
     const scale = Math.min(devicePixelRatio * 1.5, quality), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
     if (!w || !h) return; if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h); gl.uniform2f(at.R, w, h); gl.uniform2f(at.L, now.x, now.y); gl.uniform1f(at.T, clock); gl.uniform1f(at.Y, now.yaw); gl.uniform1f(at.W, now.work); gl.uniform1f(at.E, now.wave); gl.uniform1f(at.N, now.tired); gl.uniform3fv(at.C, color); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -90,5 +92,9 @@ export function createRobot(box) {
   // Nach dem Ruhezustand oder bei wenig Speicher nimmt der Browser die Fläche weg. Kommt sie wieder, kommt auch der Roboter wieder.
   canvas.addEventListener('webglcontextlost', e => { if (++losses < 4) e.preventDefault(); lost = true; flat('Kontext verloren'); });
   canvas.addEventListener('webglcontextrestored', () => { const why = build(); if (why) return flat(why); lost = false; delete box.dataset.why; box.classList.remove('flat'); canvas.hidden = false; wake(); });
-  return {set(state) { color = colors[state] ?? colors.frei; Object.assign(goal, {work: state === 'laeuft' ? 1 : 0, wave: state === 'freigabe' ? 1 : 0, tired: ['limit', 'pausiert'].includes(state) ? 1 : 0}); wake(); }, show(on) { visible = on; wake(); }};
+  /** Kurze Gesten. Wer weniger Bewegung wünscht, sieht keine. */
+  const fade = t => Math.sin(Math.PI * Math.min(1, t)), GESTURES = {winken: [2.6, t => ({wave: t < .8 ? 1 : 0, yaw: .1 * fade(t)})], nicken: [1.5, t => ({y: -.9 * Math.abs(Math.sin(t * TAU)) * fade(t)})], schuetteln: [1.6, t => ({x: 1.1 * Math.sin(t * TAU * 2.5) * fade(t)})], jubeln: [2.4, t => ({wave: t < .85 ? 1 : 0, yaw: TAU * (t < 1 ? t * t * (3 - 2 * t) : 0), y: .5 * fade(t)})]};
+  const gesture = name => { if (still.matches || !GESTURES[name] || act) return; const [long, fn] = GESTURES[name]; act = {at: clock, long, fn}; wake(); }; let pressed = null, turn = 0;
+  box.addEventListener('pointerdown', e => { pressed = {x: e.clientX, y: e.clientY}; }); box.addEventListener('pointerup', e => { if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 5) gesture(['winken', 'nicken', 'jubeln'][turn++ % 3]); pressed = null; });
+  return {gesture, set(state) { color = colors[state] ?? colors.frei; Object.assign(goal, {work: state === 'laeuft' ? 1 : 0, wave: state === 'freigabe' ? 1 : 0, tired: ['limit', 'pausiert'].includes(state) ? 1 : 0}); wake(); }, show(on) { visible = on; wake(); }};
 }

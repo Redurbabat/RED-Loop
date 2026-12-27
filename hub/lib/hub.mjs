@@ -34,6 +34,7 @@ import {content} from './content.mjs';
 import {comparePng} from './pixels.mjs';
 import {order} from './order.mjs';
 import {care} from './care.mjs';
+import {insight} from './insight.mjs';
 
 const minutes = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
 export function inNight({start, end}, date = new Date()) {
@@ -775,6 +776,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

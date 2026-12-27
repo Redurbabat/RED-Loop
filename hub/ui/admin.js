@@ -1,7 +1,8 @@
 /** Das Dashboard in 3D: ohne Bibliothek, auf einer normalen Zeichenfläche mit eigener Perspektive. */
-const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim(), still = globalThis.matchMedia?.('(prefers-reduced-motion:reduce)') ?? {}, TAU = Math.PI * 2;
+export const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+const still = globalThis.matchMedia?.('(prefers-reduced-motion:reduce)') ?? {}, TAU = Math.PI * 2;
 /** Zeichenfläche mit Ziehen zum Drehen. Gezeichnet wird nur, wenn man sie sieht. */
-function scene(canvas, {yaw, pitch, limits, paint, spin = 0, click}) {
+export function scene(canvas, {yaw, pitch, limits, paint, spin = 0, click}) {
   const cam = {yaw, pitch}, c = canvas.getContext('2d'); let visible = false, seen = false, frame = 0, last = 0, drag = null, mouse = null, size = {w: 0, h: 0};
   const spot = (p, d) => { const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), x = p[0] * cy + p[2] * sy, z = -p[0] * sy + p[2] * cy, y = p[1] * cp - z * sp, depth = p[1] * sp + z * cp; return {x, y, z: depth, k: d / (d + depth)}; };
   const draw = time => { const w = canvas.clientWidth, h = canvas.clientHeight, s = devicePixelRatio; if (!w || !h) return; if (canvas.width !== Math.round(w * s) || canvas.height !== Math.round(h * s)) { canvas.width = Math.round(w * s); canvas.height = Math.round(h * s); } size = {w, h}; c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, w, h); paint({c, w, h, spot, time, mouse}); };

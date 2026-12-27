@@ -39,7 +39,7 @@ import {autostartOn, checkSetup, notifyDesktop, openDashboard, setAutostart} fro
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
 const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 const gzip = promisify(squeeze), ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); let VERSION = 'unbekannt'; try { VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { /* ohne Paketdatei kopiert */ }
@@ -224,6 +224,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/arrange': ({id, body}) => hub.arrange(id, body),
     'POST /api/own-templates': ({body}) => hub.saveOwn(body),
     'DELETE /api/own-templates/:id': ({id}) => hub.removeOwn(id),
+    'GET /api/calendar': ({url}) => hub.calendar(url.searchParams.get('month')),
+    'GET /api/insight': ({url}) => hub.insight([7, 30, 90].includes(Number(url.searchParams.get('days'))) ? Number(url.searchParams.get('days')) : 30),
+    'PUT /api/insight': ({body}) => hub.saveInsight(body),
+    'GET /api/projects/:id/city': ({id, url}) => hub.city(id, url.searchParams.has('at') ? Number(url.searchParams.get('at')) : null),
     'GET /api/clutter': () => hub.clutterView(),
     'POST /api/clutter': () => hub.tidy(),
     'GET /api/report': async () => ({text: await hub.problemReport(VERSION)}),
@@ -324,6 +328,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       if (upload) { const {file, type} = await hub.upload(upload[1]); response.writeHead(200, {...HEADERS, 'content-type': type}); return response.end(await readFile(file)); }
       const image = method === 'GET' && url.pathname.match(/^\/api\/projects\/([0-9a-f]{8})\/image$/);
       if (image) { const {type, data} = await readImage(hub.project(image[1]).path, url.searchParams.get('path') ?? ''); response.writeHead(200, {...HEADERS, 'content-type': type}); return response.end(data); }
+      if (method === 'GET' && url.pathname === '/api/export.csv') { const what = url.searchParams.get('was') === 'schritte' ? 'schritte' : 'auftraege'; return send(200, hub.tableOf(what), 'text/csv', {'content-disposition': `attachment; filename="red-loop-${what}.csv"`}); }
       const made = method === 'GET' && url.pathname.match(/^\/api\/tasks\/([0-9a-f]{10})\/file$/);
       if (made) {
         const item = hub.task(made[1]).files?.[Number(url.searchParams.get('n'))]; if (!item) throw fail(404, 'Keine Datei'); const file = path.join(hub.store.home, 'ergebnisse', made[1], path.basename(item.name)), {size} = await stat(file), type = MEDIA[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream';
