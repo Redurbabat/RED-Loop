@@ -1,4 +1,5 @@
 import {mkdir, realpath, rm} from 'node:fs/promises';
+import {homedir} from 'node:os';
 import path from 'node:path';
 import {run} from './exec.mjs';
 
@@ -13,7 +14,8 @@ export async function git(cwd, args, options = {}) {
 
 export async function inspectRepo(folder) {
   const root = await realpath(folder);
-  if (await realpath((await git(root, ['rev-parse', '--show-toplevel'])).trim()) !== root) throw new Error('Bitte den Hauptordner des Git-Projekts angeben');
+  if (root === await realpath(homedir()).catch(() => null)) throw new Error('Das ist dein ganzer Benutzerordner. Bitte den Ordner eines einzelnen Projekts angeben');
+  const top = await git(root, ['rev-parse', '--show-toplevel']).catch(() => ''); if (!top || await realpath(top.trim()) !== root) throw new Error('Bitte den Hauptordner des Git-Projekts angeben');
   await git(root, ['rev-parse', '--verify', 'HEAD']);
   return root;
 }
@@ -52,6 +54,11 @@ export async function commitAll(folder, message) {
   if ((await run('git', ['diff', '--cached', '--quiet'], {cwd: folder})).code === 0) return false;
   await git(folder, ['commit', '-F', '-'], {input: message});
   return true;
+}
+/** Nach einem Absturz bleibt die Sperre von Git liegen, und jeder Commit scheitert. Nur für eigene Arbeitsordner, wo sonst niemand arbeitet. */
+export async function unlock(folder) {
+  const at = await git(folder, ['rev-parse', '--absolute-git-dir']).catch(() => ''); if (!/[\\/]worktrees[\\/][^\\/]+$/.test(at.trim())) return;
+  for (const name of ['index.lock', 'HEAD.lock']) await rm(path.join(at.trim(), name), {force: true});
 }
 /** Nur im Wegwerf-Arbeitsordner: entfernt, was ein Testlauf hinterlassen hat. Ignorierte Dateien bleiben. */
 export async function cleanup(folder) { await git(folder, ['checkout', '--', '.']); await git(folder, ['clean', '-fd', '-e', ATTACHED]); }

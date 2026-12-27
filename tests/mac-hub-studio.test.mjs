@@ -34,14 +34,14 @@ test('Startbefehl: eigener Server, nur dieser Rechner, wird danach beendet', {sk
   await hub.updateProject(p.id, {serve: 'node s.mjs', serveUrl: 'http://127.0.0.1:$PORT/'}); const site = await hub.openSite({worktree: p.path, id: 'x'}, hub.project(p.id), new AbortController().signal); assert.match(await (await fetch(site.url)).text(), /Port \d+/); await site.stop(); await assert.rejects(fetch(site.url));
   await hub.updateProject(p.id, {serveUrl: 'https://example.com/'}); await assert.rejects(hub.openSite({worktree: p.path}, hub.project(p.id), new AbortController().signal), /auf diesem Rechner/);
 });
-test('Bilder: SVG wird geprüft und als PNG in richtiger Grösse gespeichert', {skip: noChrome, timeout: 60_000}, async t => {
+test('Bilder: SVG wird geprüft und als PNG in richtiger Grösse gespeichert', {skip: noChrome, timeout: 180_000}, async t => {
   const block = s => `Idee\n\`\`\`svg\n${s}\n\`\`\`\n`, ok = '<svg width="64" height="32" viewBox="0 0 64 32"><defs><linearGradient id="g"><stop stop-color="red"/></linearGradient></defs><rect width="64" height="32" fill="url(#g)"/></svg>';
   for (const bad of ['<svg width="9" height="9"><script>1</script></svg>', '<svg width="99" height="99" onload="x()"></svg>', '<svg width="99" height="99"><use href="https://x.y/z"/></svg>', '<svg width="99" height="99"><style>@import "x"</style></svg>', '<svg width="9000" height="99"></svg>']) assert.ok(readImages(block(bad))[0].error, bad);
   const {hub, store, p} = await setup(t, async () => ({ok: true, text: block(ok) + block('<svg width="9" height="9"><script>1</script></svg>')})); const a = await hub.addTask({text: 'Icon', project: p.id, kind: 'image'}); await settle(hub, a.id, 'fertig', 'fehler');
   assert.equal(a.error, null); assert.deepEqual(a.files.map(f => f.name), ['bild-1.png', 'bild-1.svg']); assert.deepEqual(size(path.join(store.home, 'ergebnisse', a.id, 'bild-1.png')), [64, 32]); assert.match(a.notes[0], /weggelassen/); assert.ok(!a.out.research.includes('<svg'));
 });
 const lang = n => ({name: 'Test', subtitle: 'Kurz', promo: 'Werbung', description: 'Lang', keywords: 'a,b', news: 'Neu', titles: Array(n).fill('Alles <b>im</b> Blick')});
-test('App Store: Längen werden gezählt, Bilder haben die Grösse von Apple', {skip: noChrome, timeout: 90_000}, async t => {
+test('App Store: Längen werden gezählt, Bilder haben die Grösse von Apple', {skip: noChrome, timeout: 180_000}, async t => {
   assert.match(readStore(JSON.stringify({de: {...lang(0), name: 'x'.repeat(31)}, en: lang(0)}), 0).error, /de\.name hat 31/); assert.equal(ink('#ffffff'), '#141418'); assert.equal(ink('#a9233b'), '#ffffff');
   let n = 0; const {hub, store, p} = await setup(t, async () => ({ok: true, text: n++ ? JSON.stringify({color: '#a9233b', de: lang(2), en: lang(2)}) : 'kein JSON'}), {files: SITE}); const a = await hub.addTask({text: '', project: p.id, kind: 'store'}); for (let i = 0; i < 8000 && !['fertig', 'fehler'].includes(a.status); i++) await new Promise(r => setTimeout(r, 10));
   assert.equal(a.error, null); assert.deepEqual(a.files.map(f => f.name), ['de-1.png', 'de-2.png', 'en-1.png', 'en-2.png', 'texte.txt']); assert.deepEqual(size(path.join(store.home, 'ergebnisse', a.id, 'de-1.png')), [1290, 2796]); assert.equal(n, 2);

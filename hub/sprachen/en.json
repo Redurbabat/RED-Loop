@@ -436,7 +436,7 @@
  "Chef": "Boss",
  "Claude Code oder Codex installieren und anmelden": "Install Claude Code or Codex and sign in",
  "Claude und Codex lösen dasselbe, eine dritte vergleicht": "Claude and Codex solve the same thing, a third compares",
- "Claude, Codex oder andere KIs auf diesem Mac können RED Loop benutzen. Freigeben kannst nur du.": "Claude, Codex or other AIs on this Mac can use RED Loop. Only you can approve.",
+ "Claude, Codex oder andere KIs auf diesem Rechner können RED Loop benutzen. Freigeben kannst nur du.": "Claude, Codex or other AIs on this computer can use RED Loop. Only you can approve.",
  "Code": "Code",
  "Code anzeigen": "Show code",
  "Code kopieren": "Copy code",
@@ -3000,5 +3000,8 @@
  "Der Anhang ist nicht mehr da. Bitte neu anhängen": "The attachment is gone. Please attach it again",
  "Dateien dürfen höchstens 10 MB gross sein": "Files may be at most 10 MB",
  "PDF und Texte anhängen": "Attach PDF and texts",
- "Mit der Büroklammer hängst du jetzt auch PDF und Textdateien an einen Auftrag. Jede KI kann sie lesen, auch Codex und die lokale.": "With the paper clip you can now attach PDF and text files to a task. Every AI can read them, including Codex and the local one."
+ "Mit der Büroklammer hängst du jetzt auch PDF und Textdateien an einen Auftrag. Jede KI kann sie lesen, auch Codex und die lokale.": "With the paper clip you can now attach PDF and text files to a task. Every AI can read them, including Codex and the local one.",
+ "Kein Internet, neuer Versuch um {0}": "No internet, trying again at {0}",
+ "RED Atlas Studio": "RED Atlas Studio",
+ "Videos planen, rechnen und schneiden. Erlaube danach unter «Werkzeuge», was die KI tun darf. Freigeben und posten kannst nur du.": "Plan, render and edit videos. Afterwards choose under “Tools” what the AI may do. Only you can approve and post."
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {execFileSync} from 'node:child_process';
-import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openStore} from '../hub/lib/store.mjs';
@@ -16,7 +16,7 @@ import {parseCrash} from '../hub/lib/crash.mjs';
 import {profile} from '../hub/lib/sandbox.mjs';
 import {homeUrl} from '../hub/lib/home.mjs';
 import {claudeArgs} from '../hub/lib/engines.mjs';
-import {app, edge, good, node, program, settle, setup, sh, skill, until} from './mac-hub-helfer.mjs';
+import {app, edge, good, link, node, program, settle, setup, sh, skill, until} from './mac-hub-helfer.mjs';
 
 test('Skills: Kopf lesen, finden und passend wählen, fremde Projekte bleiben draussen', async t => {
   assert.deepEqual(readHead('---\nname: "x"\ndescription: >\n  eins\n  zwei\nother: 1\n---\nInhalt'), {name: 'x', does: 'eins zwei', body: 'Inhalt'}); assert.equal(readHead('ohne Kopf'), null);
@@ -27,7 +27,7 @@ test('Skills: Kopf lesen, finden und passend wählen, fremde Projekte bleiben dr
 });
 test('Gewählte Skills kommen mit Beilagen zur KI, aber nie in einen Commit', async t => {
   const prompts = [], {dir, hub, p} = await setup(t, async (id, o) => { prompts.push(o.prompt); if (o.write) assert.ok(existsSync(path.join(o.cwd, '.red-loop-anhang/skills/video-schnitt/hilfe.txt'))); return good(id, o); }, {skills: [['video-schnitt', 'Video schneiden und Untertitel', 'Immer 60 Bilder']]});
-  writeFileSync(path.join(dir, 'skills/video-schnitt/hilfe.txt'), 'x'); writeFileSync(path.join(dir, 'geheim'), 'x'); symlinkSync(path.join(dir, 'geheim'), path.join(dir, 'skills/video-schnitt/link'));
+  writeFileSync(path.join(dir, 'skills/video-schnitt/hilfe.txt'), 'x'); writeFileSync(path.join(dir, 'geheim'), 'x'); link(t, path.join(dir, 'geheim'), path.join(dir, 'skills/video-schnitt/link'));
   const a = await hub.addTask({text: 'Video mit Untertitel', project: p.id}); await settle(hub, a.id, 'freigabe'); assert.match(prompts[0], /Immer 60 Bilder/); assert.ok(!existsSync(path.join(a.worktree, '.red-loop-anhang/skills/video-schnitt/link')), 'Verweise nach aussen werden nicht kopiert'); assert.doesNotMatch(sh(a.worktree, 'ls-files'), /anhang/);
 });
 
@@ -74,8 +74,8 @@ test('Entwürfe: Pfade und Ersetzungen sind streng', () => {
 });
 test('Übernehmen folgt keinen Verweisen aus dem Projekt', async t => {
   const dir = mkdtempSync(path.join(tmpdir(), 'red-draft-')), root = path.join(dir, 'p'), out = path.join(dir, 'aussen'); t.after(() => rmSync(dir, {recursive: true, force: true})); mkdirSync(root); mkdirSync(out);
-  symlinkSync(out, path.join(root, 'ordner')); symlinkSync(path.join(out, 'neu.js'), path.join(root, 'leer.js')); const {Drafts} = await import('../hub/lib/drafts.mjs'), d = new Drafts(path.join(dir, 'e'), root);
-  for (const f of ['ordner/x/a.js', 'leer.js']) { await d.write(f, 'x'); await assert.rejects(d.take(f), /Verweis/); } assert.ok(!existsSync(path.join(out, 'x')) && !existsSync(path.join(out, 'neu.js'))); await d.write('b/c.js', 'x'); await d.take('b/c.js'); assert.ok(existsSync(path.join(root, 'b/c.js')));
+  link(t, out, path.join(root, 'ordner')); const file = link(t, path.join(out, 'neu.js'), path.join(root, 'leer.js')); const {Drafts} = await import('../hub/lib/drafts.mjs'), d = new Drafts(path.join(dir, 'e'), root);
+  for (const f of ['ordner/x/a.js', ...(file ? ['leer.js'] : [])]) { await d.write(f, 'x'); await assert.rejects(d.take(f), /Verweis/); } assert.ok(!existsSync(path.join(out, 'x')) && !existsSync(path.join(out, 'neu.js'))); await d.write('b/c.js', 'x'); await d.take('b/c.js'); assert.ok(existsSync(path.join(root, 'b/c.js')));
 });
 test('Rundgang: nur belegte und bestätigte Hinweise zählen, danach ist Ruhe bis zur nächsten Änderung', async t => {
   let asks = 0; const {hub, p, root} = await setup(t, async (id, o) => { asks++; assert.equal(id, 'ollama'); if (/Ein anderer Prüfer/.test(o.prompt)) return {ok: true, text: /erfunden/.test(o.prompt) ? 'NEIN' : 'JA, stimmt'}; return {ok: true, text: /echte Fehler/.test(o.prompt) ? '[{"titel":"Falsch","stelle":"export const geheim = 1234567890;","warum":"w"},{"titel":"Gibt es nicht","stelle":"steht nirgends","warum":"w"}]' : '[]'}; }, {files: {'a.js': `// ${'x'.repeat(100)}\nexport const geheim = 1234567890;\n`}});

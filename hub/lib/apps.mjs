@@ -1,4 +1,7 @@
 import {spawn} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import path from 'node:path';
 import {killTree, launch, plainCommand} from './windows.mjs';
 
 const VERSION = '2025-06-18', NAME = /^[\w.-]{1,100}$/;
@@ -25,6 +28,11 @@ export function cleanApp(b, old = null) {
   return app;
 }
 
+/** Startbefehl von RED Atlas Studio, falls Claude Code es auf diesem Rechner schon kennt. Der Ort steht nirgends fest im Programm. */
+export async function atlasCommand(home = homedir()) {
+  const known = await readFile(path.join(home, '.claude.json'), 'utf8').then(JSON.parse).catch(() => null), app = known?.mcpServers?.['red-atlas-studio']; if (typeof app?.command !== 'string' || !Array.isArray(app.args ?? []) || app.command.includes('"')) return null;
+  return [app.command, ...(app.args ?? [])].map(x => /^[\w./:-]+$/.test(x) ? x : `"${String(x).replaceAll('"', '')}"`).join(' ');
+}
 /** Verbinden und die Werkzeuge auflisten. Es wird keines benutzt. */
 export async function listTools(app, options) {
   const line = await openApp(app, options);
@@ -82,6 +90,15 @@ function overStdio(app, timeout) {
     end: async () => { clearTimeout(timer); child.stdin.end(); stop('SIGTERM'); setTimeout(() => stop('SIGKILL'), 1500).unref(); }};
 }
 
+/** Kennt Codex dasselbe Programm schon selbst, nähme es oft diesen Eintrag. Der ist ohne Fenster gesperrt, und die Wahl der Werkzeuge gälte nicht. Nur für diesen Lauf aus. */
+export async function codexDoubles(list, home = process.env.CODEX_HOME || path.join(homedir(), '.codex')) {
+  const text = await readFile(path.join(home, 'config.toml'), 'utf8').catch(() => ''), mine = new Set(list.map(({app}) => app.type === 'url' ? app.url : splitCommand(app.command).command)), args = [];
+  for (const [, name, body] of text.matchAll(/^\[mcp_servers\.([\w-]+)\][^\n]*\n((?:(?!\[).*(?:\n|$))*)/gm)) {
+    const value = body.match(/^\s*(?:command|url)\s*=\s*(?:'([^'\n]*)'|("(?:[^"\\\n]|\\.)*"))/m); let what = value?.[1]; if (value?.[2]) try { what = JSON.parse(value[2]); } catch { continue; }
+    if (what && mine.has(what)) args.push('-c', `mcp_servers.${name}.enabled=false`);
+  }
+  return args;
+}
 /** Dieselben Apps für Codex. Schlüssel gehen als Umgebungsvariable hinein, denn Befehlszeilen kann jedes Programm lesen. */
 export function codexApps(list) {
   const args = [], env = {}, skipped = [], put = (key, name, value) => args.push('-c', `mcp_servers.${key}.${name}=${JSON.stringify(value)}`);
@@ -90,6 +107,8 @@ export function codexApps(list) {
     else { const own = Object.entries(app.env ?? {}); if (own.some(([k, v]) => /^(PATH|HOME|CODEX_|OPENAI_|DYLD_|LD_)/.test(k) || k in env && env[k] !== v)) { skipped.push(app.name); continue; } const {command, args: rest} = plain(app.command); Object.assign(env, Object.fromEntries(own)); put(key, 'command', command); put(key, 'args', rest); if (own.length) put(key, 'env_vars', own.map(([k]) => k)); }
     // Erlaubt hat der Besitzer jedes Werkzeug schon einzeln. Ohne Fenster könnte Codex sonst niemanden fragen.
     put(key, 'enabled_tools', tools); put(key, 'default_tools_approval_mode', 'approve');
+    // Ein Video zu rechnen dauert Minuten. Codex gäbe sonst nach einer Minute auf.
+    put(key, 'tool_timeout_sec', 1200);
   }
   return {args, env, skipped};
 }

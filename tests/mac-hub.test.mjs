@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import {claudeArgs, codexArgs, createParser, engineEnv} from '../hub/lib/engines
 import {browse, readImage} from '../hub/lib/files.mjs';
 import {createTelegram} from '../hub/lib/telegram.mjs';
 import {createServer} from '../hub/server.mjs';
-import {clear, tempDir} from './mac-hub-helfer.mjs';
+import {clear, link, tempDir} from './mac-hub-helfer.mjs';
 
 const sh = (cwd, ...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'}).trim();
 async function setup(t, engine, {remote = true, project = {}, now} = {}) {
@@ -136,9 +136,9 @@ test('Chat antwortet nur lesend, nennt die KI und weicht aus, wenn Ollama fehlt'
 });
 
 test('Dateimanager bleibt im Projekt und zeigt keine Geheimnisse', async t => {
-  const {root} = await setup(t, good()); writeFileSync(path.join(root, '.env'), 'geheim'); mkdirSync(path.join(root, '..', 'aussen')); writeFileSync(path.join(root, '..', 'aussen', 'passwd'), 'x'); symlinkSync(path.join(root, '..', 'aussen'), path.join(root, 'raus')); symlinkSync(path.join(root, '.env'), path.join(root, 'harmlos'));
+  const {root} = await setup(t, good()); writeFileSync(path.join(root, '.env'), 'geheim'); mkdirSync(path.join(root, '..', 'aussen')); writeFileSync(path.join(root, '..', 'aussen', 'passwd'), 'x'); link(t, path.join(root, '..', 'aussen'), path.join(root, 'raus')); const file = link(t, path.join(root, '.env'), path.join(root, 'harmlos'));
   assert.deepEqual((await browse(root)).entries.map(e => e.name), ['a.txt']); assert.equal((await browse(root, 'a.txt')).text, 'alt\n');
-  for (const bad of ['../', '.env', '.git/config', 'raus/passwd', 'harmlos']) { await assert.rejects(browse(root, bad), /gesperrt/, bad); await assert.rejects(readImage(root, bad), /gesperrt/, bad); }
+  for (const bad of ['../', '.env', '.git/config', 'raus/passwd', ...(file ? ['harmlos'] : [])]) { await assert.rejects(browse(root, bad), /gesperrt/, bad); await assert.rejects(readImage(root, bad), /gesperrt/, bad); }
   await assert.rejects(readImage(root, 'a.txt'), /Bild/);
 });
 

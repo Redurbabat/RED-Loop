@@ -38,7 +38,7 @@ import {content} from './content.mjs';
 import {comparePng} from './pixels.mjs';
 import {order} from './order.mjs';
 import {fresh} from './fresh.mjs';
-import {care} from './care.mjs';
+import {care, online} from './care.mjs';
 import {insight} from './insight.mjs';
 import {brains, LENGTHS, readSure} from './brains.mjs';
 import {machine} from './machine.mjs';
@@ -117,14 +117,14 @@ const PROMPTS = {
 export class Hub extends EventEmitter {
   constructor(store, {engine = runEngine, probeEngine = probe, now = () => new Date(), skillRoots} = {}) {
     super();
-    Object.assign(this, {store, config: store.config, state: store.state, runEngine: this.guardEngine(engine), probeEngine, now, skillRoots, apps: {}, logs: [], engines: {}, audit: new Audit(store.home), running: new Map(), night: null, notify: async () => {}});
+    Object.assign(this, {store, config: store.config, state: store.state, runEngine: this.guardEngine(engine), probeEngine, now, skillRoots, probeNet: engine === runEngine ? online : async () => true, apps: {}, logs: [], engines: {}, audit: new Audit(store.home), running: new Map(), night: null, notify: async () => {}});
     // Früher lagen iPhones mit Live-Anzeige und geprüfte Live-Seiten im selben Feld und überschrieben sich.
     if (Array.isArray(this.state.live)) { this.state.livePhones ??= this.state.live; this.state.live = {}; }
     for (const id of Object.keys(ENGINES)) this.engines[id] = {ready: null, note: 'Wird geprüft', usage: this.state.usage?.[id] ?? null, blockedUntil: null};
     this.loadRoles(); for (const text of store.healed ?? []) this.log('warn', text);
     this.finder = new Finder({data: store.local, save: () => store.saveLocal(), now: () => this.now().getTime(), ask: async (prompt, signal) => { const answer = await this.runEngine('ollama', {config: this.config, prompt, cwd: store.home, signal, onActivity() {}}); return answer; }});
     // Nach einem Absturz nie so tun, als liefe noch etwas: der Schritt wird sichtbar neu angesetzt.
-    for (const task of this.state.tasks) if (task.status === 'laeuft') { task.status = 'wartet'; this.log('warn', 'Unterbrochen, Schritt wird wiederholt', task); }
+    for (const task of this.state.tasks) if (task.status === 'laeuft') { task.status = 'wartet'; task.broken = true; this.log('warn', 'Unterbrochen, Schritt wird wiederholt', task); }
   }
   /** Der zuerst gestartete Auftrag, der gerade läuft. */
   get current() { return this.running.values().next().value ?? null; }
@@ -219,7 +219,7 @@ export class Hub extends EventEmitter {
   /** Startet die nächsten Aufträge. Pro Projekt läuft immer nur einer. */
   tick() {
     const now = this.now().getTime();
-    for (const task of this.state.tasks) if (task.status === 'limit' && task.resumeAt && task.resumeAt <= now) { task.status = 'wartet'; task.resumeAt = null; task.error = null; this.log('info', 'Limit ist zurückgesetzt, geht weiter', task); }
+    for (const task of this.state.tasks) if (task.status === 'limit' && task.resumeAt && task.resumeAt <= now) { task.status = 'wartet'; task.resumeAt = null; task.error = null; this.log('info', task.offline ? 'Neuer Versuch nach der Internet-Pause' : 'Limit ist zurückgesetzt, geht weiter', task); }
     this.watchNight(); this.settle(); this.updateGo(); if (this.updateWanted || this.updating || this.restarting) return;
     // Die lokale KI hat eine eigene Spur: sie braucht lange und soll die anderen nicht aufhalten.
     for (const local of [false, true]) while (!this.state.paused) {
@@ -323,6 +323,7 @@ export class Hub extends EventEmitter {
     const {signal} = entry.abort; entry.began = Date.now();
     let end = null;
     try {
+      if (task.broken) { if (task.worktree) await repo.unlock(task.worktree); delete task.broken; }
       do while (!end && task.step < task.steps.length) {
         const step = task.steps[task.step];
         this.log('step', STEPS[step].label, task);
@@ -336,7 +337,7 @@ export class Hub extends EventEmitter {
       }
       while (!end && !signal.aborted && await this.again(task)); if (signal.aborted) end = {status: 'gestoppt'};
       end ??= READS.includes(task.kind) ? {status: 'fertig'} : {status: 'freigabe'};
-    } catch (error) { end = signal.aborted ? {status: 'gestoppt'} : this.afterSleep(task, entry.began) ? {status: 'wartet'} : {status: 'fehler', error: error.message}; if (end.status === 'wartet') this.log('warn', `Der Ruhezustand hat den Schritt unterbrochen (${error.message.slice(0, 120)}). Er läuft nochmals`, task); }
+    } catch (error) { end = signal.aborted ? {status: 'gestoppt'} : await this.diskFull() ? {status: 'wartet'} : this.afterSleep(task, entry.began) ? {status: 'wartet'} : {status: 'fehler', error: error.message}; if (end.status === 'wartet') this.log('warn', this.diskWait() ? `Der Speicher ist voll (${error.message.slice(0, 120)}). Der Schritt läuft nochmals, sobald Platz da ist` : `Der Ruhezustand hat den Schritt unterbrochen (${error.message.slice(0, 120)}). Er läuft nochmals`, task); }
     task.hold = false;
     if (['fertig', 'freigabe', 'fehler'].includes(end.status) && ![...PLANS, 'check'].includes(task.kind)) this.record('ends', {task: task.id, ok: end.status !== 'fehler', project: task.project, kind: task.kind, engine: task.builder ?? null, ms: (task.history ?? []).reduce((n, x) => n + x.ms, 0), share: task.builder ? task.share?.[task.builder] ?? null : null});
     if (end.status === 'fehler' && task.tested === false) this.rate(task, 'fehler');
@@ -358,6 +359,7 @@ export class Hub extends EventEmitter {
     if (task.status === 'frage') return this.notify(`Frage an dich: ${task.title}\n${name}\n\n${task.questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n\nIm Dashboard antworten.`, to);
     if (task.status === 'fertig') return this.notify(`Fertig: ${task.title}\n\n${cut(task.out.research ?? '', 3000)}`, to);
     if (task.status === 'fehler') return this.notify(`Fehler: ${task.title}\n${task.error}`, to);
+    if (task.status === 'limit' && task.offline) return task.offline.n === 1 ? this.notify(`Kein Internet: ${task.title}\nRED Loop versucht es alle fünf Minuten nochmals.`, to) : undefined;
     if (task.status === 'limit') return this.notify(`Limit erreicht: ${task.title}\n${task.resumeAt ? `Geht weiter um ${new Date(task.resumeAt).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'})}` : 'Bitte später von Hand fortsetzen'}`, to);
   }
 
@@ -410,6 +412,7 @@ export class Hub extends EventEmitter {
       return {end: {status: 'limit', resumeAt: long ? this.shiftResume() : until, error: `Limit von ${ENGINES[id].label}`}};
     }
     if (answer.stopped) return {end: {status: 'gestoppt'}};
+    if (answer.ok) delete task.offline; else if (await this.netLost(task, id, answer.error)) return {end: this.netWait(task)};
     if (!answer.ok) {
       if (optional) { task.notes.push(`${label} fehlgeschlagen: ${answer.error}`); this.log('warn', task.notes.at(-1), task); return {skipped: true}; }
       throw new Error(`${label}: ${answer.error}`);
