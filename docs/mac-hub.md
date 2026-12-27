@@ -514,11 +514,27 @@ Pfade in eigenen Befehlen in Anführungszeichen setzen oder mit `/` schreiben: `
 - **Nach dem Ruhezustand** geht ein abgebrochener Auftrag von selbst weiter.
 - **Gibt es unter Windows nicht:** Kalender, Erinnerungen und Notizen vom Mac, Xcode, iPhone-Simulator und TestFlight.
 
+## Dauerlauf: bis zu einer Uhrzeit selbständig arbeiten
+
+Unter «Vorlagen», Abschnitt «Automationen», «Dauerlauf» einrichten. Du wählst Projekt, Auftragsdatei (Markdown), Start-Branch und Endzeit.
+
+1. **Auftragsdatei:** Überschriften wie `### Bogen 0 …` (auch Etappe, Schritt, Phase, Teil, Block, Paket) werden je ein Auftrag. Steht darin «Bogen 0 und 1 zuerst», ist das der vorgeschlagene Stopp-Punkt. Dort wartet die Datei auf dich.
+2. **Danach verbessert er selbst weiter:** reihum Design, Bedienung, Fehler, Handy und Tempo, je eine Verbesserung pro Auftrag. Abschnitte nach dem Stopp-Punkt fasst er nicht an.
+3. **Kontrolle:** Codex schreibt, Claude prüft, dann laufen die Tests des Projekts. Jeder Auftrag baut auf dem vorherigen auf und wartet auf deine Freigabe. Nichts wird von selbst gepusht oder zusammengeführt.
+4. **Limits:** Hat eine KI unter 10 % frei, übernimmt der andere Anbieter (Codex oder Claude). Sind beide knapp, wartet er bis zum Zurücksetzen.
+5. **Claude Pro und Claude Max:** Es arbeitet immer nur ein Claude-Konto. Bis zur gewählten Zeit Pro, danach Max. Das entscheidet die Uhr, nie ein Limit.
+6. **Lokaler Stand:** Commits auf diesem Rechner zählen mit. Geänderte Dateien ohne Commit nennt er als Hinweis und fasst sie nicht an.
+
+Scheitert ein Abschnitt zweimal, ruht die Datei. Nach drei Fehlern hintereinander endet der Dauerlauf. Zum Schluss kommt ein Bericht. Der Rechner muss an bleiben, RED Loop hält ihn wach, solange etwas läuft.
+
+Codex meldet sein Kontingent nur in einer Verlaufsdatei. Kann RED Loop sie nicht lesen, merkt es das Limit erst, wenn Codex es meldet.
+
 ## Sicherheit
 
 - Die KI darf im Arbeitsordner lesen und schreiben. Claude bekommt keine Befehlszeile, Codex läuft in seiner eigenen Sandbox.
 - **Tests laufen ohne Sandbox, bis du sie einschaltest.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
 - API-Schlüssel aus der Umgebung werden nicht an die KI-Programme weitergegeben. So laufen die Abos und keine Abrechnung pro Token.
+- Der Dauerlauf wechselt nach der Uhr von Claude Pro zu Claude Max, nie wegen eines Limits.
 - Bei einem Limit wird gewartet. Auf Wunsch springt der andere Anbieter ein (Claude oder Codex), nie ein zweites Konto beim selben Anbieter.
 - Aufträge, Zugangsschlüssel und Bot-Schlüssel liegen in `~/.red-loop`, nur für dein Benutzerkonto lesbar. Mit «Zugänge im Mac-Schlüsselbund schützen» sind die Schlüssel verschlüsselt, Aufträge nicht.
 - **Suche nach Schlüsseln:** Vor jeder Freigabe wird die ganze Änderung nach Passwörtern und Zugangsschlüsseln durchsucht. Ein Fund hält das Hochladen an, bis du es ausdrücklich bestätigst. Die Suche kennt übliche Muster, nicht jedes Passwort.

@@ -19,6 +19,13 @@ not_found_handling = "404-page"
 [observability]
 enabled = true
 
+[observability.logs]
+enabled = true
+invocation_logs = true
+
+[observability.traces]
+enabled = false
+
 [[durable_objects.bindings]]
 name = "JOBS"
 class_name = "RedLoopJobs"

@@ -40,6 +40,7 @@
 
 <main id="uebersicht" class="overview" hidden>
   <section class="col left" aria-label="Was ansteht">
+    <section id="shift-card" class="panel shift" aria-label="Dauerlauf" hidden></section>
     <section id="inbox" class="panel inbox" aria-label="Wartet auf dich" hidden></section>
     <div class="panel directory">
       <div class="bar tabs" role="group" aria-label="Liste wählen"><button data-tab="tasks" aria-pressed="true">Aufträge</button><button data-tab="tree" aria-pressed="false">Dateien</button><a class="all-tasks" href="#auftraege">Alle ansehen</a></div>
@@ -230,6 +231,7 @@
 <dialog id="more-menu" class="small" aria-label="Mehr"><nav></nav></dialog>
 <dialog id="guided" aria-labelledby="setup-title"></dialog>
 <dialog id="library" aria-labelledby="library-title"></dialog>
+<dialog id="shift-box" aria-labelledby="shift-title"></dialog>
 <dialog id="palette" aria-label="Suchen"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Aktion, Auftrag oder Projekt suchen" placeholder="Aktion, Auftrag oder Projekt suchen" autocomplete="off" spellcheck="false"><ul id="palette-list" role="listbox" aria-label="Treffer"></ul></dialog>
 <dialog id="fresh-box" aria-labelledby="fresh-title"></dialog>
 <dialog id="extra-box" aria-labelledby="extra-title"></dialog>
