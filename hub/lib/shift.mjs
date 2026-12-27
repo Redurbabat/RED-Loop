@@ -65,7 +65,7 @@ async function startPoint(root, branch) {
 
 export const shift = {
   /** `max` ist der Zeitpunkt, ab dem Claude Max statt Claude Pro arbeitet. Das entscheidet die Uhr, nie ein Limit. */
-  async startShift({project: id, branch = '', file = '', text = '', stop = null, until, max = null}) {
+  async startShift({project: id, branch = '', file = '', text = '', stop = null, until, max = null, spread = false}) {
     const project = this.project(id), now = this.now().getTime(); this.checkRights(id, 'build');
     if (this.state.shift && !this.state.shift.ended) throw new Error('Es läuft schon ein Dauerlauf');
     until = Number(until); max = max ? Number(max) : null; if (!(until > now + 10 * 60_000) || until > now + 48 * HOUR) throw new Error('Das Ende muss zwischen 10 Minuten und 48 Stunden entfernt sein');
@@ -74,7 +74,7 @@ export const shift = {
     const point = await startPoint(project.path, String(branch).trim()), state = await repo.repoStatus(project.path), notes = [`Start bei ${point.from}`]; if (point.note) notes.push(point.note);
     if (state.changed) notes.push(`${state.changed} geänderte ${state.changed === 1 ? 'Datei liegt' : 'Dateien liegen'} ohne Commit auf diesem Rechner. Der Dauerlauf fasst sie nicht an und sieht sie nicht`);
     if (!project.test) notes.push('Dieses Projekt hat keinen Testbefehl. Geprüft wird nur durch KIs');
-    this.state.shift = {id: randomBytes(4).toString('hex'), project: id, file: String(file).slice(0, 120) || 'Auftrag', text: text.trim(), stages, stop, next: 0, tries: 0, held: false, round: 0, fails: 0, base: point.base, branch: String(branch).trim(), from: now, until, max, task: null, done: [], notes, ended: null, why: null};
+    this.state.shift = {id: randomBytes(4).toString('hex'), project: id, file: String(file).slice(0, 120) || 'Auftrag', text: text.trim(), stages, stop, next: 0, tries: 0, held: false, round: 0, fails: 0, base: point.base, branch: String(branch).trim(), from: now, until, max, spread: spread === true, pace: {}, rest: null, task: null, done: [], notes, ended: null, why: null};
     this.log('info', `Dauerlauf gestartet: ${project.name}`); await this.changed(); await this.shiftStep(); return this.shiftView();
   },
   async stopShift(why = 'Von dir beendet') {
@@ -86,7 +86,7 @@ export const shift = {
     const s = this.state.shift, list = s.done.map(id => this.state.tasks.find(t => t.id === id)).filter(Boolean), good = list.filter(t => GOOD.includes(t.status)), bad = list.filter(t => !GOOD.includes(t.status)), row = t => `- ${t.title}${t.tested ? ' (Tests grün)' : t.tested === false ? ' (Tests rot)' : ' (ohne Tests)'}`;
     return [`Dauerlauf ${this.project(s.project).name}: ${s.why}`, ...(good.length ? ['', 'Fertig, wartet auf deine Freigabe:', ...good.map(row)] : ['', 'Es wurde nichts fertig.']), ...(bad.length ? ['', 'Nicht geschafft:', ...bad.map(t => `- ${t.title}${t.error ? `: ${t.error.slice(0, 160)}` : ''}`)] : []), ...(s.notes.length ? ['', ...s.notes.map(n => `Hinweis: ${n}.`)] : [])].join('\n');
   },
-  shiftView() { const {text, ...s} = this.state.shift ?? {}; return this.state.shift ? {...s, engines: this.shiftCrew()} : null; },
+  shiftView() { const {text, pace, ...s} = this.state.shift ?? {}; return this.state.shift ? {...s, engines: this.shiftCrew()} : null; },
   shiftOf(task) { const s = this.state.shift; return task.shift && s?.id === task.shift && !s.ended ? s : null; },
   /** Immer nur ein Claude-Konto: bis zur gewählten Zeit Pro, danach Max. */
   shiftClaude() { const s = this.state.shift; return s.max && this.now().getTime() >= s.max ? 'claude-max' : 'claude-pro'; },
@@ -96,9 +96,15 @@ export const shift = {
     const now = this.now().getTime(), {usage: u, blockedUntil} = this.engines[id]; if (blockedUntil > now) return blockedUntil;
     if (typeof u?.utilization !== 'number' || u.utilization <= 1 - RESERVE) return null; const back = u.resetsAt ?? (u.at ?? 0) + HOUR / 2; return back > now ? back : null;
   },
+  /** Beim Verteilen darf eine KI nur so weit sein, wie die Zeit schon um ist. Sagt, wann sie wieder an der Reihe ist. */
+  shiftAhead(id) {
+    const s = this.state.shift, u = this.engines[id].usage, now = this.now().getTime(); if (!s?.spread || typeof u?.utilization !== 'number' || !(u.resetsAt > now)) return null;
+    let p = (s.pace ??= {})[id]; if (!p || p.resetsAt !== u.resetsAt) p = s.pace[id] = {at: now, use: u.utilization, resetsAt: u.resetsAt}; const end = Math.min(u.resetsAt, s.until), room = 1 - RESERVE - p.use, spent = u.utilization - p.use - .08; if (room <= 0 || spent <= 0) return null;
+    const back = p.at + (end - p.at) * Math.min(1, spent / room); return back > now ? back : null;
+  },
   shiftEngine(task, role) {
     if (this.config.roles[role] === 'aus') return 'aus'; const claude = this.shiftClaude(), first = CONTROL.includes(role) && ENGINES[task.builder]?.kind !== 'claude' || role === 'designer' ? [claude, 'codex'] : ['codex', claude];
-    const able = first.filter(e => this.engines[e].ready !== false); return able.find(e => !this.shiftSpent(e)) ?? able.sort((a, b) => this.shiftSpent(a) - this.shiftSpent(b))[0] ?? first[0];
+    const able = first.filter(e => this.engines[e].ready !== false); return able.find(e => !this.shiftSpent(e) && !this.shiftAhead(e)) ?? able.find(e => !this.shiftSpent(e)) ?? able.sort((a, b) => this.shiftSpent(a) - this.shiftSpent(b))[0] ?? first[0];
   },
   /** Wann es weitergeht, wenn beide geschont werden: beim nächsten Zurücksetzen oder wenn Max an der Reihe ist. */
   shiftResume() { const s = this.state.shift, now = this.now().getTime(); return Math.min(...this.shiftCrew().filter(e => e.ready !== false && e.until).map(e => e.until), ...(s.max > now ? [s.max] : []), s.until); },
@@ -118,6 +124,7 @@ export const shift = {
         if (good) { s.fails = 0; s.tries = 0; if (task.commit) s.base = task.commit; if (task.order) s.next++; }
         else { s.fails++; if (s.fails >= 3) return await this.stopShift('Drei Aufträge hintereinander sind gescheitert'); if (task?.order && ++s.tries >= 2) { s.held = true; s.notes.push(`«${task.title}» ist zweimal gescheitert, darum ruht die Auftragsdatei`); } }
       }
+      const crew = s.spread ? this.shiftCrew().filter(e => e.ready !== false) : [], waits = crew.map(e => e.until ?? this.shiftAhead(e.id)); s.rest = crew.length && waits.every(Boolean) ? Math.min(...waits, s.until) : null; if (s.rest) return await this.changed();
       const more = s.stages.length > s.stop + 1, last = s.stop + (more ? 1 : 0), order = !s.held && s.stages.length > 0 && s.next <= last; let kind = 'build', text;
       if (order) text = s.next > s.stop ? stopText(s) : stageText(s, s.next);
       else { const topic = TOPICS[s.round % TOPICS.length]; s.round++; kind = topic.kind; const past = s.done.map(id => this.state.tasks.find(t => t.id === id)).filter(t => t && !t.order && GOOD.includes(t.status)).slice(-12).map(t => `${t.title}: ${(t.out.develop ?? '').trim().replace(/\s+/g, ' ').slice(0, 220)}`); text = ideaText(s, topic, past); }

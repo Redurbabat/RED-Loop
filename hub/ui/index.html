@@ -43,12 +43,14 @@
 <main id="uebersicht" class="overview" hidden>
   <section class="col left" aria-label="Was ansteht">
     <section id="shift-card" class="panel shift" aria-label="Dauerlauf" hidden></section>
+    <section id="whats-new" class="panel shift" aria-label="Neu in RED Loop" hidden></section>
     <section id="inbox" class="panel inbox" aria-label="Wartet auf dich" hidden></section>
     <div class="panel directory">
       <div class="bar tabs" role="group" aria-label="Liste wählen"><button data-tab="tasks" aria-pressed="true">Aufträge</button><button data-tab="tree" aria-pressed="false">Dateien</button><a class="all-tasks" href="#auftraege">Alle ansehen</a></div>
       <ul id="tasks" class="tasks"></ul>
       <div id="tree" class="tree" hidden></div>
     </div>
+    <button id="today" class="today" hidden></button>
     <div class="switches"><button id="light" role="switch"><span>Hell</span><i></i><span>Dunkel</span></button><button id="sound" role="switch"><span>Stumm</span><i></i><span>Ton</span></button></div>
   </section>
 

@@ -23,22 +23,31 @@ export function createChat({h, api, toast, rich, took, showTask, projectName, no
   function runView(task, run, live, all) {
     const parts = []; let row = [], pics = []; const flush = () => { if (row.length) parts.push(tools(row, `${run.id}-${parts.length}`)); if (pics.length) { const mine = pics; parts.push(h('div', {className: 'pics'}, mine.map(p => h('button', {className: 'pic', 'aria-label': `${p.name} gross ansehen`, onclick: () => open(all, all.findIndex(x => x.run === run.id && x.file === p.file))}, h('img', {src: srcOf(task, p), alt: '', loading: 'lazy'}), h('span', {}, p.seen ? 'Angeschaut' : 'Bekommen'), h('small', {}, p.name.split('/').at(-1)))))); } row = []; pics = []; };
     for (const e of run.items) { if (e.t === 'tool') { if (pics.length) flush(); row.push(e); } else if (e.t === 'pic') { if (row.length) flush(); pics.push(e); } else { flush(); parts.push(h('div', {className: 'said-by'}, rich(e.text))); } } flush();
+    if (run.me) return h('li', {className: 'talk mine'}, h('p', {className: 'hint'}, `Du, ${clock(run.at)}`), h('p', {className: 'text'}, run.items[0].text));
     const mark = state(run, live), busy = live && !run.end;
     return h('li', {className: 'talk', 'data-s': busy ? 'live' : run.end && run.ok ? 'ok' : 'bad'}, h('div', {className: 'talk-head'}, h('span', {className: 'face', 'aria-hidden': 'true'}, nameOf(run).slice(0, 2)), h('strong', {}, nameOf(run)), h('span', {className: 'hint'}, [run.engine, clock(run.at), run.end && took(run.end - run.at)].filter(Boolean).join(' · ')), mark && h('em', {}, mark)),
       run.ask && h('details', {className: 'did', 'data-k': run.id}, h('summary', {}, 'Was der Agent bekommen hat'), rich(run.ask)), ...parts, busy && h('p', {className: 'typing', role: 'status'}, 'Schreibt …'));
   }
+  /** Unter dem Gespräch: Was du schreibst, hängt vom Stand ab. Der Knopf sagt immer, was passiert. */
+  const SAY = {laeuft: ['Nach diesem Schritt beachten', 'Gilt für alle Agenten, die danach noch arbeiten.'], freigabe: ['Ändern lassen', 'Die Agenten arbeiten es ein und testen neu.'], frage: ['Antworten', 'Danach geht es weiter.'], fertig: ['Neuen Auftrag daraus machen', 'Baut auf diesem Auftrag auf.'], ausgelassen: ['Neuen Auftrag daraus machen', 'Baut auf diesem Auftrag auf.'], gestoppt: ['Senden und fortsetzen', 'Es geht mit deinem Hinweis weiter.'], fehler: ['Senden und nochmals versuchen', 'Es geht mit deinem Hinweis weiter.']}, WAIT = ['Mitgeben', 'Alle Agenten dieses Auftrags halten sich daran.'];
+  const HOW = {aendern: 'Wird geändert', antwort: 'Antwort ist da', neu: 'Neuer Auftrag ist angelegt', sofort: 'Der Agent beginnt mit deinem Hinweis neu', spaeter: 'Die nächsten Agenten halten sich daran'};
+  function answerForm(id) {
+    const text = h('textarea', {rows: 2, maxLength: 5000, required: true, 'aria-label': 'Nachricht an die Agenten', placeholder: 'Schreib den Agenten'}), main = h('button', {className: 'primary'}), quick = h('button', {type: 'button', title: 'Bricht den laufenden Schritt ab und beginnt ihn mit deinem Hinweis neu', onclick: () => form.reportValidity() && go(true)()}, 'Sofort umsetzen'), hint = h('p', {className: 'hint'});
+    const go = fast => act(async () => { main.disabled = quick.disabled = true; try { const r = await api('POST', `tasks/${id}/sagen`, {text: text.value, now: fast}); text.value = ''; toast(HOW[r.how]); if (r.task) showTask(r.task); else kept.get(id)?.load(); } finally { main.disabled = quick.disabled = false; } });
+    const form = h('form', {className: 'say-box', onsubmit: e => { e.preventDefault(); go(false)(); }}, text, h('div', {className: 'row'}, main, quick), hint); form.draw = () => { const s = now().state.tasks.find(t => t.id === id)?.status; form.hidden = !s; [main.textContent, hint.textContent] = SAY[s] ?? WAIT; quick.hidden = s !== 'laeuft'; }; form.draw(); return form;
+  }
   const kept = new Map(); let timer = null;
   /** Bleibt beim Neuzeichnen des Auftrags dasselbe Feld, damit nichts springt und nichts zuklappt. */
   function view(id) {
-    const old = kept.get(id); if (old) { old.load(); return old.box; }
-    const list = h('ol', {className: 'talks'}), note = h('p', {className: 'hint'}, 'Wird geladen'), box = h('div', {className: 'stack'}, note, list); let last = '', busy = false;
+    const old = kept.get(id); if (old) { old.box.lastChild.draw(); old.load(); return old.box; }
+    const list = h('ol', {className: 'talks'}), note = h('p', {className: 'hint'}, 'Wird geladen'), send = answerForm(id), box = h('div', {className: 'stack'}, note, list, send); let last = '', busy = false;
     const load = async () => {
       clearTimeout(timer); if (busy) return; busy = true;
       try {
         const t = await api('GET', `tasks/${id}/gespraech`), key = JSON.stringify(t); if (key !== last) {
           last = key; const all = t.runs.flatMap(r => r.items.filter(e => e.t === 'pic').map(p => ({...p, task: id, run: r.id, from: nameOf(r)}))), opened = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.k)), scroll = box.closest('.body'), low = scroll && t.live && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80, was = scroll?.scrollTop;
           note.textContent = !t.runs.length ? words.none : t.old ? words.old : `${t.runs.length} ${t.runs.length === 1 ? 'Durchgang' : 'Durchgänge'}, ${all.length} ${all.length === 1 ? 'Bild' : 'Bilder'}.`;
-          list.replaceChildren(...t.runs.map(r => runView(id, r, t.live, all))); for (const d of list.querySelectorAll('details')) if (opened.has(d.dataset.k)) d.open = true; if (scroll) scroll.scrollTop = low ? scroll.scrollHeight : was;
+          send.draw(); list.replaceChildren(...t.runs.map(r => runView(id, r, t.live, all))); for (const d of list.querySelectorAll('details')) if (opened.has(d.dataset.k)) d.open = true; if (scroll) scroll.scrollTop = low ? scroll.scrollHeight : was;
         }
         if (t.live) timer = setTimeout(() => box.offsetParent && load(), 2500);
       } catch (error) { note.textContent = error.message; } finally { busy = false; }

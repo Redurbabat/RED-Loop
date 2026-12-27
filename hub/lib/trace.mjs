@@ -15,6 +15,7 @@ export function readRuns(text) {
   const runs = new Map(); for (const line of text.split('\n')) {
     let e; try { e = JSON.parse(line); } catch { continue; }
     if (e.t === 'start') { runs.set(e.r, {id: e.r, at: e.at, end: null, role: e.role, label: e.label, engine: e.engine, ask: e.ask, ok: null, error: null, items: []}); continue; }
+    if (e.t === 'me') { runs.set(e.r, {id: e.r, me: true, at: e.at, end: e.at, label: 'Du', engine: null, ok: true, error: null, items: [{t: 'say', at: e.at, text: e.text}]}); continue; }
     const run = runs.get(e.r); if (!run) continue;
     if (e.t === 'end') { run.end = e.at; run.ok = e.ok; run.error = e.error ?? null; continue; }
     // Dasselbe Bild steht einmal da. Öffnet der Agent ein Bild, das er bekommen hat, zählt es als angeschaut.
@@ -73,7 +74,7 @@ export const trace = {
       const seen = new Set(), who = {task: t.id, title: t.title, project: t.project}, busy = this.running.has(t.id);
       for (const x of all[i]) {
         const mine = x.items.filter(e => e.t === 'pic'); for (const p of mine) if (!seen.has(p.file)) { seen.add(p.file); pics.push({...who, at: p.at, from: x.label, seen: p.seen, file: p.file, name: p.name}); }
-        runs.push({...who, id: x.id, at: x.at, end: x.end, label: x.label, engine: x.engine, ok: x.ok, error: x.error, live: busy && !x.end, last: cut(x.items.findLast(e => e.t === 'say')?.text, 400), tools: x.items.filter(e => e.t === 'tool').length, pics: mine.slice(0, 6).map(p => ({file: p.file, name: p.name})), more: Math.max(0, mine.length - 6)});
+        if (!x.me) runs.push({...who, id: x.id, at: x.at, end: x.end, label: x.label, engine: x.engine, ok: x.ok, error: x.error, live: busy && !x.end, last: cut(x.items.findLast(e => e.t === 'say')?.text, 400), tools: x.items.filter(e => e.t === 'tool').length, pics: mine.slice(0, 6).map(p => ({file: p.file, name: p.name})), more: Math.max(0, mine.length - 6)});
       }
       for (const [when, list] of [['vorher', t.before], ['nachher', t.photos]]) for (const [n, p] of (list ?? []).entries()) pics.push({...who, at: t.updated, from: null, when, n, name: p.name || (when === 'vorher' ? 'Vorher' : 'Nachher'), v: t.updated});
     }

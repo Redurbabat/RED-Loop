@@ -56,3 +56,8 @@ test('Dauerlauf: liest das Kontingent von Codex aus seinem Verlauf und bleibt oh
   writeFileSync(path.join(day, 'rollout-x.jsonl'), `{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":94,"window_minutes":300,"resets_at":1798360000},"secondary":{"used_percent":12,"window_minutes":10080,"resets_at":1798900000}}}}\nkaputte Zeile "rate_limits"\n`);
   const u = await codexUsage(hub.codexHome); assert.equal(u.utilization, .94); assert.equal(u.type, 'five_hour'); assert.equal(u.resetsAt, 1798360000000);
 });
+test('Dauerlauf: verteilt das Limit, macht Pause und geht weiter, wenn die Zeit aufgeholt hat', async t => {
+  const u = use => ({utilization: use, resetsAt: at('09:00'), type: 'five_hour', at: at('04:00')}), {hub, go, step, set} = await start(t, {usage: {codex: u(.1), 'claude-pro': u(.1)}}); await go({spread: true}); hub.shiftAhead('codex'); hub.shiftAhead('claude-pro'); const first = hub.state.shift.task; await settle(hub, first, 'freigabe');
+  hub.engines.codex.usage = u(.58); assert.ok(hub.shiftAhead('codex') > at('06:00')); assert.equal(hub.shiftEngine({}, 'developer'), 'claude-pro'); hub.engines['claude-pro'].usage = u(.58); await hub.shiftStep(); assert.equal(hub.state.shift.task, null); assert.ok(hub.shiftView().rest > at('06:00') && hub.shiftView().rest < at('07:00')); assert.equal(hub.shiftView().pace, undefined);
+  set('05:20'); await hub.shiftStep(); assert.equal(hub.state.shift.task, null); hub.state.shift.max = null; set('07:00'); await hub.shiftStep(); assert.equal(hub.shiftView().rest, null); assert.notEqual(hub.state.shift.task, null); await step(); const r = hub.shiftResult(); assert.ok(r.tasks.length >= 1); assert.match(r.tasks[0].what, /Bericht/); await hub.stopShift();
+});

@@ -406,6 +406,11 @@ Es richtet einen Dienst ein, der nach einem Absturz neu startet. RED Loop hört 
 - **«Angeschaut» oder «Bekommen»:** Codex bekommt Bilder direkt gezeigt. Claude öffnet sie selbst. Hat es das nicht getan, steht «Bekommen» dabei. Lokale KIs sehen keine Bilder. Öffnet Codex von sich aus eine weitere Bilddatei, erscheint sie hier nicht.
 - **Ältere Aufträge** haben nur ihre Berichte, denn damals wurde das nicht gespeichert.
 - **Wo es liegt:** im Datenordner unter `gespraeche`, nur auf diesem Rechner. Gäste sehen es nicht, und in der täglichen Sicherung ist es nicht dabei. Höchstens 80 Bilder und 3000 Zeilen pro Auftrag. Löschst du den Auftrag, ist es auch weg.
+- **Antworten:** Unten im Gespräch steht ein Feld. Läuft der Auftrag, halten sich die nächsten Agenten daran. «Sofort umsetzen» bricht den laufenden
+  Schritt ab und beginnt ihn mit deinem Hinweis neu. Wartet der Auftrag auf die Freigabe, wird er geändert. Ist er fertig, entsteht ein neuer Auftrag.
+- **Bilder von jeder Seite:** Hat ein Projekt einen Startbefehl, aber keinen eigenen Bildbefehl, fotografiert RED Loop bis zu fünf Seiten vor und nach
+  der Arbeit, am Computer und am Handy. Das braucht Chrome oder Edge und lässt sich im Projekt ausschalten. Ein Schieber zeigt vorher und nachher.
+- **Heute:** Unter «Aufträge» steht pro Tag, was fertig wurde, was dich braucht und was schiefging.
 
 ## Update und Symbol neben der Uhr
 
@@ -541,6 +546,9 @@ Unter «Vorlagen», Abschnitt «Automationen», «Dauerlauf» einrichten. Du wä
 Scheitert ein Abschnitt zweimal, ruht die Datei. Nach drei Fehlern hintereinander endet der Dauerlauf. Zum Schluss kommt ein Bericht. Der Rechner muss an bleiben, RED Loop hält ihn wach, solange etwas läuft.
 
 Codex meldet sein Kontingent nur in einer Verlaufsdatei. Kann RED Loop sie nicht lesen, merkt es das Limit erst, wenn Codex es meldet.
+
+«Bericht» auf der Karte zeigt alle Aufträge mit Bildern und Knöpfen zum Freigeben. Mit «Limit über die ganze Zeit verteilen» macht der Dauerlauf
+zwischen zwei Aufträgen Pause, wenn alle KIs ihrem Anteil voraus sind. Ohne Zahlen zum Verbrauch gibt es keine Pausen.
 
 ## Sicherheit
 
