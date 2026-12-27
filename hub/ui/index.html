@@ -39,42 +39,41 @@
 </main>
 
 <main id="uebersicht" class="overview" hidden>
-  <div id="robot" class="robot"><canvas aria-label="Roboter, zeigt den aktuellen Zustand" role="img"></canvas></div>
-
-  <section id="inbox" class="panel inbox" aria-label="Wartet auf dich" hidden></section>
-
-  <section class="col left" aria-label="Eingabe und Protokoll">
-    <div class="panel assistant">
-      <div class="bar"><h2>KI-Assistent</h2><span id="chat-engine" class="live"></span></div>
-      <div id="chat" class="chat" tabindex="0" role="log" aria-label="Chat"></div>
-      <form id="composer">
-        <div class="modes" role="group" aria-label="Was soll passieren?"><button type="button" data-mode="ask" aria-pressed="true">Frage</button><button type="button" data-mode="task" aria-pressed="false">Auftrag</button><select name="project" aria-label="Projekt"></select></div>
-        <textarea name="text" rows="2" required aria-label="Frage oder Auftrag"></textarea>
-        <ul id="attached" class="attached" hidden></ul>
-        <p id="estimate" class="hint" role="status" hidden></p>
-        <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="inline" title="Mehrere KIs lösen denselben Auftrag. Das braucht entsprechend mehr Kontingent.">Lösungen<select name="compare"><option value="">Eine</option><option value="2">Zwei zum Vergleichen</option><option value="3">Drei zum Vergleichen</option></select></label><button type="button" id="extras">Weitere Angaben</button><button type="button" id="two-prompts">Anweisungen vergleichen</button><label class="inline" id="where-box" hidden>Wo<select name="where"><option value="hier">Auf diesem Rechner</option></select></label></div>
-        <div class="row end tools"><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="talk" class="tool" aria-label="Gespräch führen" title="Gespräch führen" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 10h1M5.500 7v6M8.500 4v12M11.500 6.500v7M14.500 8.500v3M17 10h.5"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
-      </form>
-    </div>
+  <section class="col left" aria-label="Was ansteht">
+    <section id="inbox" class="panel inbox" aria-label="Wartet auf dich" hidden></section>
     <div class="panel directory">
-      <div class="bar tabs" role="group" aria-label="Liste wählen"><button data-tab="tasks" aria-pressed="true">Aufträge</button><button data-tab="tree" aria-pressed="false">Dateien</button><a class="all-tasks" href="#auftraege">Alle ordnen</a></div>
+      <div class="bar tabs" role="group" aria-label="Liste wählen"><button data-tab="tasks" aria-pressed="true">Aufträge</button><button data-tab="tree" aria-pressed="false">Dateien</button><a class="all-tasks" href="#auftraege">Alle ansehen</a></div>
       <ul id="tasks" class="tasks"></ul>
       <div id="tree" class="tree" hidden></div>
     </div>
-    <div class="panel terminal">
-      <div class="bar"><h2>Live-Protokoll</h2><label class="check"><input type="checkbox" id="only-problems"><span>Nur Fehler</span></label></div>
-      <div id="log" class="log" tabindex="0" role="log" aria-live="off" aria-label="Live-Protokoll"></div>
-    </div>
+    <div class="switches"><button id="light" role="switch"><span>Hell</span><i></i><span>Dunkel</span></button><button id="sound" role="switch"><span>Stumm</span><i></i><span>Ton</span></button></div>
   </section>
 
-  <section class="stage" aria-label="Aktueller Stand">
-    <p class="neon" id="neon"></p>
-    <h1 id="now-title"></h1>
-    <p id="now-text"></p>
-    <ol id="setup" class="setup" hidden></ol>
-    <div class="progress" id="progress" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-    <div class="row center" id="controls"></div>
-  </section>
+  <div class="hub">
+    <div class="hero">
+      <div id="robot" class="robot"><canvas aria-label="Roboter, zeigt den aktuellen Zustand" role="img"></canvas></div>
+      <section class="stage" aria-label="Aktueller Stand">
+        <p class="neon" id="neon"></p>
+        <h1 id="now-title"></h1>
+        <p id="now-text"></p>
+        <ol id="setup" class="setup" hidden></ol>
+        <div class="progress" id="progress" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <div class="row center" id="controls"></div>
+      </section>
+    </div>
+    <section class="panel assistant" aria-label="KI-Assistent">
+      <div id="chat" class="chat" tabindex="0" role="log" aria-label="Chat"></div>
+      <form id="composer">
+        <div class="modes" role="group" aria-label="Was soll passieren?"><button type="button" data-mode="ask" aria-pressed="true">Frage</button><button type="button" data-mode="task" aria-pressed="false">Auftrag</button><select id="kind" aria-label="Art des Auftrags" hidden></select><select name="project" aria-label="Projekt"></select></div>
+        <textarea name="text" rows="2" required aria-label="Frage oder Auftrag"></textarea>
+        <ul id="attached" class="attached" hidden></ul>
+        <p id="estimate" class="hint" role="status" hidden></p>
+        <div id="task-options" class="options" hidden><label class="check"><input type="checkbox" name="night"><span>Nachts</span></label><label class="check"><input type="checkbox" name="high"><span>Dringend</span></label><label class="inline" title="Mehrere KIs lösen denselben Auftrag. Das braucht entsprechend mehr Kontingent.">Lösungen<select name="compare"><option value="">Eine</option><option value="2">Zwei zum Vergleichen</option><option value="3">Drei zum Vergleichen</option></select></label><button type="button" id="extras">Weitere Angaben</button><button type="button" id="two-prompts">Anweisungen vergleichen</button><label class="inline" id="where-box" hidden>Wo<select name="where"><option value="hier">Auf diesem Rechner</option></select></label><button type="button" id="copy">Prompt kopieren</button></div>
+        <div class="row end tools"><span id="chat-engine" class="live"></span><button type="button" id="attach" class="tool" aria-label="Bild anhängen" title="Bild anhängen" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM3 13l4-4 4 4 2.500-2.500L17 14M12.500 8h.01"/></svg></button><button type="button" id="talk" class="tool" aria-label="Gespräch führen" title="Gespräch führen" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.500 10h1M5.500 7v6M8.500 4v12M11.500 6.500v7M14.500 8.500v3M17 10h.5"/></svg></button><button type="button" id="mic" class="tool" aria-label="Diktieren" title="Diktieren" aria-pressed="false" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a3 3 0 0 0 3-3v-4a3 3 0 0 0-6 0v4a3 3 0 0 0 3 3zM4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v3"/></svg></button><button type="button" id="more" class="tool wide" aria-expanded="false" aria-controls="task-options" hidden>Optionen</button><input type="file" id="files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden><button class="primary" id="send">Senden</button></div>
+      </form>
+      <div id="skills" class="skills" role="group" aria-label="Vorlagen"></div>
+    </section>
+  </div>
 
   <section class="col right" aria-label="Leistung und Agenten">
     <div class="panel">
@@ -83,18 +82,17 @@
       <ul id="engines" class="engines"></ul>
     </div>
     <section id="partner-card" class="panel partner" aria-label="Zweiter Rechner" hidden></section>
-    <div class="panel">
-      <div class="bar"><h2>Aktivität</h2><span class="live" id="rate"></span></div>
-      <canvas id="wave" class="wave" role="img" aria-label="Verlauf der Aktivität, letzte Minute"></canvas>
-    </div>
     <div class="panel network">
-      <div class="bar"><h2>Agenten-Netzwerk</h2><label class="inline">Aufgabe<select id="kind"></select></label></div>
+      <div class="bar"><h2>Team</h2><span class="live" id="team-kind"></span></div>
       <div id="topology" class="topology"></div>
-      <div class="skills"><div id="skills"></div><button class="primary" id="copy">Prompt kopieren</button></div>
+    </div>
+    <div class="panel terminal">
+      <div class="bar"><h2>Live-Protokoll</h2><label class="check"><input type="checkbox" id="only-problems"><span>Nur Fehler</span></label></div>
+      <canvas id="wave" class="wave" role="img" aria-label="Verlauf der Aktivität, letzte Minute"></canvas>
+      <span class="live" id="rate"></span>
+      <div id="log" class="log" tabindex="0" role="log" aria-live="off" aria-label="Live-Protokoll"></div>
     </div>
   </section>
-
-  <div class="switches"><button id="light" role="switch"><span>Hell</span><i></i><span>Dunkel</span></button><button id="sound" role="switch"><span>Stumm</span><i></i><span>Ton</span></button></div>
 </main>
 
 <main id="auftraege" class="page" hidden></main>

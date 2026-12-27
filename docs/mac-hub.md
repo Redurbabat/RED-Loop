@@ -32,9 +32,10 @@ codex login
 
 ## Das Dashboard
 
-- **KI-Assistent:** «Frage» beantwortet Fragen zu Projekt und Aufträgen und ändert nichts. Standard ist Ollama. Läuft es nicht, antwortet die nächste bereite KI, ihr Name steht an der Antwort. «Auftrag» schickt den Text an das ganze Team.
+- **Wartet auf dich:** Oben links steht zuerst, was eine Entscheidung braucht: Freigaben, Fragen und Fehler. In der Liste darunter stehen die übrigen Aufträge.
+- **Eingabefeld:** «Frage» beantwortet Fragen zu Projekt und Aufträgen und ändert nichts. Standard ist Ollama. Läuft es nicht, antwortet die nächste bereite KI, ihr Name steht an der Antwort. «Auftrag» schickt den Text an das ganze Team.
 - **Aufträge und Dateien:** Liste der Aufträge oder Ordnerbaum aller Projekte. Texte und Bilder öffnen sich mit einem Klick.
-- **Agenten-Netzwerk:** Die Aufgabe (Bauen, Design, Recherche) bestimmt, wer führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. Darunter stehen fertige Vorlagen.
+- **Team:** Die Aufgabe (Bauen, Design, Recherche) bestimmt, wer führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. Unter dem Eingabefeld stehen fertige Vorlagen.
 - **Aktivität:** Ausschläge sind echte Protokollzeilen. Ohne Arbeit ist die Linie flach.
 - **Roboter:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht.
 - **Dashboard:** 3D-Netz aus KIs, Projekten und Apps, 3D-Arbeitslandschaft der letzten 14 Tage, Kontingent, Red Home und Zustand. Beides lässt sich drehen.

@@ -5,7 +5,9 @@ import {git, githubUrl} from './git.mjs';
 import {expandHome} from './store.mjs';
 
 const env = {...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0', NO_COLOR: '1'};
-const failed = r => new Error(r.reason === 'start' ? 'GitHub CLI (gh) ist nicht installiert' : `GitHub: ${(r.out.match(/gh: (.+)/)?.[1] ?? r.out.trim().split('\n').at(-1)).slice(0, 200) || 'keine Antwort'}`);
+/** Häufige Fehler in einfachem Deutsch, sonst der Satz der GitHub CLI. */
+const PLAIN = [[/HTTP 401|Bad credentials|gh auth login/i, 'GitHub: Die Anmeldung gilt nicht mehr. Melde dich neu an.'], [/rate limit|HTTP 429/i, 'GitHub: Zu viele Anfragen. Versuch es in einer Stunde wieder.'], [/HTTP 403/, 'GitHub erlaubt das mit dieser Anmeldung nicht. Melde dich neu an oder prüfe die Rechte.'], [/HTTP 5\d\d/, 'GitHub hat gerade eine Störung. Versuch es später wieder.'], [/could not resolve|error connecting|dial tcp|timeout/i, 'GitHub ist nicht erreichbar. Prüfe das Internet.']];
+const failed = r => new Error(r.reason === 'start' ? 'GitHub CLI (gh) ist nicht installiert' : PLAIN.find(([sign]) => sign.test(r.out))?.[1] ?? `GitHub: ${(r.out.match(/gh: (.+)/)?.[1] ?? r.out.trim().split('\n').at(-1)).slice(0, 200) || 'keine Antwort'}`);
 /** Die Anmeldung gehört der GitHub CLI. RED Loop sieht und speichert keinen Schlüssel. */
 export class GitHub {
   constructor(config) { this.config = config; this.login = null; }
