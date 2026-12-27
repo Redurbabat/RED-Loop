@@ -167,6 +167,9 @@ Alles sind normale Arten von Aufträgen. Sie ändern das Projekt nicht. Für PNG
 - **Rückfragen:** Ist ein Auftrag unklar, fragt der Planer höchstens dreimal nach und wartet. Nachts entscheidet er selbst.
 - **Grosse Aufträge teilen:** Der Planer schlägt Teile vor. «Doch in einem Stück» baut alles zusammen.
 - **Projekt kennenlernen** (Projekte): Eine KI liest das Projekt einmal und schreibt eine Übersicht, die du ändern kannst.
+- **Agenten beraten sich:** Bis zu vier eigene Agenten reden miteinander, mit weniger als drei kommen feste Sichtweisen dazu (Nutzer, Technik, Risiko). In Runde
+  eins sagt jeder seine Meinung, in Runde zwei antwortet er den anderen, danach entscheidet der Schiedsrichter. Das braucht sieben bis neun
+  KI-Antworten. Alles steht im Auftrag unter «Beratung». Nach einem Limit geht es bei der nächsten Stimme weiter.
 - **Zwei KIs beraten:** Vorschlag, Gegenrede, dann entscheidet eine dritte. Mit nur einer bereiten KI übernimmt diese alle Seiten.
 - **Skills:** unter Verbindungen steht, wie oft ein Skill zu einer direkten Freigabe geführt hat. Schwache werden seltener gewählt. Aus einem fertigen Auftrag entsteht mit «Skill daraus machen» ein Entwurf, der erst nach deinem Speichern gilt.
 - **Rückgängig:** nimmt eine Freigabe zurück. Ist sie schon im Hauptzweig, entsteht ein Gegen-Auftrag, der wieder auf deine Freigabe wartet.
@@ -323,6 +326,10 @@ Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und
 
 - **Rechte pro Projekt** (Projekte): Code ändern, Befehle ausführen, Internet, verbundene Apps, GitHub. Ohne «Code ändern» gehen nur
   Fragen und Prüfungen. Ohne GitHub bleibt Freigegebenes als Branch auf dem Rechner.
+- **Privates Projekt:** Ohne Häkchen bei «KIs im Internet dürfen mitlesen» gehen Dateien, Fragen und Ergebnisse dieses Projekts nur an Ollama oder
+  LM Studio. Dort gibt es nur Fragen und Beratungen, kein Bauen, weil lokale KIs keine Dateien ändern. RED Loop gibt ihnen die Dateiliste und die
+  Dateien mit, die am besten zur Frage passen, höchstens sechs. Läuft keine lokale KI, wartet nichts im Internet: Der Auftrag scheitert mit einem Hinweis.
+  Nicht erfasst ist, was du selbst verschickst, und was der eigene zweite Rechner mit Ollama rechnet.
 - **Neue Pakete:** Vor den Tests prüft RED Loop jedes neue npm- und Python-Paket. Gibt es den Namen nicht, ist es jünger als 30 Tage,
   wird es kaum benutzt, heisst es fast wie ein bekanntes oder führt es beim Installieren Befehle aus, wartet der Auftrag auf dein Ja.
   Dafür fragt es nur den Namen bei npm oder PyPI ab. Auffälliges findet es, eine Garantie ist es nicht.

@@ -14,7 +14,7 @@ import {open, seal} from './vault.mjs';
 
 /** Wer gerade handelt. Der Server setzt es pro Anfrage, das Protokoll liest es. */
 export const actor = new AsyncLocalStorage();
-const RATED = ['build', 'design', 'local', 'video', 'research', 'debate'], MAIN = {research: 'research', debate: 'research', learn: 'planner', style: 'planner', goal: 'planner', local: 'boss'};
+const RATED = ['build', 'design', 'local', 'video', 'research', 'debate', 'council'], MAIN = {research: 'research', debate: 'research', council: 'research', learn: 'planner', style: 'planner', goal: 'planner', local: 'boss'};
 const quiet = {...process.env, GIT_TERMINAL_PROMPT: '0'};
 const cut = (text, size) => text.length > size ? `${text.slice(0, size)}\n[gekürzt]` : text;
 
@@ -34,7 +34,7 @@ export const smart = {
     this.store.stats.marks = this.store.stats.marks.filter(m => m.task !== task.id);
     this.record('marks', {task: task.id, kind: task.kind, project: task.project, engine: task.builder, result, wishes: task.feedback.length, skills: (task.skills ?? []).map(s => s.name), ms: (task.history ?? []).reduce((n, x) => n + x.ms, 0)});
   },
-  async helped(id, good) { const task = this.task(id); if (task.status !== 'fertig' || !['research', 'debate'].includes(task.kind)) throw new Error('Das lässt sich nicht bewerten'); task.good = Boolean(good); this.rate(task, good ? 'ja' : 'nein'); await this.changed(); },
+  async helped(id, good) { const task = this.task(id); if (task.status !== 'fertig' || !['research', 'debate', 'council'].includes(task.kind)) throw new Error('Das lässt sich nicht bewerten'); task.good = Boolean(good); this.rate(task, good ? 'ja' : 'nein'); await this.changed(); },
   skillMarks() { return skillMarks(this.store.stats.marks); },
   grades() { return report(this.store.stats.marks); },
   /** Eine Rückmeldung bleibt beim Projekt und geht bei den nächsten Aufträgen mit. */

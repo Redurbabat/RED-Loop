@@ -1,4 +1,5 @@
 /** Aussehen: Farbe, Dichte, Schriftgrösse, Kontrast, einfache Ansicht. Gilt pro Gerät. Dazu der Rundgang. */
+import {demo} from './demo.js';
 export const COLORS = [['rot', 'Rot'], ['blau', 'Blau'], ['violett', 'Violett'], ['tuerkis', 'Türkis'], ['grau', 'Grau'], ['orange', 'Orange'], ['gruen', 'Grün'], ['pink', 'Pink']], BACKS = [['', 'Schlicht'], ['schein', 'Lichtschein'], ['raster', 'Raster'], ['punkte', 'Punkte']], SIZES = [['1', 'Normal'], ['1.12', 'Gross'], ['1.25', 'Sehr gross']];
 const root = document.documentElement, KEY = 'aussehen', basic = {color: 'rot', back: '', size: '1', dense: false, contrast: false, simple: false};
 export let look = {...basic}; try { const old = JSON.parse(localStorage.getItem(KEY)); if (old && typeof old === 'object') look = {...basic, ...old}; } catch { /* dann gilt das Übliche */ }
@@ -23,14 +24,14 @@ export function lookForm(box, {h, theme, startTour}) {
 }
 
 /** Rundgang: zeigt nacheinander auf die wichtigsten Stellen. Esc oder «Beenden» hört auf. */
-const STOPS = [['#composer', 'Hier fängt alles an', 'Mit «Frage» antwortet eine KI, ohne etwas zu ändern. Mit «Auftrag» baut sie etwas.'], ['.stage', 'Der Stand', 'In der Mitte siehst du, was gerade läuft und was auf dich wartet. Pause und Stopp sind auch hier.'], ['.directory', 'Deine Aufträge', 'Ein Klick öffnet den Auftrag mit Änderungen, Tests und Bericht. Nichts kommt ohne dein Ja auf GitHub.'], ['.top nav a[href="#projekte"]', 'Projekte', 'Hier trägst du Ordner ein, dazu Testbefehl, Regeln und was KIs dort dürfen.'], ['.top nav a[href="#auswertung"]', 'Dashboard', 'Wie viel geschafft ist, wie viel Kontingent bleibt, und ob irgendwo Tests rot sind.'], ['#find-all', 'Suchen', 'Findet jede Funktion, jeden Auftrag und jedes Projekt. Wenn du etwas nicht findest, such es hier.']];
+const STOPS = [['#composer', 'Hier fängt alles an', 'Mit «Frage» antwortet eine KI, ohne etwas zu ändern. Mit «Auftrag» baut sie etwas.', 'auftrag'], ['.stage', 'Der Stand', 'In der Mitte siehst du, was gerade läuft und was auf dich wartet. Pause und Stopp sind auch hier.', 'stand'], ['.directory', 'Deine Aufträge', 'Ein Klick öffnet den Auftrag mit Änderungen, Tests und Bericht. Nichts kommt ohne dein Ja auf GitHub.', 'freigabe'], ['.top nav a[href="#projekte"]', 'Projekte', 'Hier trägst du Ordner ein, dazu Testbefehl, Regeln und was KIs dort dürfen.', 'projekt'], ['.top nav a[href="#auswertung"]', 'Dashboard', 'Wie viel geschafft ist, wie viel Kontingent bleibt, und ob irgendwo Tests rot sind.', 'zahlen'], ['#find-all', 'Suchen', 'Findet jede Funktion, jeden Auftrag und jedes Projekt. Wenn du etwas nicht findest, such es hier.', 'suchen']];
 export function createTour({h}) {
   let at = -1, back = null; const ring = h('div', {className: 'tour-ring', hidden: true}), box = h('dialog', {className: 'tour', 'aria-labelledby': 'tour-title'}); document.body.append(ring); document.body.append(box);
   const seen = i => { const el = document.querySelector(STOPS[i]?.[0]); return el && el.getClientRects().length ? el : null; };
   function stop() { at = -1; ring.hidden = true; if (box.open) box.close(); back?.focus?.(); localStorage.setItem('rundgang', '1'); }
   function go(step) {
-    let i = at + step; while (i >= 0 && i < STOPS.length && !seen(i)) i += step; if (i < 0) return; if (i >= STOPS.length) return stop(); at = i; const el = seen(i), [, title, text] = STOPS[i]; el.scrollIntoView({block: 'nearest'});
-    const last = !STOPS.slice(i + 1).some((_, n) => seen(i + 1 + n)), first = !STOPS.slice(0, i).some((_, n) => seen(n)); box.replaceChildren(h('h2', {id: 'tour-title'}, title), h('p', {}, text), h('div', {className: 'row end'}, h('button', {onclick: stop}, 'Beenden'), !first && h('button', {onclick: () => go(-1)}, 'Zurück'), h('button', {className: 'primary', onclick: () => go(1)}, last ? 'Fertig' : 'Weiter')));
+    let i = at + step; while (i >= 0 && i < STOPS.length && !seen(i)) i += step; if (i < 0) return; if (i >= STOPS.length) return stop(); at = i; const el = seen(i), [, title, text, show] = STOPS[i]; el.scrollIntoView({block: 'nearest'});
+    const last = !STOPS.slice(i + 1).some((_, n) => seen(i + 1 + n)), first = !STOPS.slice(0, i).some((_, n) => seen(n)); box.replaceChildren(h('h2', {id: 'tour-title'}, title), h('p', {}, text), demo(h, show), h('div', {className: 'row end'}, h('button', {onclick: stop}, 'Beenden'), !first && h('button', {onclick: () => go(-1)}, 'Zurück'), h('button', {className: 'primary', onclick: () => go(1)}, last ? 'Fertig' : 'Weiter')));
     ring.hidden = false; if (!box.open) box.showModal(); place(el); box.querySelector('.primary').focus();
   }
   function place(el) {

@@ -1,4 +1,6 @@
 /** Alltag: Hilfe zu jeder Seite, Erinnerungen und der Selbsttest. */
+import {demo} from './demo.js';
+const SHOW = {uebersicht: 'auftrag', auftraege: 'freigabe', whiteboard: 'tafel', projekte: 'projekt', auswertung: 'zahlen', agenten: 'agent', verbindungen: 'suchen', einstellungen: 'suchen'};
 const HELP = {
   uebersicht: ['Übersicht', 'Hier gibst du Aufträge und siehst, was gerade läuft.', [['Frage oder Auftrag', '«Frage» antwortet nur. «Auftrag» baut etwas, und du gibst es am Schluss frei.'], ['Wartet auf dich', 'Links oben steht, was dein Ja, eine Antwort oder einen Blick braucht.'], ['Dauerlauf', 'Arbeitet bis zu deiner Uhrzeit selbst weiter. Du findest ihn über die Suche mit «Dauerlauf».']]],
   auftraege: ['Aufträge', 'Alles, was war und kommt, an einem Ort.', [['Heute', 'Was jetzt sinnvoll ist, Zeitleiste, Ergebnisse und Erinnerungen.'], ['Gespräche und Bilder', 'Was die Agenten gesagt und gesehen haben. Im Gespräch kannst du antworten.'], ['Suchen', 'Das Feld oben durchsucht Titel, Berichte und Gespräche.']]],
@@ -19,7 +21,7 @@ export function weigh(text, kind) {
 export function createEveryday({h, api, act, toast, confirmed}, {help, test, startTour, stopAll}) {
   function openHelp() {
     const view = location.hash.slice(1).split('=')[0], [title, what, points] = HELP[view] ?? HELP.uebersicht, go = fn => () => { help.close(); fn(); };
-    help.replaceChildren(h('div', {className: 'head'}, h('h1', {id: 'help-title'}, title), h('button', {type: 'button', onclick: () => help.close()}, 'Schliessen')), h('div', {className: 'stack'}, h('p', {}, what), h('dl', {className: 'help-list'}, points.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])), h('div', {className: 'row'}, h('button', {onclick: go(startTour)}, 'Rundgang starten'), h('button', {onclick: go(act(async () => { if (await confirmed('Alle laufenden Aufträge sofort anhalten?', 'Anhalten')) await stopAll(); }))}, 'Not-Stopp')))); help.showModal();
+    help.replaceChildren(h('div', {className: 'head'}, h('h1', {id: 'help-title'}, title), h('button', {type: 'button', onclick: () => help.close()}, 'Schliessen')), h('div', {className: 'stack'}, h('p', {}, what), demo(h, SHOW[view] ?? SHOW.uebersicht), h('dl', {className: 'help-list'}, points.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])), h('div', {className: 'row'}, h('button', {onclick: go(startTour)}, 'Rundgang starten'), h('button', {onclick: go(act(async () => { if (await confirmed('Alle laufenden Aufträge sofort anhalten?', 'Anhalten')) await stopAll(); }))}, 'Not-Stopp')))); help.showModal();
   }
   /** Erinnerungen unter «Heute». Nach jeder Änderung lädt die Seite neu. */
   const local = t => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); }, EVERY = {'': 'Einmal', tag: 'Jeden Tag', woche: 'Jede Woche'};

@@ -66,7 +66,7 @@ export async function licensesOf(folder) {
 export const GUEST_PATHS = /^\/api\/(?:boot|events|stand|stats|estimate|health|board|calendar|insight|report|admin|export\.csv|tasks\/(?:find|archive|[0-9a-f]{10}(?:\/(?:shot|file))?)|boards\/[0-9a-f]{8}\/replay|projects\/[0-9a-f]{8}\/(?:status|city|quality)|uploads\/[\w.]+)$/;
 /** Was ein Mitglied im Team darf. Ansehen dürfen alle, der Rest steht hier. */
 export const TEAM = {lesen: 'Ansehen', auftrag: 'Aufträge geben', freigeben: 'Aufträge geben und freigeben'};
-const TEAM_KINDS = ['build', 'design', 'research', 'debate', 'copy'], TASK = /^\/api\/tasks\/([0-9a-f]{10})\/(change|answer|approve|discard)$/;
+const TEAM_KINDS = ['build', 'design', 'research', 'debate', 'council', 'copy'], TASK = /^\/api\/tasks\/([0-9a-f]{10})\/(change|answer|approve|discard)$/;
 /** Gibt zurück, was von der Anfrage übrig bleibt, oder null, wenn sie nicht erlaubt ist. Alles Unbekannte fällt weg. */
 export function teamBody({role, method, path, body, task, me}) {
   if (method !== 'POST' || !['auftrag', 'freigeben'].includes(role)) return null; const text = String(body?.text ?? '');
