@@ -338,13 +338,14 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       if (url.pathname.startsWith('/partner/')) return await actor.run({by: config.partner?.name ?? 'Zweiter Rechner'}, () => answerPartner(hub, {method, url, request, response, readBody, send, same, headers: HEADERS}));
       if (url.pathname.startsWith('/kurz/')) {
         // Eigener Schlüssel, nie das Cookie. Fremde Webseiten schicken immer eine Herkunft mit und bleiben draussen.
-        const auth = request.headers.authorization ?? '', icon = Boolean(hub.tray) && same(auth, `Bearer ${hub.tray.key}`);
-        if (request.headers.origin || (!icon && (!config.shortcutKey || !same(auth, `Bearer ${config.shortcutKey}`)))) throw fail(401, 'Der Schlüssel stimmt nicht');
+        const auth = request.headers.authorization ?? '', icon = Boolean(hub.tray) && same(auth, `Bearer ${hub.tray.key}`), mac = Boolean(hub.localKey) && same(auth, `Bearer ${hub.localKey}`);
+        if (request.headers.origin || (!icon && !mac && (!config.shortcutKey || !same(auth, `Bearer ${config.shortcutKey}`)))) throw fail(401, 'Der Schlüssel stimmt nicht');
         const what = `${method} ${url.pathname.slice(6)}`; if (what === 'GET status') return send(200, icon ? brief(hub) : stand(hub));
+        if (mac && !['POST auftrag', 'POST pause', 'POST stopp'].includes(what)) throw fail(404, 'Nicht gefunden');
         if (!icon && what === 'GET auftrag') return send(200, await detail(hub, url.searchParams.get('id') ?? ''));
         if (!icon && ['POST freigeben', 'POST aendern', 'POST antworten', 'POST anhalten', 'POST verwerfen'].includes(what)) { const body = await readBody(request); return send(200, await actor.run({by: 'Handy-App', device: 'handy'}, () => decide(hub, what.slice(5), body))); }
         if (icon && what === 'POST beenden') { send(200, {}); setTimeout(() => hub.quit?.(), 100); return; }
-        if (!icon && what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: 'Kurzbefehl'}, () => order(hub, body))); }
+        if (!icon && what === 'POST auftrag') { const body = await readBody(request); return send(200, await actor.run({by: mac ? 'Mac-App' : 'Kurzbefehl'}, () => order(hub, body, mac ? 'mac' : 'kurzbefehl'))); }
         if (what === 'POST pause') { const {an} = await readBody(request); await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.pauseAll(an !== false)); return send(200, {text: an !== false ? 'Pause nach dem laufenden Schritt.' : 'Es geht weiter.'}); }
         if (what === 'POST stopp') { const {stopped} = await actor.run({by: icon ? 'Symbol' : 'Kurzbefehl'}, () => hub.stopAll()); return send(200, {text: stopped ? `Gestoppt. ${stopped === 1 ? 'Ein Auftrag wurde' : `${stopped} Aufträge wurden`} angehalten.` : 'Es lief nichts. Alles ist pausiert.'}); }
         if (!icon && what === 'POST bild') {
@@ -398,6 +399,8 @@ async function main() {
   if (process.env.RED_LOOP_AGAIN) for (let i = 0; i < 60 && await new Promise(yes => { const probe = createProbe().once('error', () => yes(true)).once('listening', () => probe.close(() => yes(false))); probe.listen(port, '127.0.0.1'); }); i++) await new Promise(r => setTimeout(r, 500));
   const store = await openStore(home), hub = new Hub(store);
   if (process.env.RED_LOOP_PROBE) { const s = createServer({hub, telegram: {ready: () => false, restart() {}}, port: 0}); await new Promise((yes, no) => { s.once('error', no); s.listen(0, '127.0.0.1', yes); }); const r = await fetch(`http://127.0.0.1:${s.address().port}/`); console.log(r.ok ? 'RED Loop ist bereit' : 'Kein Dashboard'); process.exit(r.ok ? 0 : 1); }
+  // Die Mac-App holt sich so den Link für ihr Fenster. Gestartet wird dabei nichts.
+  if (process.env.RED_LOOP_LINK) { console.log(`http://127.0.0.1:${port}/#token=${store.config.token}`); process.exit(0); }
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
   const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error(`Freigaben gehen nur im Dashboard, mit ${BIO}`); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
@@ -421,13 +424,15 @@ async function main() {
     if (!process.env.RED_LOOP_QUIET) console.log(`\nRED Loop läuft. Diesen Link nur selbst benutzen:\n\n  ${link}\n\nBeenden mit Ctrl+C.\n`);
     if (process.env.RED_LOOP_OPEN) openDashboard(link);
     if (isWin || process.platform === 'darwin') { hub.tray = createTray(`http://127.0.0.1:${port}`, {log: text => hub.log('warn', text)}); hub.tray.set(store.config.tray); }
+    // Für die Mac-App: ein Schlüssel nur für diesen Lauf. Er darf Stand, Auftrag, Pause und Stopp.
+    if (process.platform === 'darwin') { hub.localKey = randomBytes(32).toString('hex'); writeFile(path.join(home, 'lokal.json'), JSON.stringify({url: `http://127.0.0.1:${port}`, key: hub.localKey}), {mode: 0o600}).catch(error => hub.log('warn', `Mac-App: ${error.message}`)); }
     run('git', ['rev-parse', '--short', 'HEAD'], {cwd: ROOT, timeout: 5000}).then(r => { if (r.code === 0) VERSION += ` (${r.out.trim()})`; hub.noteStart(ready, VERSION); }); if (store.healed.length) hub.notify(`RED Loop hat sich repariert.\n${store.healed.join('\n')}${store.state.paused ? '\nAlles ist pausiert, schau kurz nach.' : ''}`);
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
     hub.pulse(); setInterval(() => hub.pulse(), 20_000); let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
   server.listen(port, '127.0.0.1');
   hub.leaving = () => { keepAwake(false); telegram.stop(); hub.tray?.stop(); };
-  const quit = hub.quit = async () => { hub.leaving(); await store.saveState().catch(() => {});
+  const quit = hub.quit = async () => { hub.leaving(); if (hub.localKey) await rm(path.join(home, 'lokal.json'), {force: true}).catch(() => {}); await store.saveState().catch(() => {});
     // Ohne Pause dazwischen, sonst würde der abgebrochene Schritt noch als Fehler gespeichert.
     killAll(); process.exit(0); };
   // SIGHUP kommt, wenn jemand das Fenster schliesst. Sonst liefen angefangene Programme weiter.

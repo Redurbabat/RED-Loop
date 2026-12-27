@@ -17,7 +17,17 @@ if [ ! -e "$folder/.git" ]; then
   # Solange RED Loop noch nicht im Hauptzweig liegt, den Zweig nehmen, der es enthält.
   [ -f "$folder/hub/server.mjs" ] || git -C "$folder" checkout --quiet claude/eager-clarke-e1v7sx || stop "In diesem Stand fehlt RED Loop."
 else say "RED Loop ist schon da"; fi
-app="$apps/RED Loop.app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+app="$apps/RED Loop.app"; built=""
+# Mit Xcode entsteht die eigene Mac-App: Fenster, Kürzel, Dienste, Widget und Kurzbefehle. Ohne Xcode eine kleine App, die den Browser öffnet.
+if [ -z "${RED_LOOP_SIMPLE:-}" ] && xcodebuild -version 2>/dev/null | grep -qE '^Xcode (1[6-9]|[2-9][0-9])' && [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]; then
+  say "Die Mac-App wird gebaut, das dauert ein paar Minuten"; work="$(mktemp -d)"
+  if xcodebuild -project "$folder/hub/companion/mac/RedLoopMac.xcodeproj" -scheme RedLoopMac -configuration Release -derivedDataPath "$work" build > "$work/bau.log" 2>&1; then
+    mkdir -p "$apps"; if [ -e "$app" ]; then mv "$app" "$work/alt.app"; fi
+    ditto "$work/Build/Products/Release/RedLoopMac.app" "$app" && defaults write com.bbtred.redloop.mac ordner "$folder" && built=1; /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" 2>/dev/null
+  else say "Das Bauen ging nicht, es gibt die kleine App. Grund: $work/bau.log"; grep -m5 'error:' "$work/bau.log"; fi
+fi
+if [ -z "$built" ]; then
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -37,6 +47,7 @@ cd '"${(qq)folder}"' || exit 1
 RED_LOOP_OPEN=1 nohup node hub/server.mjs >/dev/null 2>&1 &!' > "$app/Contents/MacOS/red-loop"
 chmod +x "$app/Contents/MacOS/red-loop"
 if has sips; then sips -s format icns "$folder/hub/ui/icon.png" --out "$app/Contents/Resources/red-loop.icns" >/dev/null 2>&1; fi
+fi
 say "Die App «RED Loop» liegt in $apps"
 [ -n "${RED_LOOP_NO_START:-}" ] || { say "RED Loop startet"; open "$app"; }
 print -r -- ""; print -r -- "Fertig."; print -r -- ""

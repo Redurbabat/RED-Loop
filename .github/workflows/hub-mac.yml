@@ -9,6 +9,7 @@ on:
       - 'tests/mac-hub*'
       - 'tests/hub-safari.mjs'
       - 'RED-Loop-*'
+      - 'Formula/**'
       - '.github/workflows/hub-mac.yml'
   workflow_dispatch:
 
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   hub:
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,11 +36,33 @@ jobs:
         run: |
           export RED_LOOP_FOLDER="$HOME/probe/RED-Loop" RED_LOOP_APPS="$HOME/probe/Apps" RED_LOOP_SOURCE="$GITHUB_WORKSPACE" RED_LOOP_NO_START=1
           ./RED-Loop-Installieren.command < /dev/null
-          plutil -lint "$RED_LOOP_APPS/RED Loop.app/Contents/Info.plist"; test -s "$RED_LOOP_APPS/RED Loop.app/Contents/Resources/red-loop.icns"
+          plutil -lint "$RED_LOOP_APPS/RED Loop.app/Contents/Info.plist"; test -s "$RED_LOOP_APPS/RED Loop.app/Contents/Resources/AppIcon.icns"
           open "$RED_LOOP_APPS/RED Loop.app"
           for i in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:7878/ && break; sleep 1; done
           curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7878/
           sleep 6; pgrep -fl 'osascript -l JavaScript' | cut -c1-80; mkdir -p "$RUNNER_TEMP/bild"; sleep 20; screencapture -x "$RUNNER_TEMP/bild/mac.png"
+      - name: Look at the native Mac app
+        if: always()
+        timeout-minutes: 4
+        run: |
+          APP="$HOME/probe/Apps/RED Loop.app"; codesign -dv "$APP" 2>&1 | head -4; ls "$APP/Contents/PlugIns"; plutil -p "$APP/Contents/Info.plist" | grep -A3 NSMessage
+          ls "$APP/Contents/Resources" | grep -i metadata; pluginkit -m -i com.bbtred.redloop.mac.widget || true
+          open -a "$APP"; sleep 8; osascript -e 'tell application "System Events" to get {name, size} of windows of process "RedLoopMac"' || true
+          screencapture -x "$RUNNER_TEMP/bild/mac-app.png"
+          echo 'Ein Text aus einer anderen App' | pbcopy
+          osascript -l JavaScript -e 'ObjC.import("AppKit"); const b = $.NSPasteboard.pasteboardWithUniqueName; b.clearContents; b.setStringForType("Ein Text aus einer anderen App", $.NSPasteboardTypeString); $.NSPerformService("An RED Loop senden", b)' || true
+          sleep 3; screencapture -x "$RUNNER_TEMP/bild/mac-dienst.png"; ls -la "$HOME/.red-loop" | grep -E 'lokal|widget'
+      - name: Homebrew formula
+        if: always()
+        timeout-minutes: 6
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew tap-new --no-git redurbabat/probe >/dev/null; T="$(brew --repository redurbabat/probe)/Formula"; mkdir -p "$T"
+          sed "s#https://github.com/Redurbabat/RED-Loop.git#file://$GITHUB_WORKSPACE#; s#branch: \"main\"#branch: \"$GITHUB_REF_NAME\"#" Formula/red-loop.rb > "$T/red-loop.rb"
+          brew style Formula/red-loop.rb || true
+          brew install --HEAD redurbabat/probe/red-loop && brew test redurbabat/probe/red-loop
       - name: Dashboard in real Safari
         if: always()
         timeout-minutes: 6

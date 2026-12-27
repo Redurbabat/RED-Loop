@@ -26,6 +26,7 @@ try {
     foreach ($place in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { $l = $shell.CreateShortcut((Join-Path $place 'RED Loop.lnk')); $l.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'; $l.Arguments = "`"$app`""; $l.WorkingDirectory = $Folder; $l.IconLocation = $ico; $l.Description = 'RED Loop'; $l.Save() }
     Say "RED Loop liegt jetzt auf dem Schreibtisch und im Startmen$ue"
   }
+  if (-not $NoLinks) { $extra = Join-Path $Folder 'hub\installer\extras.ps1'; if (Test-Path $extra) { Call (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $extra | Out-Null; if ($LASTEXITCODE -eq 0) { Say 'Rechtsklick im Explorer und Sprungliste sind bereit' } } }
   if (-not $NoStart) { Say "RED Loop startet"; & (Join-Path $env:SystemRoot 'System32\wscript.exe') $app }
   Write-Host "`nFertig.`n"; exit 0
 } catch { Write-Host "`n$($_.Exception.Message)`n" -ForegroundColor Red; exit 1 }
