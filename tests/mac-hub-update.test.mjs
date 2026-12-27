@@ -11,9 +11,9 @@ import {isWin} from '../hub/lib/windows.mjs';
 import {good, setup, sh, tempDir, until} from './mac-hub-helfer.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-/** «GitHub» ist hier ein Ordner, die Installation eine Kopie davon. */
+/** «GitHub» ist hier ein Ordner, die Installation eine Kopie davon. Neues Git räumt nach einem Commit im Hintergrund auf. Dabei verschwinden Dateien, die das Kopieren gerade liest, darum ist das hier aus. */
 function install(t) {
-  const dir = tempDir('update'), origin = path.join(dir, 'origin'), copy = path.join(dir, 'copy'); mkdirSync(origin); cpSync(path.join(ROOT, 'hub'), path.join(origin, 'hub'), {recursive: true}); sh(origin, 'init', '-q', '-b', 'main'); for (const [k, v] of [['user.name', 'T'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false']]) sh(origin, 'config', k, v);
+  const dir = tempDir('update'), origin = path.join(dir, 'origin'), copy = path.join(dir, 'copy'); mkdirSync(origin); cpSync(path.join(ROOT, 'hub'), path.join(origin, 'hub'), {recursive: true}); sh(origin, 'init', '-q', '-b', 'main'); for (const [k, v] of [['user.name', 'T'], ['user.email', 't@example.invalid'], ['core.autocrlf', 'false'], ['maintenance.auto', 'false'], ['gc.auto', '0']]) sh(origin, 'config', k, v);
   const commit = (file, text, title) => { writeFileSync(path.join(origin, file), text); sh(origin, 'add', '-A'); sh(origin, 'commit', '-qm', title); }; commit('stand.txt', '1', 'Erster Stand'); execFileSync('git', ['-c', 'core.autocrlf=false', 'clone', '-q', origin, copy]); return {dir, origin, copy, commit};
 }
 test('Update: prüft zuerst, schaltet um und startet neu', async t => {
@@ -38,6 +38,7 @@ test('Symbol neben der Uhr: eigener Schlüssel, nur Stand, Pause, Stopp und Been
 test('Installer für Windows holt RED Loop und fasst fremde Ordner nicht an', {skip: !isWin && 'nur unter Windows'}, t => {
   const {dir, origin} = install(t), run = folder => spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'hub/installer/windows.ps1'), '-Folder', folder, '-Source', origin, '-NoStart', '-NoLinks'], {encoding: 'utf8', timeout: 60_000}); const a = run(path.join(dir, 'neu')); assert.equal(a.status, 0, a.stdout + a.stderr); assert.ok(existsSync(path.join(dir, 'neu/hub/server.mjs'))); assert.equal(run(path.join(dir, 'neu')).status, 0); mkdirSync(path.join(dir, 'voll')); writeFileSync(path.join(dir, 'voll/x.txt'), 'x'); const b = run(path.join(dir, 'voll')); assert.equal(b.status, 1); assert.match(b.stdout, /nicht leer/);
 });
+// Hier geht es um die kleine App ohne Xcode. Die grosse baut, öffnet und fotografiert der Lauf «hub on Mac» mit demselben Installer.
 test('Installer für den Mac holt RED Loop und baut eine App', {skip: spawnSync('zsh', ['--version']).status !== 0 && 'braucht zsh'}, t => {
-  const {dir, origin} = install(t), run = folder => spawnSync('zsh', [path.join(ROOT, 'RED-Loop-Installieren.command')], {encoding: 'utf8', input: '', env: {...process.env, RED_LOOP_SOURCE: origin, RED_LOOP_FOLDER: folder, RED_LOOP_APPS: path.join(dir, 'Apps'), RED_LOOP_NO_START: '1'}}); const a = run(path.join(dir, 'ne u')); assert.equal(a.status, 0, a.stdout + a.stderr); assert.match(readFileSync(path.join(dir, 'Apps/RED Loop.app/Contents/MacOS/red-loop'), 'utf8'), /cd '.*ne u'/); mkdirSync(path.join(dir, 'voll')); writeFileSync(path.join(dir, 'voll/x.txt'), 'x'); assert.equal(run(path.join(dir, 'voll')).status, 1);
+  const {dir, origin} = install(t), run = folder => spawnSync('zsh', [path.join(ROOT, 'RED-Loop-Installieren.command')], {encoding: 'utf8', input: '', env: {...process.env, RED_LOOP_SOURCE: origin, RED_LOOP_FOLDER: folder, RED_LOOP_APPS: path.join(dir, 'Apps'), RED_LOOP_NO_START: '1', RED_LOOP_SIMPLE: '1'}}); const a = run(path.join(dir, 'ne u')); assert.equal(a.status, 0, a.stdout + a.stderr); assert.match(readFileSync(path.join(dir, 'Apps/RED Loop.app/Contents/MacOS/red-loop'), 'utf8'), /cd '.*ne u'/); mkdirSync(path.join(dir, 'voll')); writeFileSync(path.join(dir, 'voll/x.txt'), 'x'); assert.equal(run(path.join(dir, 'voll')).status, 1);
 });

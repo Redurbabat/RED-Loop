@@ -41,6 +41,11 @@ jobs:
           for i in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:7878/ && break; sleep 1; done
           curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:7878/
           sleep 6; pgrep -fl 'osascript -l JavaScript' | cut -c1-80; mkdir -p "$RUNNER_TEMP/bild"; sleep 20; screencapture -x "$RUNNER_TEMP/bild/mac.png"
+      - name: Page loads in the web view of the Mac app
+        if: always()
+        timeout-minutes: 4
+        run: |
+          swiftc -o "$RUNNER_TEMP/ansicht" tests/hub-mac-app.swift && "$RUNNER_TEMP/ansicht" "$(cd "$HOME/probe/RED-Loop" && RED_LOOP_LINK=1 node hub/server.mjs | grep '^http')"
       - name: Look at the native Mac app
         if: always()
         timeout-minutes: 4

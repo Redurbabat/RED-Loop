@@ -36,6 +36,6 @@ export function createTour({h}) {
     const z = Number(root.style.getPropertyValue('--z')) || 1, r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight, b = {w: box.offsetWidth * z, h: box.offsetHeight * z}, top = Math.max(4, r.top - 6), bottom = Math.min(H - 4, r.bottom + 6), left = Math.max(4, r.left - 6), right = Math.min(W - 4, r.right + 6); const set = (e, o) => { for (const [k, v] of Object.entries(o)) e.style[k] = `${v / z}px`; }; set(ring, {left, top, width: right - left, height: bottom - top});
     const under = H - bottom > b.h + 16, over = top > b.h + 16, side = W - right > b.w + 16; set(box, {left: side && !under && !over ? right + 12 : Math.max(8, Math.min(W - b.w - 8, r.left)), top: under ? bottom + 10 : over ? top - b.h - 10 : side ? Math.max(8, Math.min(H - b.h - 8, r.top)) : H - b.h - 84});
   }
-  box.addEventListener('cancel', e => { e.preventDefault(); stop(); }); addEventListener('resize', () => { if (at >= 0 && seen(at)) place(seen(at)); });
+  box.addEventListener('cancel', e => { e.preventDefault(); stop(); }); box.addEventListener('close', () => { if (at >= 0) stop(); }); addEventListener('resize', () => { if (at >= 0 && seen(at)) place(seen(at)); });
   return {start() { back = document.activeElement; at = -1; location.hash = 'uebersicht'; setTimeout(() => go(1), 60); }, get on() { return at >= 0; }};
 }
