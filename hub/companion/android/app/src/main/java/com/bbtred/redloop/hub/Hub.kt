@@ -16,25 +16,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class Order(val title: String, val project: String, val status: String, val percent: Int)
-data class Status(val text: String, val pause: Boolean, val running: Int, val waiting: Int, val failed: Int, val orders: List<Order>, val projects: List<String>) {
-    val short get() = when {
-        pause -> "Pause"
-        waiting > 0 -> if (waiting == 1) "1 wartet auf dich" else "$waiting warten auf dich"
-        running > 0 -> if (running == 1) "1 läuft" else "$running laufen"
-        failed > 0 -> "$failed mit Fehler"
-        else -> "Alles ruhig"
-    }
-    companion object {
-        fun read(text: String): Status {
-            val o = JSONObject(text); val list = o.getJSONArray("auftraege"); val names = o.getJSONArray("projekte")
-            return Status(o.getString("text"), o.getBoolean("pause"), o.getInt("laufen"), o.getInt("warten"), o.getInt("fehler"),
-                (0 until list.length()).map { list.getJSONObject(it).let { t -> Order(t.getString("titel"), t.getString("projekt"), t.getString("status"), t.getInt("prozent")) } },
-                (0 until names.length()).map { names.getJSONObject(it).getString("name") })
-        }
-    }
-}
-
 /** Der Zugang liegt verschlüsselt. Der Schlüssel dazu verlässt den sicheren Speicher von Android nie. */
 class Access(val address: String, val key: String) {
     companion object {
@@ -74,13 +55,18 @@ class Hub(private val access: Access) {
             if (code == 401) throw HubProblem("Der Schlüssel stimmt nicht mehr")
             if (code != 200) throw HubProblem(try { JSONObject(text).getString("error") } catch (_: Exception) { "RED Loop antwortet mit $code" })
             return text
-        } catch (e: HubProblem) { throw e } catch (_: IOException) { throw HubProblem("RED Loop ist nicht erreichbar. Läuft der Rechner, und ist das private Netz an?") } finally { line.disconnect() }
+        } catch (e: HubProblem) { throw e } catch (_: IOException) { throw HubOffline() } finally { line.disconnect() }
     }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-    fun status() = Status.read(send("status", "GET"))
+    /** Gelesen und im Original, damit der letzte Stand auch ohne Netz da ist. */
+    fun status(): Pair<Status, String> = send("status", "GET").let { Status.read(it) to it }
+    fun detail(id: String) = Detail.read(send("auftrag?id=${enc(id)}", "GET"))
+    /** what: freigeben, aendern, antworten oder anhalten */
+    fun decide(what: String, id: String, state: String, text: String): String = JSONObject(send(what, "POST", JSONObject().put("id", id).put("stand", state).put("text", text).toString().toByteArray())).getString("text")
     fun order(text: String, project: String): String = JSONObject(send("auftrag", "POST", JSONObject().put("text", text).put("projekt", project).toString().toByteArray())).getString("text")
     fun share(image: ByteArray, text: String, project: String): String = JSONObject(send("bild?text=${enc(text)}&projekt=${enc(project)}", "POST", image, "application/octet-stream")).getString("text")
     fun pause(on: Boolean): String = JSONObject(send("pause", "POST", JSONObject().put("an", on).toString().toByteArray())).getString("text")
     fun stop(): String = JSONObject(send("stopp", "POST", "{}".toByteArray())).getString("text")
 }
-class HubProblem(text: String) : Exception(text)
+open class HubProblem(text: String) : Exception(text)
+class HubOffline : HubProblem("RED Loop ist nicht erreichbar. Läuft der Rechner, und ist das private Netz an?")

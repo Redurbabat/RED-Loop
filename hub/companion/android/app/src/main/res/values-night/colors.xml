@@ -1,2 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><color name="seite">#0A0B13</color><color name="karte">#151623</color><color name="linie">#2C2E40</color><color name="text">#F3F1F6</color><color name="leise">#ACA9BA</color><color name="rot">#FF6B85</color><color name="aufrot">#1A0509</color></resources>
+<resources><color name="seite">#0A0B13</color><color name="karte">#151623</color><color name="linie">#2C2E40</color><color name="text">#F3F1F6</color><color name="leise">#ACA9BA</color><color name="rot">#FF6B85</color><color name="aufrot">#1A0509</color><color name="dazu">#143524</color><color name="weg">#421A24</color></resources>
