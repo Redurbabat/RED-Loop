@@ -311,6 +311,20 @@ Ist Firefox installiert, werden die Seiten auch dort geöffnet, am Mac auch in S
 **iPhone-Apps** (Mac mit Xcode): Trage unter Projekte das Xcode-Schema ein. Ein kleiner Test von RED Loop bedient die App im Simulator.
 An deinem Projekt ändert sich nichts.
 
+**Android-Apps** (mit Android Studio): Liegt im Projekt ein `gradlew`, baut RED Loop die App, spielt sie auf den laufenden Emulator oder das
+angeschlossene Handy und drückt jeden Knopf. Es meldet Abstürze, zu kleine Knöpfe und Knöpfe ohne Namen. Erst nachgestellt geprüft, noch nicht auf einem echten Gerät.
+
+### App hart prüfen
+
+Unter Projekte bei «App hart prüfen». Nichts davon braucht eine KI.
+
+- **Härtetest:** bedient die Startseite nur mit der Tastatur, liest vor, was eine Vorlesehilfe sagt, lädt sie mit schwachem Netz und ohne Internet,
+  öffnet sie in fünf Sprachen und mit längeren Texten und tippt Unsinn in jedes Feld. Steht im Auftrag ein Name wie «Ohne Internet», läuft nur dieser Teil.
+- **Links prüfen:** geht alle Seiten durch, auf der Live-Seite, wenn eine eingetragen ist, sonst in der App. Fremde Seiten werden nur angefragt.
+- **Klick-Tests:** «Aufnehmen» öffnet die App in einem eigenen Fenster. Klick vor, was gehen muss. Mit gedrückter Alt-Taste auf einen Text klicken heisst: Das muss
+  da stehen. Danach «Aufnahme fertig». «Alle abspielen» klickt alles nach und zeigt, wo es klemmt. Passwörter werden nie aufgenommen. Jeden Test gibt es auch als Playwright-Datei.
+- **Live-Seite:** RED Loop schaut alle fünf Minuten nach und meldet sich beim zweiten Fehler nacheinander, wenn sie wieder geht und zwei Wochen bevor das Zertifikat abläuft. Das geht nur, solange der Rechner läuft.
+
 ## Whiteboard: Schleifen, Skripte, GitHub, Probelauf
 
 - **Wiederholen:** Jede KI-Karte kann bis zu fünf Runden laufen, bis die Tests bestehen, ein Wort im Bericht steht oder eine KI Ja sagt.

@@ -52,6 +52,10 @@ export const KINDS = {
   measure:  {label: 'Tests messen', steps: ['setup', 'measure', 'report']},
   dbtest:   {label: 'Datenbank-Umbau proben', steps: ['setup', 'dbtest', 'report']},
   leak:     {label: 'Speicherlecks suchen', steps: ['setup', 'leak', 'report']},
+  tough:    {label: 'Härtetest', steps: ['setup', 'tough', 'report']},
+  links:    {label: 'Links prüfen', steps: ['setup', 'links', 'report']},
+  record:   {label: 'Klick-Test aufnehmen', steps: ['setup', 'record', 'report'], hidden: true},
+  flows:    {label: 'Klick-Tests abspielen', steps: ['setup', 'flows', 'report']},
   merge:    {label: 'Konflikte lösen', steps: ['setup', 'merge', 'develop', 'marks', 'review', 'test', 'report'], hidden: true},
   issues:   {label: 'Issues sortieren', steps: ['setup', 'issues', 'report']},
   undo:     {label: 'Rückgängig machen', steps: ['setup', 'undo', 'test', 'report'], hidden: true},
@@ -63,7 +67,7 @@ export const KINDS = {
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
 /** Diese Arten brauchen keinen Text. Bleibt das Feld leer, steht das hier. */
-export const EMPTY = {measure: 'Testabdeckung und langsame Stellen messen', dbtest: 'Datenbank-Umbau an einer Kopie proben', leak: 'Speicherlecks suchen', issues: 'Issues auf GitHub sortieren', check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
+export const EMPTY = {measure: 'Testabdeckung und langsame Stellen messen', dbtest: 'Datenbank-Umbau an einer Kopie proben', leak: 'Speicherlecks suchen', tough: 'App hart prüfen', links: 'Kaputte Links suchen', record: 'Klick-Test aufnehmen', flows: 'Klick-Tests abspielen', issues: 'Issues auf GitHub sortieren', check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
 /** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
 export const SKILLS = [
   {kind: 'build', name: 'Fehler beheben', does: 'Ursache suchen statt Symptom überdecken', text: 'Suche die Ursache für diesen Fehler und behebe sie. Ergänze einen Test, der den Fehler ohne die Änderung zeigt.\n\nFehler: '},
@@ -95,7 +99,7 @@ export const STEPS = {
   develop: {label: 'Programmieren', role: 'developer'}, analyse: {label: 'Analysieren', role: 'analyst'},
   review: {label: 'Code prüfen', role: 'reviewer'}, fix: {label: 'Fehler beheben', role: 'fixer'},
   split: {label: 'Aufteilen', role: 'planner'}, uicheck: {label: 'Design prüfen', role: 'uicheck'},
-  second: {label: 'Zweite Prüfung', role: 'guardian'}, measure: {label: 'Messen', builtin: 'tester'}, dbtest: {label: 'Umbau proben', builtin: 'tester'}, leak: {label: 'Speicher beobachten', builtin: 'walker'}, merge: {label: 'Zusammenführen', builtin: 'github'}, marks: {label: 'Alles gelöst?', builtin: 'github'}, issues: {label: 'Issues lesen', role: 'planner'},
+  second: {label: 'Zweite Prüfung', role: 'guardian'}, measure: {label: 'Messen', builtin: 'tester'}, dbtest: {label: 'Umbau proben', builtin: 'tester'}, leak: {label: 'Speicher beobachten', builtin: 'walker'}, tough: {label: 'Hart prüfen', builtin: 'walker'}, links: {label: 'Links prüfen', builtin: 'walker'}, record: {label: 'Aufnahme läuft', builtin: 'walker'}, flows: {label: 'Klick-Tests laufen', builtin: 'walker'}, merge: {label: 'Zusammenführen', builtin: 'github'}, marks: {label: 'Alles gelöst?', builtin: 'github'}, issues: {label: 'Issues lesen', role: 'planner'},
   test: {label: 'Testen', builtin: 'tester'}, shot: {label: 'Bildschirmfoto', builtin: 'tester'},
   brief: {label: 'Aufgaben verteilen', role: 'boss'}, local: {label: 'Lokal schreiben', role: 'coder'}, accept: {label: 'Kontrollieren', role: 'boss'},
   takeover: {label: 'Selbst fertig machen', role: 'developer'}, update: {label: 'Pakete aktualisieren', builtin: 'tester'},

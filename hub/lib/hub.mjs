@@ -41,6 +41,7 @@ import {quality, readLayers} from './quality.mjs';
 import {forge} from './forge.mjs';
 import {canvas} from './canvas.mjs';
 import {judgeText, shield, stripHidden} from './shield.mjs';
+import {field, liveUrl} from './field.mjs';
 
 const minutes = text => { const [h, m] = text.split(':').map(Number); return h * 60 + m; };
 export function inNight({start, end}, date = new Date()) {
@@ -68,7 +69,7 @@ const IOS_SHOT = fileURLToPath(new URL('../ios-shot.sh', import.meta.url));
 const SKILLED = ['planner', 'designer', 'developer', 'fixer', 'uicheck', 'research', 'boss', 'artist'], APPS = {planner: true, designer: true, boss: true, developer: false, research: false, artist: true}, INFORMED = ['planner', 'designer', 'developer', 'research', 'boss'];
 const MEDIA = /\.(mp4|m4v|webm|mov|mp3|m4a|wav|png|jpg|jpeg|gif|srt|vtt|pdf)$/i;
 /** Diese Arten ändern kein Projekt und warten darum nicht auf eine Freigabe. */
-export const READS = ['research', 'debate', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script', 'phone', 'paint', 'clip', 'site', 'news', 'measure', 'dbtest', 'leak', 'issues', 'web', 'mail', 'ja'];
+export const READS = ['research', 'debate', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script', 'phone', 'paint', 'clip', 'site', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'issues', 'web', 'mail', 'ja'];
 /** Diese Arten schlagen Aufträge vor. */
 export const PLANS = ['goal', 'reviews', 'crashes'];
 const REDO = {goal: 'split', local: 'brief', reviews: 'reviews', crashes: 'crashes'};
@@ -135,9 +136,9 @@ export class Hub extends EventEmitter {
     this.state.projects.push(project); await this.changed(); return project;
   }
   async updateProject(id, patch) {
-    const project = this.project(id); if (typeof patch.layers === 'string') readLayers(patch.layers); if (patch.weekHours && !(Number(patch.weekHours) > 0 && Number(patch.weekHours) <= 168)) throw new Error('KI-Stunden: 1 bis 168, oder leer für keine Grenze');
+    const project = this.project(id); if (typeof patch.liveUrl === 'string') patch = {...patch, liveUrl: liveUrl(patch.liveUrl)}; if (typeof patch.layers === 'string') readLayers(patch.layers); if (patch.weekHours && !(Number(patch.weekHours) > 0 && Number(patch.weekHours) <= 168)) throw new Error('KI-Stunden: 1 bis 168, oder leer für keine Grenze');
     if (typeof patch.two === 'string' && patch.two !== (project.two ?? '')) this.protocol(`${project.name}: zwei Freigaben ${patch.two === 'an' ? 'eingeschaltet' : 'ausgeschaltet'}`);
-    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs', 'two']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
+    for (const key of ['name', 'test', 'setup', 'shot', 'iosScheme', 'iosDevices', 'rules', 'make', 'update', 'serve', 'serveUrl', 'release', 'storeId', 'testSome', 'quick', 'touchy', 'layers', 'db', 'migrate', 'weekHours', 'keepDocs', 'two', 'liveUrl', 'liveText']) if (typeof patch[key] === 'string') project[key] = key === 'storeId' ? patch[key].match(/(?:^|id)(\d{6,12})\b/)?.[1] ?? '' : patch[key].trim().slice(0, ['rules', 'layers'].includes(key) ? 6000 : 500);
     if (patch.rights && typeof patch.rights === 'object') { project.rights = readRights(patch.rights); this.protocol(`Rechte für ${project.name} geändert`); }
     if (typeof patch.knowledge === 'string') { project.knowledge = patch.knowledge.trim().slice(0, 14_000); if (!project.knowledge) project.learnt = null; }
     if (patch.style === '') project.style = null;
@@ -158,7 +159,7 @@ export class Hub extends EventEmitter {
     if (typeof text !== 'string' || !text.trim() || text.length > 20_000) throw new Error('Bitte einen Auftrag mit höchstens 20 000 Zeichen eingeben');
     if (!Array.isArray(images) || images.length > 5) throw new Error('Höchstens 5 Bilder pro Auftrag');
     for (const name of images) await this.upload(name);
-    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'walk', 'release', 'style', 'bisect', 'script', 'reviews', 'crashes', 'news', 'measure', 'dbtest', 'leak', 'issues', 'merge', 'web', 'mail', 'ja'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
+    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'walk', 'release', 'style', 'bisect', 'script', 'reviews', 'crashes', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'issues', 'merge', 'web', 'mail', 'ja'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
     const make = extra => {
       const id = randomBytes(5).toString('hex'), clean = text.trim();
       const task = {id, title: shorten(clean.split('\n')[0]), text: clean, project, kind, night: Boolean(night), high: Boolean(high), source, images: [...images], after, schedule, skills, apps: [...apps], inputs: [...inputs], ...(engines ? {engines} : {}), status: 'wartet', step: 0, steps: [...this.ownSteps(kind, KINDS[kind].steps)],
@@ -235,7 +236,7 @@ export class Hub extends EventEmitter {
       else await this.addTask({text: plan.text, project: plan.project, kind: plan.kind, schedule: plan.id}).catch(error => this.log('error', `Zeitplan: ${error.message}`));
       await this.changed();
     }
-    await this.clocks(); await this.daily(); await this.watchDisk(); this.watchMachine().catch(() => {}); this.watchPartner().catch(error => this.log('warn', error.message));
+    await this.clocks(); await this.daily(); await this.watchDisk(); this.watchLive().catch(error => this.log('warn', `Live-Seite: ${error.message}`)); this.watchMachine().catch(() => {}); this.watchPartner().catch(error => this.log('warn', error.message));
     const {weekly} = this.config;
     if (weekly.enabled && due({days: [weekly.day], time: weekly.time, last: this.state.weeklyLast}, now)) {
       this.state.weeklyLast = today; const text = this.weeklyReport();
@@ -791,6 +792,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, talk, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo)}))};
   }
 }
-Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, smart, flow, studio, bench, setup, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

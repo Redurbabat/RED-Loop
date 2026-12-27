@@ -24,7 +24,7 @@ export const brains = {
   },
   /** So viele Stunden haben KIs im Netz in den letzten sieben Tagen für dieses Projekt gearbeitet. Lokale zählen nicht. */
   weekHours(id) { const local = new Set(Object.values(ENGINES).filter(e => ['ollama', 'lmstudio'].includes(e.kind)).map(e => e.label)), since = this.now().getTime() - 7 * DAY; return this.store.stats.steps.reduce((n, x) => n + (x.project === id && x.at >= since && x.engine && !local.has(x.engine) ? x.ms : 0), 0) / 3_600_000; },
-  hoursWait(task) { const most = Number(this.state.projects.find(p => p.id === task.project)?.weekHours); if (!most || ['check', 'measure', 'dbtest', 'leak'].includes(task.kind) || task.high) return null; return this.weekHours(task.project) >= most ? `Die ${most} KI-Stunden dieser Woche sind verbraucht` : null; },
+  hoursWait(task) { const most = Number(this.state.projects.find(p => p.id === task.project)?.weekHours); if (!most || ['check', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows'].includes(task.kind) || task.high) return null; return this.weekHours(task.project) >= most ? `Die ${most} KI-Stunden dieser Woche sind verbraucht` : null; },
   /** Eine bereite KI für kleine Fragen nebenbei. */
   helper(reads = false) { const wanted = this.config.roles.assistant; return [wanted, 'ollama', 'lmstudio', 'claude-max', 'claude-pro', 'codex', 'gemini'].find(e => this.engines[e]?.ready && (!reads || !ENGINES[e].readOnly) && !Object.keys(ENGINES).some(x => ENGINES[x].kind === ENGINES[e].kind && this.blocked(x))); },
   async askSide(prompt, {cwd = this.store.home, reads = false, minutes = 5} = {}) {

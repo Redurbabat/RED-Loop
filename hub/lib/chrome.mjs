@@ -14,9 +14,9 @@ export function findChrome(env = process.env) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-export async function openChrome({signal, file = findChrome()} = {}) {
+export async function openChrome({signal, file = findChrome(), show = false} = {}) {
   if (!file) throw new Error('Dafür braucht es Google Chrome oder Microsoft Edge auf diesem Rechner');
-  const profile = await mkdtemp(path.join(tmpdir(), 'red-chrome-')), child = spawn(file, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', '--use-mock-keychain', '--password-store=basic', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank'], {detached: !isWin, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']});
+  const profile = await mkdtemp(path.join(tmpdir(), 'red-chrome-')), child = spawn(file, [...(show ? ['--window-size=1280,900'] : ['--headless=new']), '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--disable-background-networking', '--mute-audio', '--use-mock-keychain', '--password-store=basic', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank'], {detached: !isWin, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']});
   // Beim Schliessen auch die Leitung kappen: Auf dem Mac halten Helfer von Chrome sie sonst minutenlang offen.
   let socket, closed = false, id = 0; const open = new Map(), heard = new Set();
   const close = async () => { if (closed) return; closed = true; signal?.removeEventListener('abort', close); socket?.close(); for (const {no} of open.values()) no(new Error('Chrome wurde beendet')); open.clear(); killTree(child, 'SIGKILL', isWin); child.stderr?.destroy(); await sleep(50); await rm(profile, {recursive: true, force: true, maxRetries: 8, retryDelay: 100}).catch(() => {}); };

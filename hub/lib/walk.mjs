@@ -20,7 +20,7 @@ export async function serveFolder(folder) {
 export async function staticFolder(root) { for (const f of ['', 'dist', 'build', 'public', 'www', 'docs', 'src']) if (await access(path.join(root, f, 'index.html')).then(() => true, () => false)) return path.join(root, f); return null; }
 
 // Läuft in der Seite. Ein Knopf wird an Art, Text und Reihenfolge wiedererkannt.
-const TOOLS = `(() => { if (window.__red) return; const R = window.__red = {changes: 0};
+export const TOOLS = `(() => { if (window.__red) return; const R = window.__red = {changes: 0};
   new MutationObserver(m => { R.changes += m.length; }).observe(document, {subtree: true, childList: true, attributes: true, characterData: true});
   const seen = e => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 2 && b.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > .05 && !e.closest('[inert]'); };
   const name = e => (e.getAttribute('aria-label') || e.innerText || e.value || e.title || e.querySelector('img')?.alt || '').replace(/\\s+/g, ' ').trim().slice(0, 60);

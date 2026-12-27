@@ -1,5 +1,5 @@
 import {createServer} from 'node:net';
-import {mkdir, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {access, mkdir, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {findChrome, openChrome} from './chrome.mjs';
@@ -81,6 +81,7 @@ export const studio = {
   async do_walk(task, project, signal) {
     if (task.scheme) project = {...project, iosScheme: task.scheme, iosDevices: task.devices, serve: ''};
     if (project.iosScheme && !project.serve && !await staticFolder(task.worktree)) return this.walkPhone(task, project, signal);
+    if (!project.serve && !await staticFolder(task.worktree) && await access(path.join(task.worktree, 'gradlew')).then(() => true, () => false)) return this.walkDroid(task, project, signal);
     let site, browser; try {
       browser = await this.openChrome({signal}); site = await this.openSite(task, project, signal); const result = await walk(browser, site.url, {signal, record: true, log: text => this.log('out', text, task)}); if (signal.aborted) return {status: 'gestoppt'};
       const other = await compareBrowsers(this.otherBrowsers(), result.urls.map((url, i) => ({url, name: result.places[i]})), result.found.map(f => f.what), {signal, log: text => this.log('out', text, task)}); if (signal.aborted) return {status: 'gestoppt'}; result.found.push(...other.found); result.seen = other.seen; task.notes.push(...other.notes); result.photos.push(...other.photos);
