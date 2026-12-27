@@ -81,6 +81,6 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           brew tap-new --no-git redurbabat/probe >/dev/null; T="$(brew --repository redurbabat/probe)/Formula"; mkdir -p "$T"
-          sed "s#https://github.com/Redurbabat/RED-Loop.git#file://$GITHUB_WORKSPACE#; s#branch: \"main\"#branch: \"$GITHUB_REF_NAME\"#" Formula/red-loop.rb > "$T/red-loop.rb"
+          sed "s#https://github.com/Redurbabat/RED-Loop.git#file://$GITHUB_WORKSPACE#; s#branch: \"main\"#branch: \"$GITHUB_REF_NAME\", using: :git#" Formula/red-loop.rb > "$T/red-loop.rb"
           brew style Formula/red-loop.rb
           brew install --HEAD redurbabat/probe/red-loop && brew test redurbabat/probe/red-loop
