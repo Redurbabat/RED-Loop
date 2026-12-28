@@ -15,4 +15,4 @@ export function reveal(node) { if (!node) return; const own = node.querySelector
 /** Solange etwas nicht gespeichert ist, bleibt «Speichern» unten im Bild. */
 export function watchForm(form) { const on = e => { if (e.target.name) form.dataset.changed = ''; }; form.addEventListener('input', on); form.addEventListener('change', on); return form; }
 /* Ein falsches Feld in einem zugeklappten Bereich könnte der Browser sonst nicht zeigen, und «Speichern» täte scheinbar nichts. */
-document.addEventListener('invalid', e => unfold(e.target), true);
+globalThis.document?.addEventListener('invalid', e => unfold(e.target), true);
