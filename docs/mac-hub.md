@@ -156,7 +156,7 @@ Alles sind normale Arten von Aufträgen. Sie ändern das Projekt nicht. Für PNG
 - **Morgenbericht:** nach dem Nachtlauf im Dashboard und über Telegram.
 
 - **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
-- **Automatischer Start** (Einstellungen, Mac): legt `~/Library/LaunchAgents/ch.red-loop.hub.plist` an. RED Loop startet dann bei der Anmeldung und nach einem Absturz. Der Doppelklick öffnet danach nur noch das Dashboard. Ausschalten entfernt die Datei.
+- **Automatischer Start** (Einstellungen, Mac und Windows): Wartet Arbeit und ist er aus, schlägt «Heute» das Einschalten vor. Auf dem Mac legt er `~/Library/LaunchAgents/ch.red-loop.hub.plist` an. RED Loop startet dann bei der Anmeldung und nach einem Absturz. Der Doppelklick öffnet danach nur noch das Dashboard. Ausschalten entfernt die Datei.
 - **Sicherung:** täglich nach `~/.red-loop/backups`, 14 Tage lang. Zurückholen geht in den Einstellungen und sichert vorher den jetzigen Stand. Die Kopie enthält auch die Schlüssel und liegt auf demselben Rechner. Gegen einen Defekt hilft nur Time Machine oder ein anderes Laufwerk.
 - **Grosses Ziel:** Der Planer macht einen Vorschlag mit 2 bis 8 Teilen. Erst nach deiner Bestätigung laufen sie, jeder auf dem Stand des vorherigen. Der Branch eines späteren Teils enthält darum auch die früheren.
 - **Zwei Lösungen vergleichen:** Claude und Codex lösen denselben Auftrag getrennt. Braucht beide und etwa das doppelte Kontingent.
@@ -220,7 +220,8 @@ Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fert
 
 - **Betroffene Tests zuerst:** Bei `node --test`, Vitest, Jest und pytest laufen zuerst die Tests, welche die Änderung betreffen. Sind sie rot, geht es sofort an die Korrektur. Sind sie grün, laufen danach immer alle. Für andere Programme steht im Projekt ein eigener Befehl mit `{dateien}`.
 - **Pakete teilen:** `npm ci` und Ähnliches laden einmal, danach wird kopiert, solange die Sperrdatei gleich bleibt. Projekte mit eigenen Einrichtungs-Skripten oder Unterprojekten richten sich immer ganz ein.
-- **Speicherplatz:** Unter 5 GB kommt eine Warnung, unter 1 GB warten neue Aufträge. Unter Einstellungen zeigt «Nachsehen», was weg kann. Offene Arbeit gehört nie dazu.
+- **Speicherplatz:** RED Loop misst täglich mit und warnt, wenn der Platz beim jetzigen Tempo keine Woche mehr reicht. Unter 5 GB kommt eine Warnung, unter 1 GB warten neue Aufträge. Unter Einstellungen zeigt «Nachsehen», was weg kann. Offene Arbeit gehört nie dazu.
+- **Hängende KI:** Kommt 25 Minuten lang gar nichts mehr, bricht RED Loop den Schritt ab und beginnt ihn einmal neu. Hängt er wieder, steht der Auftrag auf «Fehler».
 - **Kaputte Dateien:** Nach einem Stromausfall holt RED Loop den letzten guten Stand aus der täglichen Sicherung, pausiert alles und lässt die kaputte Datei daneben liegen.
 - **Fehlerbericht:** unter Einstellungen. Namen, Pfade, Adressen und Schlüssel sind entfernt, gesendet wird nichts. Lies ihn trotzdem kurz durch.
 
@@ -465,6 +466,7 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 - **Erinnerungen:** Unter «Heute», einmal, jeden Tag oder jede Woche. War der Rechner aus, kommt die Erinnerung beim nächsten Start.
 - **Alte Bilder:** Auf Wunsch löscht RED Loop Bilder fertiger Aufträge nach 30 oder 90 Tagen. Von selbst ist das aus. Bericht, Änderungen und
   Gespräch bleiben, die Bilder sind danach weg.
+- **Sicherung proben:** Unter Einstellungen, «Zurückspielen proben». RED Loop spielt die neueste Sicherung in einem Wegwerf-Ordner ganz zurück und zählt nach. Dein Stand bleibt dabei, wie er ist.
 - **Selbsttest:** Jede Nacht um 4 Uhr, sonst beim nächsten Start: Speichern, letzte Sicherung lesen, Protokoll, Git, Speicherplatz, KIs und das
   Dashboard. Eine Meldung kommt nur, wenn etwas neu nicht stimmt. Das Ergebnis steht in den Einstellungen.
 - **Hilfe:** Das Fragezeichen oben erklärt die Seite, auf der du bist. Am Handy steht es unter «Mehr», dort ist auch der Not-Stopp.
@@ -504,6 +506,7 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 
 - **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.
 - **Update** (Einstellungen): «Nach Updates suchen» zeigt, was neu ist. «Jetzt aktualisieren» startet den neuen Stand zuerst probeweise in einem eigenen Ordner. Nur wenn das klappt, wird umgeschaltet und neu gestartet. Geänderte Dateien und eigene Commits werden nie überschrieben, und während ein Auftrag läuft, geht es nicht.
+- **Zurück:** Startet RED Loop nach einem Update dreimal neu, ohne drei Minuten durchzuhalten, holt es den alten Stand zurück und bietet diesen neuen nicht mehr an. Kommt das Programm gar nicht erst bis zum Start, kann es das nicht selbst. Dagegen hilft der Probestart vor dem Umschalten.
 - **Symbol:** Farbe und Text zeigen den Stand. Im Menü: Dashboard, Pause, Not-Stopp, Beenden. Es hat einen eigenen Schlüssel, der nur dafür gilt und beim Beenden verfällt.
 
 ## Zweiter Rechner

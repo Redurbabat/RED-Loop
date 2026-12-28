@@ -169,7 +169,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/desktop': async () => ({entries: await hub.systemEntries().catch(() => ({there: false, on: false})), linux: await hub.linuxState()}),
     'POST /api/desktop/entries': ({body}) => hub.systemEntries(body.on === true),
     'POST /api/desktop/find': ({body}) => hub.findPlace(body.path),
-    'GET /api/autostart': async () => ({on: await autostartOn()}),
+    'GET /api/autostart': async () => ({on: hub.autostart = await autostartOn()}),
     'GET /api/away': async () => ({...hub.awayView(), ready: (await run('cloudflared', ['--version'], {timeout: 10_000})).code === 0}),
     'POST /api/away/open': ({body, host}) => { atHome(host); return hub.awayOpen({hours: Number(body.hours ?? 4), port: port || server.address().port}); },
     'POST /api/away/code': ({host}) => { atHome(host); return hub.awayCode(); },
@@ -185,9 +185,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/signin/code': ({body}) => hub.signCode(body.code),
     'POST /api/signin/stop': () => hub.signStop(),
     'POST /api/setup/git': ({body}) => hub.nameGit(body.name, body.mail),
-    'POST /api/autostart': async ({body}) => { await setAutostart(Boolean(body.on), {home: hub.store.home, port: port || server.address().port}); return {on: await autostartOn()}; },
-    'GET /api/backups': async () => ({list: await hub.store.listBackups()}),
+    'POST /api/autostart': async ({body}) => { await setAutostart(Boolean(body.on), {home: hub.store.home, port: port || server.address().port}); return {on: hub.autostart = await autostartOn()}; },
+    'GET /api/backups': async () => ({list: await hub.store.listBackups(), probe: hub.state.backupProbe ?? null}),
     'POST /api/backups': async () => { const d = new Date(), name = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; await hub.store.backup(name); return {list: await hub.store.listBackups()}; },
+    'POST /api/backups/probe': () => hub.proveBackup(),
     'POST /api/backups/restore': async ({body}) => { await hub.restore(String(body.name)); telegram.restart(); return {settings: settings()}; },
     'POST /api/schedules': ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); return hub.addSchedule(body); },
     'POST /api/shift/read': ({body}) => readOrder(body.text),
@@ -513,7 +514,7 @@ async function main() {
     run('git', ['rev-parse', '--short', 'HEAD'], {cwd: ROOT, timeout: 5000}).then(r => { if (r.code === 0) VERSION += ` (${r.out.trim()})`; hub.noteStart(ready, VERSION); }); if (store.healed.length) hub.notify(`RED Loop hat sich repariert.\n${store.healed.join('\n')}${store.state.paused ? '\nAlles ist pausiert, schau kurz nach.' : ''}`);
     hub.config.devices = hub.config.devices.filter(d => !d.far || hub.config.away?.host); if (hub.config.away?.auto) hub.awayOpen({port}).catch(error => hub.log('warn', `Zugang von unterwegs: ${error.message}`));
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
-    hub.updateStand(); setTimeout(() => hub.updateWatch(), 15_000); setInterval(() => hub.updateWatch(), 20 * 60_000);
+    hub.updateStand(); hub.updateBoot().catch(error => hub.log('warn', `Update: ${error.message}`)); hub.autostartCheck({port}).catch(() => {}); setTimeout(() => hub.updateWatch(), 15_000); setInterval(() => hub.updateWatch(), 20 * 60_000);
     hub.pulse(); setInterval(() => hub.pulse(), 20_000); let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
   server.listen(port, '127.0.0.1');

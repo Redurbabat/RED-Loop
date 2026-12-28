@@ -109,6 +109,8 @@ export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
   return {line, result};
 }
 
+/** Ein Werkzeug darf bis zu 20 Minuten rechnen, etwa an einem Video. Erst danach gilt eine stille KI als hängend. */
+const IDLE = 25 * 60_000;
 export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, chat = null, signal, onActivity, onEvent}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
@@ -116,9 +118,10 @@ export async function runEngine(id, {config, prompt, cwd, write = false, web = f
   if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
   const parser = createParser(engine.kind, onActivity, onEvent), more = engine.kind === 'codex' ? codexApps(mcp?.list ?? []) : null; if (more) more.args.push(...await codexClosed((mcp?.list ?? []).map(x => x.key))); if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
   const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat});
-  const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
+  const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, idle: IDLE, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};
+  if (done.reason === 'idle') return {ok: false, stuck: true, error: `Seit ${IDLE / 60_000} Minuten kam nichts mehr`, usage};
   if (done.reason === 'timeout') return {ok: false, error: 'Zeitlimit von 45 Minuten erreicht', usage};
   if (done.reason === 'start') return {ok: false, error: `${engine.label} ist nicht installiert`};
   if (parser.result.done && done.code === 0) return text.trim() ? {ok: true, text, usage, ...(chat ? {chat: parser.result.chat} : {})} : {ok: false, error: 'Leere Antwort', usage};

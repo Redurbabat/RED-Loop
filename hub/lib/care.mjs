@@ -86,7 +86,7 @@ export const care = {
     for (const id of await names('pakete')) if (/^[0-9a-f]{8}$/.test(id)) await add('Gemerkte Pakete', path.join(home, 'pakete', id), this.state.projects.find(p => p.id === id)?.name ?? 'Entferntes Projekt');
     return items;
   },
-  async clutterView() { const items = await this.clutter(), groups = {}; for (const x of items) { const g = groups[x.group] ??= {n: 0, size: 0}; g.n++; g.size += x.size; } const {free} = await this.space(); return {free: Number.isFinite(free) ? free : null, size: items.reduce((n, x) => n + x.size, 0), groups: Object.entries(groups).map(([label, g]) => ({label, ...g}))}; },
+  async clutterView() { const items = await this.clutter(), groups = {}; for (const x of items) { const g = groups[x.group] ??= {n: 0, size: 0}; g.n++; g.size += x.size; } const {free} = await this.space(); return {free: Number.isFinite(free) ? free : null, days: this.diskDays(), size: items.reduce((n, x) => n + x.size, 0), groups: Object.entries(groups).map(([label, g]) => ({label, ...g}))}; },
   async tidy() {
     if (this.busy || this.running.size) throw new Error('Zuerst die laufenden Aufträge fertig machen lassen'); const items = await this.clutter(); let size = 0;
     for (const x of items) { if (x.group === 'Arbeitsordner ohne Auftrag') for (const p of this.state.projects) await run('git', ['worktree', 'unlock', x.folder], {cwd: p.path, timeout: 10_000}); await rm(x.folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}).then(() => { size += x.size; }, error => this.log('warn', `${x.label}: ${error.message}`)); }

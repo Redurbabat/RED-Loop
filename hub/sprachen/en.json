@@ -3120,5 +3120,16 @@
  "Chat «{0}»: Das Projekt ist jetzt privat": "Chat “{0}”: The project is private now",
  "Chat «{0}»: gibt es nicht mehr": "Chat “{0}”: no longer exists",
  "Chat «{0}»: Dort wird gerade gearbeitet. Versuch es in einer Minute nochmals": "Chat “{0}”: Someone is working there right now. Try again in a minute",
- "Chat «{0}»: Limit erreicht, später nochmals versuchen": "Chat “{0}”: Limit reached, try again later"
+ "Chat «{0}»: Limit erreicht, später nochmals versuchen": "Chat “{0}”: Limit reached, try again later",
+ ". Beim jetzigen Tempo wird es in etwa {0} {1} knapp": ". At the current rate it gets tight in about {0} {1}",
+ ", {0} sind frei{1}": ", {0} are free{1}",
+ "Geprobt am {0}: Die Sicherung lässt sich zurückspielen. {1} {2} und {3} {4} kamen vollständig zurück.": "Rehearsed on {0}: The backup can be restored. {1} {2} and {3} {4} came back complete.",
+ "Die Probe hat nicht geklappt: {0}": "The rehearsal failed: {0}",
+ "Spielt die Sicherung in einem Wegwerf-Ordner zurück. Dein Stand bleibt, wie er ist.": "Restores the backup into a throwaway folder. Your current state stays as it is.",
+ "Zurückspielen proben": "Rehearse restore",
+ "RED Loop startet jetzt von selbst": "RED Loop now starts by itself",
+ "RED Loop startet nicht von selbst": "RED Loop does not start by itself",
+ "Nach einem Neustart bliebe offene Arbeit liegen": "After a restart, open work would be left waiting",
+ "Es gibt noch keine Sicherung": "There is no backup yet",
+ "Dieser Stand lief auf diesem Rechner nicht. RED Loop wartet auf den nächsten": "This version did not run on this computer. RED Loop is waiting for the next one"
 }

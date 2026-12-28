@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs';
 import {access, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
@@ -31,6 +32,14 @@ ${[['PATH', env.PATH ?? ''], ['RED_LOOP_HOME', home], ['RED_LOOP_PORT', port], [
 }
 const SERVER = fileURLToPath(new URL('../server.mjs', import.meta.url));
 export const autostartOn = () => isWin ? winAutostart.on(run) : exists(plistFile());
+/** Node und server.mjs, wie sie im Startskript stehen. */
+export const startFiles = text => isWin ? (/^\s*& '((?:[^']|'')+)' '((?:[^']|'')+)'/m.exec(text)?.slice(1) ?? []).map(f => f.replaceAll("''", "'")) : [...text.matchAll(/<string>(\/[^<]*(?:\/node|server\.mjs))<\/string>/g)].map(m => m[1].replaceAll('&amp;', '&'));
+/** Zeigt der automatische Start noch auf den alten Ort oder das alte Node, wird er beim Start still erneuert. Sonst käme nach dem nächsten Neustart nichts. */
+export async function healAutostart({home, port}) {
+  if ((!isWin && !isMac) || !await autostartOn()) return false; const old = await readFile(isWin ? path.join(home, 'start.ps1') : plistFile(), 'utf8').catch(() => null); if (!old) return false;
+  // Nur wenn Node oder RED Loop dort nicht mehr liegt. Ein zweites RED Loop zum Ausprobieren soll den Start nicht an sich ziehen.
+  const files = startFiles(old); if (!files.length || !files.some(f => !existsSync(f))) return false; await setAutostart(true, {home, port}); return true;
+}
 /** Öffnet das Dashboard im normalen Browser. */
 export const openDashboard = async link => { if (isWin) await run(...openLink(link)); else if (isMac) await run('open', [link]); };
 export async function setAutostart(on, {home, port}) {

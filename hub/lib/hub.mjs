@@ -59,6 +59,7 @@ import {everyday} from './everyday.mjs';
 import {bin} from './bin.mjs';
 import {council} from './council.mjs';
 import {duo} from './duo.mjs';
+import {steady} from './steady.mjs';
 import {trial} from './trial.mjs';
 import {papers, plainText} from './papers.mjs';
 import {away} from './away.mjs';
@@ -257,7 +258,7 @@ export class Hub extends EventEmitter {
       else await this.addTask({text: plan.text, project: plan.project, kind: plan.kind, schedule: plan.id}).catch(error => this.log('error', `Zeitplan: ${error.message}`));
       await this.changed();
     }
-    await this.shiftStep(); await this.clocks(); await this.daily(); await this.watchDisk(); this.watchLive().catch(error => this.log('warn', `Live-Seite: ${error.message}`)); this.watchMachine().catch(() => {}); this.watchPartner().catch(error => this.log('warn', error.message)); this.notesTick(); this.houseTick(); this.serverWatch().catch(error => this.log('warn', `Server: ${error.message}`));
+    await this.shiftStep(); await this.clocks(); await this.daily(); await this.watchDisk(); await this.diskForecast(); this.watchLive().catch(error => this.log('warn', `Live-Seite: ${error.message}`)); this.watchMachine().catch(() => {}); this.watchPartner().catch(error => this.log('warn', error.message)); this.notesTick(); this.houseTick(); this.serverWatch().catch(error => this.log('warn', `Server: ${error.message}`));
     const {weekly} = this.config;
     if (weekly.enabled && due({days: [weekly.day], time: weekly.time, last: this.state.weeklyLast}, now)) {
       this.state.weeklyLast = today; const text = this.weeklyReport();
@@ -414,6 +415,8 @@ export class Hub extends EventEmitter {
       return {end: {status: 'limit', resumeAt: long ? this.shiftResume() : until, error: `Limit von ${ENGINES[id].label}`}};
     }
     if (answer.stopped) return {end: {status: 'gestoppt'}};
+    // Einmal von selbst neu. Hängt es wieder, soll der Besitzer es wissen.
+    if (answer.stuck && !entry.stuck) { entry.stuck = true; this.log('warn', `${label} hängt. ${answer.error}. Der Schritt beginnt neu`, task); return this.ask(task, role, prompt, signal, shots, as); }
     if (answer.ok) delete task.offline; else if (await this.netLost(task, id, answer.error)) return {end: this.netWait(task)};
     if (!answer.ok) {
       if (optional) { task.notes.push(`${label} fehlgeschlagen: ${answer.error}`); this.log('warn', task.notes.at(-1), task); return {skipped: true}; }
@@ -826,6 +829,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, second, brief, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo), work: (history ?? []).reduce((n, x) => n + (x.engine ? x.ms : 0), 0), ...(t.status === 'fehler' ? {plain: plainError(t.error)} : {})}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, duo, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, duo, steady, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';
