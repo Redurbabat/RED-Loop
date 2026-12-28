@@ -373,6 +373,16 @@ Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und
 - **Tempo:** Ladezeit vorher und nachher bei jeder Freigabe, dazu der Verlauf im Projekt. Kleine Unterschiede sind Zufall und zählen nicht.
 - **Für blinde Menschen prüfen** (Code-Qualität): Vorlesehilfe und Tastatur, dazu Sprache, Bildbeschreibungen, Vergrössern und Fehler an Feldern. Das ersetzt keinen Test mit Menschen, die eine Vorlesehilfe benutzen.
 
+## Meine Apps
+
+Unter Projekte, «Meine Apps». Alles an einem Ort:
+
+- **Das Wichtigste:** höchstens drei Aufgaben, ohne KI aus dem bestimmt, was RED Loop selbst gemessen hat: gestörte Live-Seite, Schlüssel im Code, rote Tests, Lücken in Paketen, offene Fragen und Freigaben. «Alle prüfen» testet jedes Projekt und schreibt danach den Bericht.
+- **Jede Woche:** Vor dem Wochenbericht laufen die Tests aller Projekte, die in den letzten 24 Stunden nicht getestet wurden. Der Bericht wartet höchstens drei Stunden darauf. Abschalten unter Einstellungen, Berichte.
+- **Starten:** startet Web-Apps aus deinem eigenen Ordner, ohne Sandbox, so wie du es selbst tun würdest. Höchstens sechs gleichzeitig. Beendest du RED Loop, enden sie auch.
+- **Gemeinsames Design:** Farben für hell und dunkel, Ecken, Abstände und Schrift für alle Apps. Zu blasse Farben meldet RED Loop. Es gilt nur für Apps mit Häkchen. «Angleichen» baut eine App einmal darauf um, du gibst es frei.
+- **Video über Nacht:** erscheint, wenn RED Atlas Studio verbunden ist. «Erlauben» schaltet genau die Werkzeuge frei, die ein Video braucht. Eine KI baut das nächste offene Video fertig. Als fertig gilt der Auftrag erst, wenn das Video im Studio auf deine Freigabe wartet. Freigeben und posten kannst nur du. Mit einem Zeitplan und der Art «Video im RED Atlas Studio» geht es auch regelmässig.
+
 ## Apps durchklicken
 
 **Web-Apps:** RED Loop öffnet jede Seite, füllt Felder aus, drückt Knöpfe und schickt harmlose Formulare ab. An fremde Server sendet es dabei nichts.

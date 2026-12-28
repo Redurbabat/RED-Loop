@@ -148,8 +148,10 @@
   <div id="connect" class="links"></div>
 </main>
 
+<main id="apps" class="page stack-lg" hidden></main>
+
 <main id="projekte" class="page" hidden>
-  <div class="head"><h1>Projekte</h1><div class="row"><button id="new-app" class="primary">Neue App</button><button id="test-all">Alle testen</button></div></div>
+  <div class="head"><h1>Projekte</h1><div class="row"><a class="button" href="#apps" data-admin>Meine Apps</a><button id="new-app" class="primary">Neue App</button><button id="test-all">Alle testen</button></div></div>
   <div class="split">
     <div>
       <ul id="projects" class="tasks"></ul>
@@ -206,6 +208,7 @@
     <fieldset><legend>Berichte</legend>
       <label class="check"><input type="checkbox" name="weekly"><span>Jede Woche eine Zusammenfassung erstellen</span></label>
       <div class="row"><label>Tag<select name="weeklyDay"><option value="1">Montag</option><option value="2">Dienstag</option><option value="3">Mittwoch</option><option value="4">Donnerstag</option><option value="5">Freitag</option><option value="6">Samstag</option><option value="0">Sonntag</option></select></label><label>Zeit<input type="time" name="weeklyTime" required></label></div>
+      <label class="check"><input type="checkbox" name="weeklyCheck"><span>Vorher alle Projekte testen und die drei wichtigsten Aufgaben nennen</span></label>
       <label class="check"><input type="checkbox" name="monthly"><span>Am Ersten des Monats einen Monatsbericht erstellen</span></label>
       <p class="hint">Erscheint unter Auswertung und kommt über Telegram, wenn es eingerichtet ist.</p>
     </fieldset>
