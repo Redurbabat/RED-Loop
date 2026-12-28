@@ -370,7 +370,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/projects/:id/koennen': ({id}) => hub.abilities(id),
     'POST /api/tasks/:id/entwurf': ({id, body}) => hub.fromMock(id, {text: body.text, build: body.build === true}),
     'POST /api/tasks/:id/teile': ({id, body}) => hub.keepParts(id, {commit: body.commit, drop: body.drop}),
-    'POST /api/tasks/:id/aufraeumen': ({id, body}) => hub.tidy(id, body.what),
+    'POST /api/tasks/:id/aufraeumen': ({id, body}) => hub.tidyTask(id, body.what),
     'GET /api/tasks/:id': async ({id}) => {
       const task = hub.task(id), {worktree, before, photos, diffs, ...rest} = task, names = list => (list ?? []).map(x => x.name);
       const diff = worktree && task.base ? await diffOf(worktree, task.base).catch(() => '') : '';

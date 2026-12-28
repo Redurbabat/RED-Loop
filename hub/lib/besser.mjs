@@ -139,7 +139,7 @@ export const besser = {
     return null;
   },
   /** Behebt, was die Nachschau gefunden hat: Anleitung nachziehen oder Übriggebliebenes entfernen. */
-  async tidy(id, what) {
+  async tidyTask(id, what) {
     const t = this.task(id), text = what === 'anleitung' && t.stale?.length ? staleText(t.stale) : what === 'uebrig' && t.leftover?.length ? `Seit dieser Änderung wird das vermutlich nicht mehr gebraucht. Prüfe es, auch in Tests und Konfiguration, und entferne, was sicher unbenutzt ist:\n${t.leftover.map(x => `- ${x.name} in ${x.file}:${x.line}`).join('\n')}` : null;
     if (!text) throw new Error('Hier gibt es nichts aufzuräumen'); const project = this.project(t.project), lessons = [...project.lessons ?? []]; await this.change(id, text); project.lessons = lessons; await this.changed();
   },
