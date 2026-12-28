@@ -69,6 +69,7 @@ export function createToday(ctx) {
     line.hidden = !(done + waits + bad); line.textContent = `Heute: ${[done && `${done} fertig`, waits && `${waits} für dich`, bad && `${bad} Fehler`].filter(Boolean).join(', ')}`; if (news === null && !boot.guest) { news = false; load(); }
   }
   async function load() { try { news = await (await fetch('/neues.json')).json(); const old = localStorage.getItem('neues'); if (!old && !now().state.tasks.length) return localStorage.setItem('neues', news.id); if (old !== news.id) openNews(); } catch { /* dann ohne */ } }
-  function openNews() { if (!news?.items) return; fresh.hidden = false; fresh.replaceChildren(h('div', {className: 'bar'}, h('h2', {}, 'Neu in RED Loop')), h('ul', {}, news.items.map(([title, text]) => h('li', {}, h('details', {}, h('summary', {}, title), h('p', {className: 'hint'}, text))))), h('div', {className: 'row'}, h('button', {onclick: () => { localStorage.setItem('neues', news.id); fresh.hidden = true; }}, 'Gelesen'))); }
-  return {root, show, report, draw, openNews: () => { location.hash = 'uebersicht'; openNews(); }};
+  function openNews(open = false) { if (!news?.items) return; fresh.hidden = false; const read = h('button', {onclick: () => { localStorage.setItem('neues', news.id); fresh.hidden = true; }}, 'Gelesen');
+    fresh.replaceChildren(h('details', {className: 'news', open}, h('summary', {}, h('h2', {}, 'Neu in RED Loop'), h('span', {className: 'tally'}, String(news.items.length))), h('ul', {}, news.items.map(([title, text]) => h('li', {}, h('details', {}, h('summary', {}, title), h('p', {className: 'hint'}, text)))))), read); }
+  return {root, show, report, draw, openNews: () => { location.hash = 'uebersicht'; openNews(true); }};
 }
