@@ -1,6 +1,6 @@
 /** Hut: hält fremde Programme aus Projekten von den KIs fern, schwärzt private Angaben, warnt vor versteckten Befehlen, schützt deine E-Mail und zeigt die Spur. */
 import {createHash} from 'node:crypto';
-import {lstat, readFile, readdir, writeFile} from 'node:fs/promises';
+import {lstat, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import * as repo from './git.mjs';
 import {run} from './exec.mjs';
@@ -19,8 +19,10 @@ export async function closeDoors(kind, cwd) {
   }
   if (kind === 'codex') {
     // Codex schaut auf den Ordner und auf den Hauptordner des Repos. Beide gelten für diesen Lauf als nicht vertraut.
-    const at = async (...a) => { const r = await run('git', ['rev-parse', '--path-format=absolute', ...a], {cwd, timeout: 10_000}); return r.code === 0 ? path.resolve(r.out.trim()) : null; }, top = await at('--show-toplevel'), common = await at('--git-common-dir');
-    const all = [path.resolve(cwd), top, common && path.dirname(common)].filter(Boolean), list = [...new Set(process.platform === 'win32' ? all.flatMap(x => [x, x.toLowerCase()]) : all)];
+    // Gesucht wird wie bei Codex Ordner um Ordner nach oben. Git selbst darf hier nicht über den Ordner hinaus suchen (gitWall).
+    const here = await realpath(cwd).catch(() => path.resolve(cwd)); let top = here; while (!await lstat(path.join(top, '.git')).catch(() => null)) { const up = path.dirname(top); if (up === top) { top = null; break; } top = up; }
+    const r = top && await run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {cwd: top, timeout: 10_000}), common = r?.code === 0 ? path.resolve(r.out.trim()) : null;
+    const all = [path.resolve(cwd), here, top, common && path.dirname(common)].filter(Boolean), list = [...new Set(process.platform === 'win32' ? all.flatMap(x => [x, x.toLowerCase()]) : all)];
     return {args: ['-c', `projects={${list.map(x => `${JSON.stringify(x)}={trust_level="untrusted"}`).join(',')}}`]};
   }
   if (kind === 'gemini') {
