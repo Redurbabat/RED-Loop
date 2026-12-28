@@ -1,9 +1,11 @@
 /** Dem Agenten etwas sagen, Bilder von jeder Seite, Bericht zum Dauerlauf und der heutige Tag auf einen Blick. */
 import {randomBytes} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {appendFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {readRuns} from './trace.mjs';
 import {plainError} from './plain.mjs';
+import {loadTime} from './besser.mjs';
 
 const names = list => (list ?? []).map(x => x.name), cut = (text, n) => { const s = String(text ?? '').trim(); return s.length > n ? `${s.slice(0, n)} …` : s; };
 const DONE = ['freigabe', 'fertig'], SIZES = [['Computer', 1280, 800, false], ['Tablet', 820, 1180, true], ['Handy', 390, 844, true]], PAGES = 5;
@@ -39,12 +41,12 @@ export const today = {
   saidText(task) { return task.said?.length ? `HINWEISE DES BESITZERS WÄHREND DER ARBEIT (gelten vor Auftrag und Plan, der neueste zuletzt):\n${task.said.map(s => `- ${s.text}`).join('\n')}` : null; },
 
   // ---- Bilder von jeder Seite, ohne eigenen Befehl
-  seesPages(project) { return Boolean(project.serve) && project.pages !== 'aus' && !project.shot && !project.iosScheme && this.hasChrome(); },
+  seesPages(project) { return (Boolean(project.serve) || ['', 'dist', 'public', 'docs'].some(f => existsSync(path.join(project.path, f, 'index.html')))) && project.pages !== 'aus' && !project.shot && !project.iosScheme && this.hasChrome(); },
   async shootPages(task, project, signal, stem) {
     let site, browser; const made = [];
     try {
       browser = await this.openChrome({signal}); site = await this.openSite(task, project, signal); const page = await browser.page({width: 1280, height: 800}); await page.looks('light', [{name: 'prefers-reduced-motion', value: 'reduce'}]).catch(() => {});
-      await page.go(site.url); const start = await page.run('location.href'), seen = new Set(), urls = []; for (const u of [start, ...await page.run(LINKS)]) { const key = u.replace(/\/?#?$/, ''); if (!seen.has(key) && !(key.includes('#') && !/#[!/]/.test(key))) { seen.add(key); urls.push(u); } }
+      const ms = await loadTime(page, site.url); if (!ms) await page.go(site.url); this.notePace(task, path.basename(stem), ms); const start = await page.run('location.href'), seen = new Set(), urls = []; for (const u of [start, ...await page.run(LINKS)]) { const key = u.replace(/\/?#?$/, ''); if (!seen.has(key) && !(key.includes('#') && !/#[!/]/.test(key))) { seen.add(key); urls.push(u); } }
       for (const [i, url] of urls.slice(0, PAGES).entries()) for (const [device, width, height, phone] of SIZES) {
         if (signal.aborted) return made; await page.size(width, height, 1, phone); await page.go(url); const file = `${stem}-${i}-${device.toLowerCase()}.png`; await writeFile(file, await page.photo(), {mode: 0o600}); made.push({name: `${placeName(url)}, ${device}`, file});
       }

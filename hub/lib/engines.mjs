@@ -3,6 +3,7 @@ import {access} from 'node:fs/promises';
 import {homedir, totalmem} from 'node:os';
 import path from 'node:path';
 import {run} from './exec.mjs';
+import {closeDoors} from './hut.mjs';
 import {expandHome} from './store.mjs';
 
 export const ENGINES = {
@@ -58,11 +59,11 @@ export async function probe(id, config) {
 /** Einen Chat weiterführen. `from` macht zuerst eine Kopie, das Original bleibt, wie es ist. */
 const claudeChat = chat => chat.id ? ['--resume', chat.id] : chat.from ? ['--resume', chat.from, '--fork-session'] : [];
 const codexChat = chat => chat.id ? ['resume', chat.id] : chat.from ? ['fork', chat.from] : [];
-export function claudeArgs({write, web, mcp = null, model = null, chat = null}) {
+export function claudeArgs({write, web, mcp = null, model = null, chat = null, dirs = []}) {
   // Kein Bash: Tests führt der Server aus, die KI darf nur Dateien im Arbeitsordner ändern.
   const tools = write ? 'Read,Glob,Grep,Edit,Write' : web ? 'Read,Glob,Grep,WebSearch' : 'Read,Glob,Grep';
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
-    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', ...(chat ? claudeChat(chat) : ['--no-session-persistence']), ...(model ? ['--model', model] : []), '--tools', tools];
+    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', ...(chat ? claudeChat(chat) : ['--no-session-persistence']), ...(model ? ['--model', model] : []), ...dirs.flatMap(d => ['--add-dir', d]), '--tools', tools];
 }
 /** Ohne Freigabe von Hand lehnt Gemini Befehle ab. `auto_edit` erlaubt nur Änderungen an Dateien. */
 export const geminiArgs = ({write, model = null}) => ['--output-format', 'stream-json', '--approval-mode', write ? 'auto_edit' : 'default', ...(model ? ['--model', model] : [])];
@@ -72,7 +73,7 @@ const short = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 
 
 /** Liest die Ereigniszeilen von Claude Code und Codex. Unbekannte Zeilen werden ignoriert. */
 export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
-  const result = {text: '', error: '', done: false, limit: null, usage: null, chat: null};
+  const result = {text: '', error: '', done: false, limit: null, usage: null, chat: null, tokens: null};
   const line = raw => {
     let event; try { event = JSON.parse(raw); } catch { return; }
     if (!event || typeof event !== 'object') return; if (event.session_id || event.thread_id) result.chat = event.session_id || event.thread_id;
@@ -91,7 +92,7 @@ export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
         result.usage = {status: info.status, utilization: info.utilization ?? null, resetsAt: info.resetsAt ? info.resetsAt * 1000 : null, type: info.rateLimitType ?? null};
       }
       if (event.type === 'result') {
-        result.done = !event.is_error; result.text = event.result ?? '';
+        result.done = !event.is_error; result.text = event.result ?? ''; const u = event.usage; if (u) result.tokens = {in: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), cached: u.cache_read_input_tokens ?? 0, out: u.output_tokens ?? 0};
         if (event.is_error) result.error = short(event.result || event.subtype);
       }
     } else {
@@ -109,19 +110,23 @@ export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
   return {line, result};
 }
 
-export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, chat = null, signal, onActivity, onEvent}) {
+/** Ein Werkzeug darf bis zu 20 Minuten rechnen, etwa an einem Video. Erst danach gilt eine stille KI als hängend. */
+const IDLE = 25 * 60_000;
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, chat = null, dirs = [], signal, onActivity, onEvent}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
   if (engine.kind === 'lmstudio') return runLmStudio({config, prompt, model, signal}); if (engine.kind === 'ollama' && model) config = {...config, ollamaModel: model};
   if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
   const parser = createParser(engine.kind, onActivity, onEvent), more = engine.kind === 'codex' ? codexApps(mcp?.list ?? []) : null; if (more) more.args.push(...await codexClosed((mcp?.list ?? []).map(x => x.key))); if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
-  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat});
-  const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, onLine: parser.line});
+  const doors = await closeDoors(engine.kind, cwd); if (doors.stop) return {ok: false, error: doors.stop};
+  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat, dirs}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat}); if (engine.kind === 'codex') args.splice(1, 0, ...doors.args); else args.push(...doors.args);
+  const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, idle: IDLE, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};
+  if (done.reason === 'idle') return {ok: false, stuck: true, error: `Seit ${IDLE / 60_000} Minuten kam nichts mehr`, usage};
   if (done.reason === 'timeout') return {ok: false, error: 'Zeitlimit von 45 Minuten erreicht', usage};
   if (done.reason === 'start') return {ok: false, error: `${engine.label} ist nicht installiert`};
-  if (parser.result.done && done.code === 0) return text.trim() ? {ok: true, text, usage, ...(chat ? {chat: parser.result.chat} : {})} : {ok: false, error: 'Leere Antwort', usage};
+  if (parser.result.done && done.code === 0) return text.trim() ? {ok: true, text, usage, ...(chat ? {chat: parser.result.chat, tokens: parser.result.tokens} : {})} : {ok: false, error: 'Leere Antwort', usage};
   const message = error || short(done.out.slice(-300)) || `Beendet mit Code ${done.code}`;
   if (usage?.status === 'rejected' || LIMIT_TEXT.test(message)) return {ok: false, limit: {resetsAt: usage?.resetsAt ?? null}, error: message, usage};
   return {ok: false, error: message, usage};

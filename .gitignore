@@ -38,3 +38,6 @@ local.properties
 *.jks
 *.keystore
 *.pfx
+
+# Bildvergleich der Oberfläche (npm run test:bilder)
+/bilder-vergleich/

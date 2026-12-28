@@ -40,6 +40,8 @@ export const KINDS = {
   translate: {label: 'App übersetzen', steps: ['setup', 'plan', 'develop', 'words', 'review', 'test', 'shot', 'report']},
   paint:    {label: 'Bilder malen, lokal', steps: ['setup', 'wish', 'paint', 'report']},
   clip:     {label: 'Vorschauvideo', steps: ['setup', 'snap', 'storetext', 'clip', 'report']},
+  mock:     {label: 'Klickbarer Entwurf', steps: ['setup', 'mock', 'report']},
+  atlas:    {label: 'Video im RED Atlas Studio', steps: ['setup', 'atlas', 'report']},
   site:     {label: 'Webseite zur App', steps: ['setup', 'snap', 'storetext', 'site', 'report']},
   news:     {label: 'Neuigkeiten schreiben', steps: ['setup', 'news', 'report']},
   reviews:  {label: 'Bewertungen lesen', steps: ['setup', 'reviews', 'report']},
@@ -74,13 +76,14 @@ export const KINDS = {
   web:      {label: 'Web-Anfrage', steps: ['web', 'report'], hidden: true},
   mail:     {label: 'E-Mail-Entwurf', steps: ['mail', 'report'], hidden: true},
   ja:       {label: 'Warte auf mein Ja', steps: ['ja', 'report'], hidden: true},
+  zusammen: {label: 'Claude und ChatGPT beraten', steps: ['zusammen', 'report'], hidden: true},
   copy:     {label: 'Nach einem Bild bauen', steps: ['setup', 'plan', 'develop', 'review', 'test', 'match', 'report']},
   extra:    {label: 'Erweiterung', steps: ['setup', 'extra', 'report'], hidden: true},
   script:   {label: 'Eigenes Skript', steps: ['setup', 'script', 'report'], hidden: true},
   check:    {label: 'Nur testen', steps: ['setup', 'test', 'report']},
 };
 /** Diese Arten brauchen keinen Text. Bleibt das Feld leer, steht das hier. */
-export const EMPTY = {measure: 'Testabdeckung und langsame Stellen messen', dbtest: 'Datenbank-Umbau an einer Kopie proben', leak: 'Speicherlecks suchen', tough: 'App hart prüfen', links: 'Kaputte Links suchen', record: 'Klick-Test aufnehmen', flows: 'Klick-Tests abspielen', issues: 'Issues auf GitHub sortieren', deck: 'Präsentation über diese App', social: 'Beiträge über die neusten Funktionen dieser App', press: 'Pressemappe für diese App', logo: 'Logo in allen Grössen', letter: 'Newsletter über die neusten Änderungen', guide: 'Anleitung mit Bildern', help: 'Hilfe-Seite für die Nutzer', replies: 'Bewertungen im App Store beantworten', check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
+export const EMPTY = {atlas: 'Das nächste offene Video fertig bauen', measure: 'Testabdeckung und langsame Stellen messen', dbtest: 'Datenbank-Umbau an einer Kopie proben', leak: 'Speicherlecks suchen', tough: 'App hart prüfen', links: 'Kaputte Links suchen', record: 'Klick-Test aufnehmen', flows: 'Klick-Tests abspielen', issues: 'Issues auf GitHub sortieren', deck: 'Präsentation über diese App', social: 'Beiträge über die neusten Funktionen dieser App', press: 'Pressemappe für diese App', logo: 'Logo in allen Grössen', letter: 'Newsletter über die neusten Änderungen', guide: 'Anleitung mit Bildern', help: 'Hilfe-Seite für die Nutzer', replies: 'Bewertungen im App Store beantworten', check: 'Tests prüfen', update: 'Pakete aktualisieren', learn: 'Projekt kennenlernen', walk: 'App durchklicken', style: 'Meinen Stil lernen', bisect: 'Seit welchem Commit sind die Tests rot?', cover: 'Fehlende Tests schreiben', store: 'App Store vorbereiten', clip: 'Vorschauvideo für den App Store', site: 'Webseite zur App', news: 'Neuigkeiten für die Nutzer schreiben', reviews: 'Bewertungen im App Store lesen', crashes: 'Abstürze der Nutzer sammeln'};
 /** Vorlagen: füllen das Auftragsfeld. Sie sind normale Texte und lassen sich vor dem Start ändern. */
 export const SKILLS = [
   {kind: 'build', name: 'Fehler beheben', does: 'Ursache suchen statt Symptom überdecken', text: 'Suche die Ursache für diesen Fehler und behebe sie. Ergänze einen Test, der den Fehler ohne die Änderung zeigt.\n\nFehler: '},
@@ -92,6 +95,7 @@ export const SKILLS = [
   {kind: 'build', name: 'Schnittstelle beschreiben', does: 'Eine OpenAPI-Datei aus dem Code', text: 'Beschreibe die HTTP-Schnittstelle dieses Projekts als OpenAPI 3.1 in docs/openapi.yaml. Nimm jede Adresse auf, die der Code anbietet, mit Eingaben, Antworten, Fehlern und Anmeldung. Schreib nur auf, was der Code wirklich tut. Ändere keinen Code.\n\nBereich: '},
   {kind: 'design', name: 'Handy-Ansicht', does: 'Für kleine Bildschirme verbessern', text: 'Verbessere diese Ansicht für das Handy: nichts abgeschnitten, Knöpfe mindestens 44 px hoch, Eingaben nicht von der Tastatur verdeckt.\n\nAnsicht: '},
   {kind: 'design', name: 'Einheitliches Design', does: 'Abstände, Farben und Knöpfe angleichen', text: 'Gleiche Abstände, Farben, Ecken und Knöpfe dieser Ansicht an den Rest der App an.\n\nAnsicht: '},
+  {kind: 'mock', name: 'Zuerst ausprobieren', does: 'Ein klickbarer Entwurf, bevor die App geändert wird', text: 'Zeig mir zuerst als klickbaren Entwurf, wie das aussehen soll.\n\nIdee: '},
   {kind: 'design', name: 'Leere Zustände', does: 'Leer, lädt und Fehler gestalten', text: 'Gestalte die Zustände leer, lädt und Fehler. Jeder Text sagt kurz, was man als Nächstes tun kann.\n\nAnsicht: '},
   {kind: 'goal', name: 'Neuer Bereich', does: 'Der Planer macht daraus kleine Aufträge', text: 'Baue diesen neuen Bereich in die App. Teile die Arbeit so auf, dass jeder Teil für sich getestet werden kann.\n\nBereich: '},
   {kind: 'local', name: 'Kleine Funktion lokal', does: 'Spart Kontingent: Ollama schreibt, Claude oder Codex prüft', text: 'Baue diese kleine Funktion mit Test.\n\nFunktion: '},
@@ -103,6 +107,7 @@ export const SKILLS = [
   {kind: 'walk', name: 'Vor dem Veröffentlichen', does: 'Klickt alles durch und schaut streng hin', text: 'Wir wollen diese App bald veröffentlichen. Achte auf alles, was neue Nutzer verwirrt oder unfertig aussieht.'},
   {kind: 'store', name: 'App-Store-Auftritt', does: 'Texte und Bilder auf Deutsch und Englisch', text: 'Bereite den Auftritt im App Store vor. Ton: freundlich und klar.'},
   {kind: 'translate', name: 'Französisch und Italienisch', does: 'Alle Texte der App, danach auf Lücken geprüft', text: 'Französisch, Italienisch'},
+  {kind: 'atlas', name: 'Video über Nacht', does: 'Baut im RED Atlas Studio das nächste offene Video fertig. Posten kannst nur du', text: 'Baue das nächste offene Video fertig.\n\nWunsch: '},
   {kind: 'paint', name: 'Stimmungsbild', does: 'Mit Draw Things oder Forge auf deinem Rechner', text: 'Male ein ruhiges Bild ohne Text, passend zu den Farben dieser App.\n\nMotiv: '},
   {kind: 'research', name: 'Projekt erklären', does: 'Aufbau und wichtigste Dateien', text: 'Erkläre den Aufbau dieses Projekts: wichtigste Teile, wie sie zusammenhängen, wo man anfängt.'},
   {kind: 'build', name: 'Rechtschreibung prüfen', does: 'Tippfehler in allen sichtbaren Texten', text: 'Lies alle Texte, die man in der App sieht, und berichtige Tippfehler, falsche Umlaute, falsche Einzahl oder Mehrzahl und uneinheitliche Wörter für dasselbe. Ändere keinen Sinn, keine Namen von Variablen und keine Platzhalter. Zähle am Schluss jede Änderung auf.\n\nSprache oder Bereich: '},
@@ -124,9 +129,9 @@ export const STEPS = {
   walk: {label: 'Durchklicken', builtin: 'walker'}, look: {label: 'Bilder ansehen', role: 'uicheck'}, draw: {label: 'Zeichnen', role: 'artist'},
   snap: {label: 'Fotografieren', builtin: 'walker'}, storetext: {label: 'Texte schreiben', role: 'research'}, storepics: {label: 'Bilder rahmen', builtin: 'walker'}, publish: {label: 'Zu Apple senden', builtin: 'tester'},
   style: {label: 'Stil lernen', role: 'planner'}, bisect: {label: 'Commits durchsuchen', builtin: 'tester'}, gaps: {label: 'Lücken suchen', role: 'planner'}, onlytests: {label: 'Nur Tests geändert?', builtin: 'tester'}, prove: {label: 'Tests auf die Probe stellen', builtin: 'tester'},
-  deck: {label: 'Folien schreiben', role: 'research'}, social: {label: 'Beiträge schreiben', role: 'research'}, subs: {label: 'Untertitel schreiben', role: 'research'}, voice: {label: 'Sprechen', role: 'research'}, press: {label: 'Mappe packen', role: 'research'}, logo: {label: 'Logo umrechnen', builtin: 'walker'}, letter: {label: 'Newsletter schreiben', role: 'research'}, guide: {label: 'Schritte fotografieren', builtin: 'walker'}, help: {label: 'Hilfe schreiben', role: 'research'}, replies: {label: 'Antworten schreiben', role: 'research'},
+  atlas: {label: 'Video bauen', role: 'research'}, mock: {label: 'Entwurf bauen', role: 'designer'}, deck: {label: 'Folien schreiben', role: 'research'}, social: {label: 'Beiträge schreiben', role: 'research'}, subs: {label: 'Untertitel schreiben', role: 'research'}, voice: {label: 'Sprechen', role: 'research'}, press: {label: 'Mappe packen', role: 'research'}, logo: {label: 'Logo umrechnen', builtin: 'walker'}, letter: {label: 'Newsletter schreiben', role: 'research'}, guide: {label: 'Schritte fotografieren', builtin: 'walker'}, help: {label: 'Hilfe schreiben', role: 'research'}, replies: {label: 'Antworten schreiben', role: 'research'},
   words: {label: 'Übersetzungen prüfen', builtin: 'tester'}, wish: {label: 'Bild beschreiben', role: 'artist'}, paint: {label: 'Malen', builtin: 'video'}, clip: {label: 'Video aufnehmen', builtin: 'video'}, site: {label: 'Webseite bauen', builtin: 'walker'}, news: {label: 'Neuigkeiten schreiben', role: 'research'}, reviews: {label: 'Bewertungen lesen', role: 'research'}, crashes: {label: 'Abstürze sammeln', builtin: 'tester'},
   match: {label: 'Mit dem Bild vergleichen', role: 'uicheck'}, extra: {label: 'Erweiterung läuft', builtin: 'tester'},
-  phone: {label: 'iPhone-App bauen', builtin: 'walker'}, script: {label: 'Skript läuft', builtin: 'tester'}, web: {label: 'Web-Anfrage', builtin: 'tester'}, mail: {label: 'E-Mail schreiben', builtin: 'tester'}, ja: {label: 'Wartet auf dein Ja', builtin: 'tester'},
+  phone: {label: 'iPhone-App bauen', builtin: 'walker'}, script: {label: 'Skript läuft', builtin: 'tester'}, web: {label: 'Web-Anfrage', builtin: 'tester'}, mail: {label: 'E-Mail schreiben', builtin: 'tester'}, ja: {label: 'Wartet auf dein Ja', builtin: 'tester'}, zusammen: {label: 'Beratung zu zweit', builtin: 'tester'},
   research: {label: 'Recherchieren', role: 'research'}, report: {label: 'Bericht', builtin: 'telegram'},
 };

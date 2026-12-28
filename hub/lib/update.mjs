@@ -1,6 +1,6 @@
 /** RED Loop aktualisiert sich selbst: neuen Stand holen, zuerst probeweise starten, dann umschalten und neu starten. */
 import {spawn} from 'node:child_process';
-import {access, rm} from 'node:fs/promises';
+import {access, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {killAll, run} from './exec.mjs';
@@ -31,7 +31,7 @@ export const update = {
     const next = main && (!own || (await git(root, ['merge-base', '--is-ancestor', own, main])).ok) ? main : own; if ((await git(root, ['merge-base', '--is-ancestor', next, 'HEAD'])).ok) { this.fresh = {at: Date.now(), next: null, news: [], stuck: null}; return this.updateView(); }
     const dirty = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).text, news = (await git(root, ['log', '--format=%s', '-n', '30', `HEAD..${next}`])).text.split('\n').filter(Boolean);
     const app = !(await git(root, ['diff', '--quiet', `HEAD...${next}`, '--', 'hub'])).ok;
-    this.fresh = {at: Date.now(), next, news, app, stuck: dirty ? 'In diesem Ordner sind Dateien geändert. RED Loop überschreibt sie nicht' : !(await git(root, ['merge-base', '--is-ancestor', 'HEAD', next])).ok ? 'Dieser Ordner hat eigene Commits. Bitte von Hand zusammenführen' : null}; return this.updateView();
+    this.fresh = {at: Date.now(), next, news, app, stuck: next === this.config.updateSkip ? 'Dieser Stand lief auf diesem Rechner nicht. RED Loop wartet auf den nächsten' : dirty ? 'In diesem Ordner sind Dateien geändert. RED Loop überschreibt sie nicht' : !(await git(root, ['merge-base', '--is-ancestor', 'HEAD', next])).ok ? 'Dieser Ordner hat eigene Commits. Bitte von Hand zusammenführen' : null}; return this.updateView();
   },
   /** Der neue Stand muss zuerst in einem eigenen Ordner starten können. Erst dann wird umgeschaltet. */
   async updateNow() {
@@ -41,10 +41,21 @@ export const update = {
       await clean(); if (!(await git(root, ['worktree', 'add', '--detach', '--quiet', trial, next])).ok) throw new Error('Der neue Stand liess sich nicht auspacken');
       const test = await run(process.execPath, [path.join(trial, 'hub', 'server.mjs')], {cwd: trial, timeout: 30_000, env: {...process.env, RED_LOOP_PROBE: '1', RED_LOOP_HOME: path.join(trial, '.probe')}});
       if (test.code !== 0 || !/RED Loop ist bereit/.test(test.out)) throw new Error('Der neue Stand startet nicht. Es bleibt alles beim Alten');
-      if (this.running.size) throw new Error('Inzwischen läuft ein Auftrag. Bitte danach nochmals versuchen'); if (!(await git(root, ['merge', '--ff-only', '--quiet', next])).ok) throw new Error('Der Ordner liess sich nicht aktualisieren. Es bleibt alles beim Alten');
+      if (this.running.size) throw new Error('Inzwischen läuft ein Auftrag. Bitte danach nochmals versuchen'); const from = (await git(root, ['rev-parse', 'HEAD'])).text; if (!(await git(root, ['merge', '--ff-only', '--quiet', next])).ok) throw new Error('Der Ordner liess sich nicht aktualisieren. Es bleibt alles beim Alten');
       // Bis zum Neustart darf nichts mehr beginnen, sonst würde es gleich wieder abgebrochen.
-      this.restarting = true; this.fresh = null; await this.protocol('RED Loop aktualisiert'); this.log('done', 'Aktualisiert, RED Loop startet neu'); setTimeout(() => this.restart(), 500); return {ok: true};
+      await writeFile(this.updateFile(), JSON.stringify({from, to: next, starts: 0}), {mode: 0o600}); this.restarting = true; this.fresh = null; await this.protocol('RED Loop aktualisiert'); this.log('done', 'Aktualisiert, RED Loop startet neu'); setTimeout(() => this.restart(), 500); return {ok: true};
     } finally { await clean().catch(() => {}); this.updating = false; }
+  },
+  updateFile() { return path.join(this.store.home, 'update-probe.json'); },
+  /** Nach einem Update: Beginnt RED Loop dreimal neu, ohne drei Minuten durchzuhalten, geht es auf den alten Stand zurück. Dieser neue Stand wird nicht nochmals angeboten. */
+  async updateBoot({steady = 180_000} = {}) {
+    let p; try { p = JSON.parse(await readFile(this.updateFile(), 'utf8')); } catch { return null; } const hash = /^[0-9a-f]{40}$/; if (!hash.test(p?.from) || !hash.test(p?.to)) { await rm(this.updateFile(), {force: true}); return null; }
+    const root = this.updateRoot, head = (await git(root, ['rev-parse', 'HEAD'])).text; if (head !== p.to) { await rm(this.updateFile(), {force: true}); return null; }
+    if (p.starts >= 3) {
+      await rm(this.updateFile(), {force: true}); const back = await git(root, ['reset', '--keep', p.from]); if (!back.ok) { this.log('error', 'Der neue Stand läuft nicht rund, aber der alte liess sich nicht zurückholen'); return null; }
+      this.config.updateSkip = p.to; await this.store.saveConfig(); await this.protocol('Update zurückgenommen'); this.log('warn', 'Der neue Stand lief nicht. RED Loop ist auf dem alten Stand zurück'); this.notify('Das Update lief nicht rund. RED Loop ist wieder auf dem alten Stand.'); setTimeout(() => this.restart(), 500); return 'zurueck';
+    }
+    await writeFile(this.updateFile(), JSON.stringify({...p, starts: p.starts + 1}), {mode: 0o600}); setTimeout(() => { if (!this.restarting) rm(this.updateFile(), {force: true}).catch(() => {}); }, steady).unref(); return 'probe';
   },
   async restart() {
     await this.store.saveState().catch(() => {}); this.leaving?.(); killAll(); if (supervised()) process.exit(AGAIN);

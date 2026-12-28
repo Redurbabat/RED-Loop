@@ -1,4 +1,5 @@
-/** Englische Oberfläche. Die App bleibt auf Deutsch geschrieben, übersetzt wird, was auf dem Bildschirm landet. Lädt nur, wenn Englisch gewählt ist. */
+/** Andere Sprachen. Die App bleibt auf Deutsch geschrieben, übersetzt wird, was auf dem Bildschirm landet. Lädt nur, wenn eine andere Sprache gewählt ist. */
+const PLACE = {en: 'en-GB', tr: 'tr-TR', fr: 'fr-CH'};
 const SKIP = 'pre,code,textarea,script,style,[data-original],.log,.diff,#chat [data-w]', ATTRS = ['aria-label', 'title', 'placeholder', 'label', 'alt', 'data-label'];
 /** Bleibt ein Stück deutsch, soll nicht ein halber Satz auf Englisch dastehen. */
 const GERMAN = /\b(?:der|die|das|den|dem|ist|sind|nicht|und|für|mit|diesem|dieser|kein|keine|dürfen|im|zu|Lösung)\b/;
@@ -16,10 +17,11 @@ export function translator(list) {
     if (known.size > 5000) known.clear(); known.set(core, out ?? core); return out === null ? text : wrap(out);
   }; return say;
 }
-export async function startEnglish() {
-  const say = translator(await (await fetch('/en.json')).json()), root = document.documentElement; root.lang = 'en';
-  for (const [proto, names] of [[Date.prototype, ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']], [Number.prototype, ['toLocaleString']]]) for (const n of names) { const old = proto[n]; proto[n] = function (lang, ...rest) { return old.call(this, /^de/.test(lang ?? '') ? 'en-GB' : lang, ...rest); }; }
-  const text = node => { if (node.parentElement?.closest(SKIP)) return; const next = say(node.data); if (next !== node.data) node.data = next; }, attrs = el => { for (const a of ATTRS) { const old = el.getAttribute(a); if (old) { const next = say(old); if (next !== old) el.setAttribute(a, next); } } };
+/** Fehlt ein Text in der gewählten Sprache, kommt er auf Englisch, nicht auf Deutsch. */
+export async function startLanguage(lang) {
+  const load = l => fetch(`/${l}.json`).then(r => { if (!r.ok) throw new Error(`${l}.json fehlt`); return r.json(); }), [en, own] = await Promise.all([load('en'), lang === 'en' ? {} : load(lang)]), say = translator({...en, ...own}), root = document.documentElement; root.lang = lang;
+  for (const [proto, names] of [[Date.prototype, ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString']], [Number.prototype, ['toLocaleString']]]) for (const n of names) { const old = proto[n]; proto[n] = function (wanted, ...rest) { return old.call(this, /^de/.test(wanted ?? '') ? PLACE[lang] : wanted, ...rest); }; }
+  const text = node => { if (node.parentElement?.closest(SKIP) && !node.parentElement.closest('#chat [data-w]>small')) return; const next = say(node.data); if (next !== node.data) node.data = next; }, attrs = el => { for (const a of ATTRS) { const old = el.getAttribute(a); if (old) { const next = say(old); if (next !== old) el.setAttribute(a, next); } } };
   const all = at => { if (at.nodeType === 3) return text(at); if (at.nodeType !== 1) return; attrs(at); const walk = document.createTreeWalker(at, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.nodeType === 3 ? text(walk.currentNode) : attrs(walk.currentNode); };
   all(document.body); new MutationObserver(list => { for (const m of list) if (m.type === 'childList') m.addedNodes.forEach(all); else if (m.type === 'characterData') text(m.target); else attrs(m.target); }).observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
 }

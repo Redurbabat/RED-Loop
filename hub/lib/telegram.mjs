@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 
 /** Kleiner Telegram-Anschluss ohne Zusatzpaket. Der Bot-Schlüssel steht in der URL, darum nie Fehlertexte von fetch ausgeben. */
-export function createTelegram({config, log, onApprove, onCommand, api = 'https://api.telegram.org'}) {
+export function createTelegram({config, log, onApprove, onCommand, onPick, api = 'https://api.telegram.org'}) {
   let offset = 0, polling = null;
   const ready = () => Boolean(config.telegram.botToken && config.telegram.chatId);
   async function call(method, body, timeout = 20_000, signal) {
@@ -34,6 +34,7 @@ export function createTelegram({config, log, onApprove, onCommand, api = 'https:
       const [, id, commit] = query.data?.match(/^ok:([\w-]+):([0-9a-f]+)$/) ?? [];
       let answer = 'Unbekannter Knopf';
       if (id) try { await onApprove(id, commit); answer = 'Freigegeben'; } catch (error) { answer = error.message; }
+      const pick = query.data?.match(/^duo:([0-9a-f]{10}):(\d):(claude|codex)$/); if (pick && onPick) try { answer = await onPick(pick[1], Number(pick[2]), pick[3]); } catch (error) { answer = error.message; }
       await call('answerCallbackQuery', {callback_query_id: query.id, text: answer.slice(0, 190)});
     } else if (message.text) { const reply = await onCommand(message.text.trim()); if (reply) await send(reply); }
   }

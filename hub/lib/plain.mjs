@@ -32,6 +32,8 @@ export const plain = {
     if (open.length) add('ansehen', open[0], 'Fertig, aber nicht grün getestet. Schau es dir an', open.length);
     if (bad.length) add('nochmals', bad.at(-1), plainError(bad.at(-1).error)?.help ?? 'Schau nach, woran es lag', bad.length);
     const red = this.state.projects.find(p => p.test && p.health && !p.health.ok); if (red) out.push({kind: 'projekt', task: null, title: red.name, project: red.id, why: 'Die Tests in diesem Projekt sind rot', n: 1});
+    // Erst wenn wirklich etwas wartet: Nach einem Neustart bliebe es sonst liegen, bis jemand RED Loop von Hand öffnet.
+    if (this.autostart === false && (this.running.size || this.state.tasks.some(t => ['wartet', 'limit'].includes(t.status)) || this.schedules.length)) out.push({kind: 'autostart', task: null, title: 'RED Loop startet nicht von selbst', project: null, why: 'Nach einem Neustart bliebe offene Arbeit liegen', n: 1});
     return out.slice(0, 3);
   },
   /** Wer wann woran gearbeitet hat. Schritte desselben Auftrags mit weniger als zwei Minuten Pause sind ein Balken. */

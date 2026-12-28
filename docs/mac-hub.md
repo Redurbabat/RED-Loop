@@ -37,7 +37,7 @@ codex login
 - **Aufträge und Dateien:** Liste der Aufträge oder Ordnerbaum aller Projekte. Texte und Bilder öffnen sich mit einem Klick.
 - **Team:** Die Aufgabe (Bauen, Design, Recherche) bestimmt, wer führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. Unter dem Eingabefeld stehen fertige Vorlagen.
 - **Aktivität:** Ausschläge sind echte Protokollzeilen. Ohne Arbeit ist die Linie flach.
-- **Roboter:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht.
+- **Drache:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht. Seine Augen zeigen den Stand: Türkis ist bereit, Rot arbeitet, Gelb macht Pause.
 - **Dashboard:** 3D-Netz aus KIs, Projekten und Apps, 3D-Arbeitslandschaft der letzten 14 Tage, Kontingent, Red Home und Zustand. Beides lässt sich drehen.
   - **Projekte:** Testampel, was läuft oder wartet und die letzten zwölf Ergebnisse. Probleme stehen zuerst.
   - **Zeitregler** unter der Landschaft: frühere Wochen ansehen oder abspielen.
@@ -156,7 +156,7 @@ Alles sind normale Arten von Aufträgen. Sie ändern das Projekt nicht. Für PNG
 - **Morgenbericht:** nach dem Nachtlauf im Dashboard und über Telegram.
 
 - **Einrichtungs-Check** (Einstellungen): prüft Programme, Anmeldungen und Projekte und nennt den Befehl, der fehlt.
-- **Automatischer Start** (Einstellungen, Mac): legt `~/Library/LaunchAgents/ch.red-loop.hub.plist` an. RED Loop startet dann bei der Anmeldung und nach einem Absturz. Der Doppelklick öffnet danach nur noch das Dashboard. Ausschalten entfernt die Datei.
+- **Automatischer Start** (Einstellungen, Mac und Windows): Wartet Arbeit und ist er aus, schlägt «Heute» das Einschalten vor. Auf dem Mac legt er `~/Library/LaunchAgents/ch.red-loop.hub.plist` an. RED Loop startet dann bei der Anmeldung und nach einem Absturz. Der Doppelklick öffnet danach nur noch das Dashboard. Ausschalten entfernt die Datei.
 - **Sicherung:** täglich nach `~/.red-loop/backups`, 14 Tage lang. Zurückholen geht in den Einstellungen und sichert vorher den jetzigen Stand. Die Kopie enthält auch die Schlüssel und liegt auf demselben Rechner. Gegen einen Defekt hilft nur Time Machine oder ein anderes Laufwerk.
 - **Grosses Ziel:** Der Planer macht einen Vorschlag mit 2 bis 8 Teilen. Erst nach deiner Bestätigung laufen sie, jeder auf dem Stand des vorherigen. Der Branch eines späteren Teils enthält darum auch die früheren.
 - **Zwei Lösungen vergleichen:** Claude und Codex lösen denselben Auftrag getrennt. Braucht beide und etwa das doppelte Kontingent.
@@ -220,7 +220,8 @@ Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fert
 
 - **Betroffene Tests zuerst:** Bei `node --test`, Vitest, Jest und pytest laufen zuerst die Tests, welche die Änderung betreffen. Sind sie rot, geht es sofort an die Korrektur. Sind sie grün, laufen danach immer alle. Für andere Programme steht im Projekt ein eigener Befehl mit `{dateien}`.
 - **Pakete teilen:** `npm ci` und Ähnliches laden einmal, danach wird kopiert, solange die Sperrdatei gleich bleibt. Projekte mit eigenen Einrichtungs-Skripten oder Unterprojekten richten sich immer ganz ein.
-- **Speicherplatz:** Unter 5 GB kommt eine Warnung, unter 1 GB warten neue Aufträge. Unter Einstellungen zeigt «Nachsehen», was weg kann. Offene Arbeit gehört nie dazu.
+- **Speicherplatz:** RED Loop misst täglich mit und warnt, wenn der Platz beim jetzigen Tempo keine Woche mehr reicht. Unter 5 GB kommt eine Warnung, unter 1 GB warten neue Aufträge. Unter Einstellungen zeigt «Nachsehen», was weg kann. Offene Arbeit gehört nie dazu.
+- **Hängende KI:** Kommt 25 Minuten lang gar nichts mehr, bricht RED Loop den Schritt ab und beginnt ihn einmal neu. Hängt er wieder, steht der Auftrag auf «Fehler».
 - **Kaputte Dateien:** Nach einem Stromausfall holt RED Loop den letzten guten Stand aus der täglichen Sicherung, pausiert alles und lässt die kaputte Datei daneben liegen.
 - **Fehlerbericht:** unter Einstellungen. Namen, Pfade, Adressen und Schlüssel sind entfernt, gesendet wird nichts. Lies ihn trotzdem kurz durch.
 
@@ -228,9 +229,11 @@ Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fert
 
 **Sprache:** Unter Einstellungen, Aussehen auf «English» stellen. Übersetzt ist die Bedienung. Meldungen vom Programm und Antworten der KIs bleiben auf Deutsch.
 
+Einstellungen und Projektseite bestehen aus zugeklappten Bereichen. Rechts steht der Stand, zum Beispiel «Aus» oder «2 Probleme». Die Suche oben findet jede Einstellung beim Namen. Solange etwas nicht gespeichert ist, bleibt «Speichern» unten im Bild.
+
 Unter «Einstellungen», «Aussehen» wählst du Hell oder Dunkel, eine von fünf Farben und die Schriftgrösse. «Kompakt» zeigt mehr auf einen Blick, «Hoher Kontrast» macht Linien und Schrift kräftiger, «Einfache Ansicht» blendet Whiteboard, Agenten, Netzwerk und Protokoll aus. Alles gilt sofort und nur auf diesem Gerät. Rot für Fehler bleibt in jeder Farbe rot.
 
-Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der Einrichtung und jederzeit mit «Rundgang starten». Der Roboter winkt, nickt, jubelt oder schüttelt den Kopf, wenn ein Auftrag seinen Stand ändert. Bei «weniger Bewegung» im System bleibt er ruhig.
+Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der Einrichtung und jederzeit mit «Rundgang starten». Der Drache winkt, nickt, jubelt oder schüttelt den Kopf, wenn ein Auftrag seinen Stand ändert. Bei «weniger Bewegung» im System bleibt er ruhig.
 
 ## Kalender, Vergleich und Code-Stadt
 
@@ -362,6 +365,26 @@ Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und
 - **Eigene Rollen** (Agenten): Du schreibst, worauf geachtet werden soll. Die Rolle liest jede Änderung, Mängel werden behoben.
 - **Schätzung:** Solange es zu wenige gleiche Aufträge gibt, zählt RED Loop die bisherigen Zeiten der einzelnen Schritte zusammen.
 
+### Bessere Arbeit
+
+- **Welche KI kann hier was?** (Projekte): pro Art der Arbeit, wie gut jede KI in genau diesem Projekt war, gemessen an deinen Freigaben. Ein Urteil gibt es erst ab drei Aufträgen von zwei KIs.
+- **Häufige Fehler:** Macht eine KI denselben Fehler in 60 Tagen mindestens zweimal, sagt RED Loop es ihr vor der nächsten Arbeit. Die Liste steht im Projekt und beim KI-Zeugnis.
+- **Klickbarer Entwurf** (Art «Klickbarer Entwurf»): eine einzelne Seite zum Ausprobieren, bevor die App geändert wird. Sie läuft abgeschottet, ohne Internet und ohne Zugriff auf RED Loop. «So bauen» macht daraus einen Auftrag mit dem Entwurf als Vorlage.
+- **Nur einen Teil annehmen** (Änderungen, «Stellen auswählen»): Häkchen weg, wo etwas nicht mitkommen soll. Der Rest wird nochmals getestet und wartet wieder auf deine Freigabe.
+- **Nach der Arbeit** schaut RED Loop ohne KI nach, was durch die Änderung nicht mehr gebraucht wird und welche Wörter in der Anleitung stehen, die es im Code nicht mehr gibt. Mit «Anleitung bei jeder Änderung nachführen» geschieht das von selbst.
+- **Tempo:** Ladezeit vorher und nachher bei jeder Freigabe, dazu der Verlauf im Projekt. Kleine Unterschiede sind Zufall und zählen nicht.
+- **Für blinde Menschen prüfen** (Code-Qualität): Vorlesehilfe und Tastatur, dazu Sprache, Bildbeschreibungen, Vergrössern und Fehler an Feldern. Das ersetzt keinen Test mit Menschen, die eine Vorlesehilfe benutzen.
+
+## Meine Apps
+
+Unter Projekte, «Meine Apps». Alles an einem Ort:
+
+- **Das Wichtigste:** höchstens drei Aufgaben, ohne KI aus dem bestimmt, was RED Loop selbst gemessen hat: gestörte Live-Seite, Schlüssel im Code, rote Tests, Lücken in Paketen, offene Fragen und Freigaben. «Alle prüfen» testet jedes Projekt und schreibt danach den Bericht.
+- **Jede Woche:** Vor dem Wochenbericht laufen die Tests aller Projekte, die in den letzten 24 Stunden nicht getestet wurden. Der Bericht wartet höchstens drei Stunden darauf. Abschalten unter Einstellungen, Berichte.
+- **Starten:** startet Web-Apps aus deinem eigenen Ordner, ohne Sandbox, so wie du es selbst tun würdest. Höchstens sechs gleichzeitig. Beendest du RED Loop, enden sie auch.
+- **Gemeinsames Design:** Farben für hell und dunkel, Ecken, Abstände und Schrift für alle Apps. Zu blasse Farben meldet RED Loop. Es gilt nur für Apps mit Häkchen. «Angleichen» baut eine App einmal darauf um, du gibst es frei.
+- **Video über Nacht:** erscheint, wenn RED Atlas Studio verbunden ist. «Erlauben» schaltet genau die Werkzeuge frei, die ein Video braucht. Eine KI baut das nächste offene Video fertig. Als fertig gilt der Auftrag erst, wenn das Video im Studio auf deine Freigabe wartet. Freigeben und posten kannst nur du. Mit einem Zeitplan und der Art «Video im RED Atlas Studio» geht es auch regelmässig.
+
 ## Apps durchklicken
 
 **Web-Apps:** RED Loop öffnet jede Seite, füllt Felder aus, drückt Knöpfe und schickt harmlose Formulare ab. An fremde Server sendet es dabei nichts.
@@ -426,7 +449,16 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 - **Kopie:** Geredet wird in einer Kopie. Dein ursprünglicher Chat bleibt unverändert, bis du am Schluss alles übernimmst.
 - **Reden:** Du liest mit und kannst jederzeit schreiben, auch während sie arbeiten. Sie hören auf, wenn sie einig sind oder dich entscheiden lassen. Von sich aus gibt es keine Grenze, das kann viel Kontingent brauchen. Unter «Nachrichten pro KI» setzt du eine.
 - **Einig:** Einer fasst zusammen, der andere prüft es. Dann legen sie selbst los, ausser du hast das Häkchen weggenommen. Sind sie uneinig, wird nichts gebaut, bis du entschieden hast.
-- **Arbeiten:** Jeder Teil ist ein Auftrag in einer eigenen Kopie des Projekts. Der andere prüft ihn. Die Teile laufen nacheinander und bauen aufeinander auf, damit am Schluss alles zusammenpasst.
+- **Arbeiten:** Jeder Teil ist ein Auftrag in einer eigenen Kopie des Projekts. Der andere prüft ihn. Teile mit gemeinsamen Dateien laufen nacheinander. Teile, die sich nicht berühren, laufen gleichzeitig, höchstens so viele, wie du unter Einstellungen erlaubst. Am Schluss setzt RED Loop alles in einem Wegwerf-Ordner zusammen und startet die Tests. Passt etwas nicht, bessern die beiden bis zu zweimal nach.
+- **Rollen:** Beide gleich, oder einer schlägt vor und der andere sucht Fehler. Du kannst es mitten im Gespräch ändern.
+- **Dritte Stimme:** Mit dem Häkchen liest die lokale KI einmal mit, sobald beide einig sind. Hat sie einen Einwand, reden die beiden noch eine Runde. Läuft sie nicht, geht es ohne sie weiter.
+- **Verbrauch:** Oben stehen Antworten, Tokens und der ungefähre Anteil am Kontingent. Claude meldet ihn selbst, bei Codex liest RED Loop ihn aus der Datei des Chats. Läuft daneben noch etwas anderes, zählt es mit.
+- **Anhänge:** Bilder, PDF und Textdateien mit «Anhängen», durch Einfügen oder Hineinziehen, bis fünf pro Nachricht. Sie liegen neben dem Gespräch, nicht in deinem Projekt.
+- **Vorlesen:** Jede Seite hat eine eigene Stimme. Hat dein Gerät nur eine deutsche Stimme, klingt sie höher oder tiefer.
+- **Telegram:** Mit dem Häkchen kommt jede Nachricht auf dein Handy, und bei Streit entscheidest du dort mit einem Knopf. `/sag Text` schreibt beiden, `/zusammen` zeigt den Stand. Der Text geht dafür an Telegram.
+- **Warum so?:** Wichtige Entscheide bleiben mit Grund gespeichert, auch aus Beratungen. Du kannst sie durchsuchen, und neue Gespräche im selben Projekt halten sich daran.
+- **Auf dem Whiteboard:** Die Karte «Claude und ChatGPT beraten» lässt die beiden reden. Die nächste Karte arbeitet mit dem Ergebnis weiter.
+- **Alte Kopien:** Unter «Neues Gespräch» siehst du, wie viel Platz alte Kopien brauchen, und löschst sie. Gelöscht wird nur, was RED Loop selbst kopiert hat und kein offenes Gespräch mehr braucht.
 - **Ins Original:** Ein Klick bringt die fertige Arbeit in dein Projekt auf diesem Rechner und das Ergebnis in die ursprünglichen Chats. Zu GitHub geht dabei nichts. Passt etwas nicht zusammen oder hast du ungespeicherte Änderungen an denselben Dateien, bleibt dein Original, wie es ist. In einen Chat, in dem in der letzten Minute gearbeitet wurde, schreibt RED Loop nicht. Ist der Chat in einem anderen Programm noch offen, siehst du das Ergebnis dort vielleicht erst nach dem Neuöffnen.
 - **Private Projekte:** Ihre Chats sind gesperrt, auch aus Unterordnern und Worktrees, denn beide KIs laufen im Internet.
 - **Bei einem Limit** wartet das Gespräch und geht danach von selbst weiter. Das Konto wird nie gewechselt.
@@ -465,10 +497,22 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 - **Erinnerungen:** Unter «Heute», einmal, jeden Tag oder jede Woche. War der Rechner aus, kommt die Erinnerung beim nächsten Start.
 - **Alte Bilder:** Auf Wunsch löscht RED Loop Bilder fertiger Aufträge nach 30 oder 90 Tagen. Von selbst ist das aus. Bericht, Änderungen und
   Gespräch bleiben, die Bilder sind danach weg.
+- **Sicherung proben:** Unter Einstellungen, «Zurückspielen proben». RED Loop spielt die neueste Sicherung in einem Wegwerf-Ordner ganz zurück und zählt nach. Dein Stand bleibt dabei, wie er ist.
 - **Selbsttest:** Jede Nacht um 4 Uhr, sonst beim nächsten Start: Speichern, letzte Sicherung lesen, Protokoll, Git, Speicherplatz, KIs und das
   Dashboard. Eine Meldung kommt nur, wenn etwas neu nicht stimmt. Das Ergebnis steht in den Einstellungen.
 - **Hilfe:** Das Fragezeichen oben erklärt die Seite, auf der du bist. Am Handy steht es unter «Mehr», dort ist auch der Not-Stopp.
 - **Aussehen:** Acht Farben und vier Hintergründe, pro Gerät.
+
+### Einfach, schnell und ohne Maus
+
+- **Einfache Ansicht** (Einstellungen, Aussehen): ein Feld, ein Knopf, darunter das Ergebnis mit dem Bild vorher und nachher. RED Loop merkt selbst, ob du fragst oder etwas gemacht haben willst. «Alles zeigen» bringt den Rest zurück.
+- **Bei der Freigabe** siehst du zuerst die Bilder vorher und nachher, dann «So verstanden»: was der Planer aus deinem Auftrag gelesen hat. **App ausprobieren** startet die geänderte App aus der Kopie, höchstens 30 Minuten, nur direkt am Rechner. Dein Projekt bleibt, wie es ist.
+- **Als du weg warst:** Nach 20 Minuten Pause fasst die Übersicht in höchstens drei Sätzen zusammen, was fertig ist, was auf dich wartet und was nicht geklappt hat.
+- **Meintest du:** Beim Schreiben schlägt RED Loop bei klaren Tippfehlern das richtige Wort vor. Es ändert nichts von selbst. Namen, Code und Unklares bleiben stehen.
+- **Suche über alles** (Strg K oder /): Aufträge, Gespräche, «Warum so?», Dateien samt Inhalt, Dokumente, Notizen und Erinnerungen. Was in `.gitignore` steht, erscheint nicht.
+- **Nach Wichtigkeit sortieren** (Aufträge, Offen): zuerst fällige, dringende und kaputte Dinge und solche, auf die andere warten. Du siehst den Vorschlag mit Grund, bevor er gilt.
+- **Tastenkürzel:** ? zeigt alle. **Gut lesbar** schaltet grosse Schrift und hohen Kontrast zusammen ein.
+- **Sprachen:** Deutsch, Englisch, Türkisch, Französisch. Türkisch und Französisch hat noch kein Muttersprachler geprüft. Deine Texte und die der KI bleiben, wie sie sind.
 
 ## Ordnung am Whiteboard, Note und Prüfliste
 
@@ -504,6 +548,7 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 
 - **Ein Klick:** RED Loop sucht 15 Sekunden nach dem Start und dann alle 20 Minuten selbst nach Neuem. Hat sich das Programm geändert, steht oben «Aktualisieren». Ein Klick genügt: Läuft noch ein Auftrag, wird er zuerst fertig, und bis zum Update beginnt nichts Neues. Danach startet RED Loop neu, und die Seite lädt sich selbst. Steht die Installation auf einem Arbeitszweig und ist `main` weiter, folgt sie `main`. Das geht nur mit einer Kopie aus Git, nicht mit einer entpackten ZIP-Datei.
 - **Update** (Einstellungen): «Nach Updates suchen» zeigt, was neu ist. «Jetzt aktualisieren» startet den neuen Stand zuerst probeweise in einem eigenen Ordner. Nur wenn das klappt, wird umgeschaltet und neu gestartet. Geänderte Dateien und eigene Commits werden nie überschrieben, und während ein Auftrag läuft, geht es nicht.
+- **Zurück:** Startet RED Loop nach einem Update dreimal neu, ohne drei Minuten durchzuhalten, holt es den alten Stand zurück und bietet diesen neuen nicht mehr an. Kommt das Programm gar nicht erst bis zum Start, kann es das nicht selbst. Dagegen hilft der Probestart vor dem Umschalten.
 - **Symbol:** Farbe und Text zeigen den Stand. Im Menü: Dashboard, Pause, Not-Stopp, Beenden. Es hat einen eigenen Schlüssel, der nur dafür gilt und beim Beenden verfällt.
 
 ## Zweiter Rechner
@@ -678,6 +723,14 @@ zwischen zwei Aufträgen Pause, wenn alle KIs ihrem Anteil voraus sind. Ohne Zah
 - **Face ID und Touch ID:** Einrichten unter `http://localhost:7878` oder unter dem Tailscale-Namen, nicht unter `127.0.0.1`. Danach braucht jede Freigabe und jeder Pull Request eine Bestätigung, auch auf dem Mac. Jede Adresse braucht ein eigenes Gerät. Entfernen geht mit dem Zugangsschlüssel aus dem Terminal.
 - **Protokoll:** wer wann was freigegeben, verworfen oder umgestellt hat. Jede Zeile hängt an der vorherigen, darum fällt eine spätere Änderung auf. Wer Zugriff auf den Mac hat, könnte die ganze Datei neu schreiben.
 - **Sicherung auf Red Home:** täglich, verschlüsselt, ein Platz pro Wochentag. Den Wiederherstellungs-Schlüssel gut aufbewahren: Ist der Mac weg, geht ohne ihn nichts. In Redion erscheinen die Sicherungen als verschlüsselte Dateien.
+
+### Was die KIs dürfen und sehen
+
+- **Was die KI angefasst hat** (Auftrag, «Gespräch»): gelesene und geänderte Dateien, Suchen, Befehle, Apps und Adressen im Internet, pro KI. Dateien ausserhalb des Projekts und typische Schlüssel-Dateien stehen zuoberst. Grundlage ist, was die KI selbst meldet.
+- **Fremdes bleibt zu:** Ein Projekt kann eigene Programme (MCP), Befehle (Hooks) und Adressen für KIs mitbringen. RED Loop startet Claude und Codex so, dass davon nichts läuft. Deine Projektregeln (`CLAUDE.md`, `AGENTS.md`) gelten weiter. Gemini kann Hooks nicht abschalten. Bringt ein Projekt für Gemini welche mit, startet Gemini dort nicht und RED Loop sagt es.
+- **Versteckte Befehle:** Steht in einer Projektdatei ein Satz, der eine KI steuern will, warnt RED Loop die KI vor der Arbeit und dich im Auftrag. «Ist harmlos» gilt, bis sich die Datei ändert. Gefunden werden bekannte Muster, nicht jeder Trick.
+- **Private Angaben** (Einstellungen): E-Mails, Telefonnummern, IBAN, AHV-Nummern und deine Namensliste gehen geschwärzt an KIs im Internet. In Antworten und Dateien setzt RED Loop die echten Angaben wieder ein. Dateien und Bilder, die eine KI selbst öffnet, sieht sie ungeschwärzt. Dafür gibt es private Projekte.
+- **Deine E-Mail:** Neue Commits bekommen vor dem Hochladen auf GitHub deine versteckte Adresse (`…@users.noreply.github.com`), Inhalt und Zeit bleiben gleich. Steht die Adresse in einer Datei oder in älteren Commits, hält die Freigabe an.
 
 ## Alles echt testen
 

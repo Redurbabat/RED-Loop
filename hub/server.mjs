@@ -25,6 +25,8 @@ import {brief, order} from './lib/shortcut.mjs';
 import {createTelegram} from './lib/telegram.mjs';
 import {browse, findRepos, readImage} from './lib/files.mjs';
 import {diffOf, repoStatus} from './lib/git.mjs';
+import {staticFolder} from './lib/walk.mjs';
+import {MOCK_CSP} from './lib/besser.mjs';
 import {decide, detail, stand} from './lib/handy.mjs';
 import {killAll, run} from './lib/exec.mjs';
 import {keepAwake, measure} from './lib/system.mjs';
@@ -42,9 +44,9 @@ import {atlasCommand} from './lib/apps.mjs';
 import {isWin} from './lib/windows.mjs';
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
-const ASSETS = {'/duo.js': ['duo.js', 'text/javascript'], '/demo.js': ['demo.js', 'text/javascript'], '/everyday.js': ['everyday.js', 'text/javascript'], '/away.js': ['away.js', 'text/javascript'], '/qr.js': ['qr.js', 'text/javascript'], '/today.js': ['today.js', 'text/javascript'], '/neues.json': ['../neues.json', 'text/plain'], '/chat.js': ['chat.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'], '/shift.js': ['shift.js', 'text/javascript'], '/english.js': ['english.js', 'text/javascript'], '/en.json': ['../sprachen/en.json', 'text/plain'], '/fresh.js': ['fresh.js', 'text/javascript'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/probe.js': ['probe.js', 'text/javascript'], '/shield.js': ['shield.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/house.js': ['house.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
+const ASSETS = {'/falten.js': ['falten.js', 'text/javascript'], '/robot.webp': ['robot.webp', 'image/webp'], '/familie.js': ['familie.js', 'text/javascript'], '/hut.js': ['hut.js', 'text/javascript'], '/besser.js': ['besser.js', 'text/javascript'], '/leicht.js': ['leicht.js', 'text/javascript'], '/duo.js': ['duo.js', 'text/javascript'], '/demo.js': ['demo.js', 'text/javascript'], '/everyday.js': ['everyday.js', 'text/javascript'], '/away.js': ['away.js', 'text/javascript'], '/qr.js': ['qr.js', 'text/javascript'], '/today.js': ['today.js', 'text/javascript'], '/neues.json': ['../neues.json', 'text/plain'], '/chat.js': ['chat.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'], '/shift.js': ['shift.js', 'text/javascript'], '/english.js': ['english.js', 'text/javascript'], '/en.json': ['../sprachen/en.json', 'text/plain'], '/tr.json': ['../sprachen/tr.json', 'text/plain'], '/fr.json': ['../sprachen/fr.json', 'text/plain'], '/fresh.js': ['fresh.js', 'text/javascript'], '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/robot.js': ['robot.js', 'text/javascript'], '/charts.js': ['charts.js', 'text/javascript'], '/board.js': ['board.js', 'text/javascript'], '/phone.js': ['phone.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/look.js': ['look.js', 'text/javascript'], '/probe.js': ['probe.js', 'text/javascript'], '/shield.js': ['shield.js', 'text/javascript'], '/boardplus.js': ['boardplus.js', 'text/javascript'], '/quality.js': ['quality.js', 'text/javascript'], '/insight.js': ['insight.js', 'text/javascript'], '/house.js': ['house.js', 'text/javascript'], '/tasks.js': ['tasks.js', 'text/javascript'], '/dash.js': ['dash.js', 'text/javascript'], '/admin.js': ['admin.js', 'text/javascript'], '/connect.js': ['connect.js', 'text/javascript'], '/setup.js': ['setup.js', 'text/javascript'], '/safety.js': ['safety.js', 'text/javascript'], '/apple.js': ['apple.js', 'text/javascript'], '/talk.js': ['talk.js', 'text/javascript'], '/partner.js': ['partner.js', 'text/javascript'], '/live.js': ['live.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon.png': ['icon.png', 'image/png'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json']};
 const BIO = isWin ? 'Windows Hello oder Face ID' : 'Face ID oder Touch ID';
-const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
+const HEADERS = {'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; media-src 'self'; frame-src 'self'; manifest-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'", 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store'};
 import {readOrder} from './lib/shift.mjs';
 import {Devices, GUEST_PATHS, TEAM, teamBody} from './lib/shield.mjs';
 const gzip = promisify(squeeze), ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'); let VERSION = 'unbekannt'; try { VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { /* ohne Paketdatei kopiert */ }
@@ -79,7 +81,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (due) { const mean = key => Math.round(samples.reduce((n, x) => n + x[key], 0) / samples.length); hub.record('system', {cpu: mean('cpu'), ram: mean('ram')}); samples = []; }
   }, 2500); meter.unref();
 
-  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, saver: config.saver !== false, sharePackages: config.sharePackages, archiveDays: config.archiveDays, shotDays: config.shotDays, quiet: config.quiet, selfTest: config.selfTest, fallback: config.fallback, models: config.models ?? {}, reports: config.reports ?? 'normal', lmModel: config.lmModel ?? '', lmUrl: config.lmUrl ?? '', autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, monthly: config.monthly, paintUrl: config.paintUrl, mac: process.platform === 'darwin', win: isWin, notes: Boolean(config.notes.read && config.homeServer.token), remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
+  const settings = () => ({night: config.night, roles: config.roles, claudeProDir: config.claudeProDir, ollamaModel: config.ollamaModel, maxFixes: config.maxFixes, parallel: config.parallel, saver: config.saver !== false, sharePackages: config.sharePackages, archiveDays: config.archiveDays, shotDays: config.shotDays, quiet: config.quiet, selfTest: config.selfTest, fallback: config.fallback, models: config.models ?? {}, reports: config.reports ?? 'normal', lmModel: config.lmModel ?? '', lmUrl: config.lmUrl ?? '', autoSkills: config.autoSkills, skillFolders: config.skillFolders, reposDir: config.reposDir, sandbox: config.sandbox, canSandbox: canSandbox(), net: config.net, questions: config.questions, autoSplit: config.autoSplit, keychain: config.keychain, homeBackup: config.homeBackup, passkeys: config.passkeys.length, desktop: config.desktop, weekly: config.weekly, monthly: config.monthly, paintUrl: config.paintUrl, mask: config.mask !== false, maskWords: config.maskWords ?? [], guardMail: config.guardMail !== false, mac: process.platform === 'darwin', win: isWin, notes: Boolean(config.notes.read && config.homeServer.token), remoteHost: config.remoteHost, telegram: {ready: telegram.ready(), chatId: config.telegram.chatId}});
   async function saveSettings(b) {
     const time = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
     if (b.night) { if (!time(b.night.start) || !time(b.night.end) || b.night.start === b.night.end) throw fail(400, 'Bitte gültige, verschiedene Uhrzeiten eingeben'); }
@@ -94,6 +96,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     if (b.archiveDays !== undefined && ![0, 7, 30, 90].includes(b.archiveDays)) throw fail(400, 'Archiv: aus, 7, 30 oder 90 Tage');
     if (b.weekly && !(time(b.weekly.time) && Number.isInteger(b.weekly.day) && b.weekly.day >= 0 && b.weekly.day <= 6)) throw fail(400, 'Bitte Tag und Uhrzeit für den Wochenbericht prüfen');
     if (b.skillFolders !== undefined && !(Array.isArray(b.skillFolders) && b.skillFolders.length <= 10 && b.skillFolders.every(f => typeof f === 'string' && path.isAbsolute(expandHome(f))))) throw fail(400, 'Skill-Ordner bitte mit ganzem Pfad angeben');
+    if (b.maskWords !== undefined && !(Array.isArray(b.maskWords) && b.maskWords.length <= 200 && b.maskWords.every(w => typeof w === 'string' && w.trim().length > 2 && w.length <= 80))) throw fail(400, 'Bitte höchstens 200 Namen mit je 3 bis 80 Zeichen');
     if (b.reposDir !== undefined && !(typeof b.reposDir === 'string' && path.isAbsolute(expandHome(b.reposDir.trim())))) throw fail(400, 'Ordner für GitHub bitte mit ganzem Pfad angeben');
     if (b.paintUrl && !(URL.canParse(b.paintUrl) && /^https?:$/.test(new URL(b.paintUrl).protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(b.paintUrl).hostname))) throw fail(400, 'Das Malprogramm muss auf diesem Rechner laufen, zum Beispiel http://127.0.0.1:7860');
     if (b.lmUrl && !(URL.canParse(b.lmUrl) && new URL(b.lmUrl).protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(b.lmUrl).hostname))) throw fail(400, 'LM Studio muss auf diesem Rechner laufen, zum Beispiel http://127.0.0.1:1234'); if (b.reports !== undefined && !['kurz', 'normal', 'lang'].includes(b.reports)) throw fail(400, 'Berichte: kurz, normal oder lang');
@@ -106,8 +109,9 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     for (const key of ['claudeProDir', 'ollamaModel', 'remoteHost', 'paintUrl']) if (typeof b[key] === 'string') config[key] = b[key].trim().slice(0, 300);
     if (typeof b.lmUrl === 'string') config.lmUrl = b.lmUrl.trim().replace(/\/+$/, ''); if (typeof b.lmModel === 'string') config.lmModel = b.lmModel.trim().slice(0, 200); if (b.reports) config.reports = b.reports;
     if (b.maxFixes !== undefined) config.maxFixes = b.maxFixes; if (b.archiveDays !== undefined) config.archiveDays = b.archiveDays; if (b.parallel !== undefined) config.parallel = b.parallel; if (b.shotDays !== undefined) config.shotDays = b.shotDays; if (b.quiet) config.quiet = {enabled: Boolean(b.quiet.enabled), start: b.quiet.start, end: b.quiet.end};
-    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit', 'monthly', 'sharePackages', 'saver', 'selfTest']) if (typeof b[key] === 'boolean') config[key] = b[key];
-    if (b.weekly) config.weekly = {enabled: Boolean(b.weekly.enabled), day: b.weekly.day, time: b.weekly.time};
+    for (const key of ['fallback', 'desktop', 'autoSkills', 'sandbox', 'questions', 'autoSplit', 'monthly', 'sharePackages', 'saver', 'selfTest', 'mask', 'guardMail']) if (typeof b[key] === 'boolean') config[key] = b[key];
+    if (b.maskWords) config.maskWords = [...new Set(b.maskWords.map(w => w.trim()).filter(Boolean))];
+    if (b.weekly) config.weekly = {enabled: Boolean(b.weekly.enabled), day: b.weekly.day, time: b.weekly.time, check: b.weekly.check !== false};
     if (b.telegram) {
       if (typeof b.telegram.chatId === 'string') config.telegram.chatId = b.telegram.chatId.trim();
       if (b.telegram.botToken) { if (!/^\d+:[\w-]+$/.test(b.telegram.botToken)) throw fail(400, 'Das ist kein gültiger Bot-Schlüssel'); config.telegram.botToken = b.telegram.botToken; }
@@ -131,10 +135,14 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/recorded': ({id}) => hub.finishRecording(id),
     'GET /api/duos': () => hub.duoList(),
     'GET /api/duos/chats': () => hub.duoChats(),
-    'POST /api/duos': ({body}) => hub.duoStart({text: body.text, project: body.project || null, claude: body.claude || null, codex: body.codex || null, max: body.max, auto: body.auto}),
+    'GET /api/duos/kopien': () => hub.duoCopies(),
+    'POST /api/duos/kopien/loeschen': ({body}) => hub.duoTidy(body.chats),
+    'GET /api/gruende': ({url}) => ({list: hub.findReasons(url.searchParams.get('q') ?? '', url.searchParams.get('project') || null)}),
+    'POST /api/gruende/loeschen': ({body}) => hub.dropReason(Number(body.at), String(body.what)),
+    'POST /api/duos': ({body}) => hub.duoStart({text: body.text, project: body.project || null, claude: body.claude || null, codex: body.codex || null, max: body.max, auto: body.auto, roles: body.roles, third: body.third, tele: body.tele, images: body.images}),
     'GET /api/duos/:id': ({id}) => hub.duoView(id),
     'POST /api/duos/:id': ({id, body}) => hub.duoSet(id, body),
-    'POST /api/duos/:id/say': ({id, body}) => hub.duoSay(id, body.text),
+    'POST /api/duos/:id/say': ({id, body}) => hub.duoSay(id, body.text, body.images),
     'POST /api/duos/:id/decide': ({id, body}) => hub.duoDecide(id, body.picks),
     'POST /api/duos/:id/stop': ({id}) => hub.duoStop(id),
     'POST /api/duos/:id/resume': ({id}) => hub.duoResume(id),
@@ -146,8 +154,8 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/shield/fix': ({body}) => hub.fixHoles(String(body.project)),
     'POST /api/shield/skill': async ({body}) => { await hub.trustSkill(String(body.id), body.trust === true); return hub.shieldReport(); },
     'POST /api/shield/renew': async ({body, host, origin}) => { confirmed(`schluessel:${body.id}`, body.proof, {host, origin}); const r = await hub.renewKey(String(body.id)); if (body.id === 'token') for (const s of streams) if (!config.devices.some(d => d.id === s.device)) s.end(); return r; },
-    'GET /api/boot': async ({guest, me}) => ({guest, role: me.role, state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: guest ? {...settings(), remoteHost: '', claudeProDir: '', skillFolders: [], reposDir: '', lmUrl: '', paintUrl: '', telegram: {ready: false, chatId: ''}} : settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
-    'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, grades: hub.grades()}),
+    'GET /api/boot': async ({guest, me}) => ({guest, role: me.role, state: hub.snapshot(), logs: hub.logs, system: system ??= await measure(), settings: guest ? {...settings(), maskWords: [], remoteHost: '', claudeProDir: '', skillFolders: [], reposDir: '', lmUrl: '', paintUrl: '', telegram: {ready: false, chatId: ''}} : settings(), roles: listedRoles(), builtin: BUILTIN, kinds: KINDS, skills: SKILLS, steps: STEPS, engines: ENGINES, rights: RIGHTS}),
+    'GET /api/stats': () => ({...hub.store.stats, marks: undefined, usage: undefined, faults: hub.faultList(), grades: hub.grades()}),
     'GET /api/estimate': ({url}) => { const kind = url.searchParams.get('kind'), project = url.searchParams.get('project'); if (!Object.hasOwn(KINDS, kind ?? '')) throw fail(400, 'Unbekannte Art'); return hub.estimate({kind, project}); },
     'GET /api/protocol': () => hub.audit.read(),
     'POST /api/skills': ({body}) => hub.saveSkill(body.text),
@@ -169,7 +177,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'GET /api/desktop': async () => ({entries: await hub.systemEntries().catch(() => ({there: false, on: false})), linux: await hub.linuxState()}),
     'POST /api/desktop/entries': ({body}) => hub.systemEntries(body.on === true),
     'POST /api/desktop/find': ({body}) => hub.findPlace(body.path),
-    'GET /api/autostart': async () => ({on: await autostartOn()}),
+    'GET /api/autostart': async () => ({on: hub.autostart = await autostartOn()}),
     'GET /api/away': async () => ({...hub.awayView(), ready: (await run('cloudflared', ['--version'], {timeout: 10_000})).code === 0}),
     'POST /api/away/open': ({body, host}) => { atHome(host); return hub.awayOpen({hours: Number(body.hours ?? 4), port: port || server.address().port}); },
     'POST /api/away/code': ({host}) => { atHome(host); return hub.awayCode(); },
@@ -185,9 +193,10 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/signin/code': ({body}) => hub.signCode(body.code),
     'POST /api/signin/stop': () => hub.signStop(),
     'POST /api/setup/git': ({body}) => hub.nameGit(body.name, body.mail),
-    'POST /api/autostart': async ({body}) => { await setAutostart(Boolean(body.on), {home: hub.store.home, port: port || server.address().port}); return {on: await autostartOn()}; },
-    'GET /api/backups': async () => ({list: await hub.store.listBackups()}),
+    'POST /api/autostart': async ({body}) => { await setAutostart(Boolean(body.on), {home: hub.store.home, port: port || server.address().port}); return {on: hub.autostart = await autostartOn()}; },
+    'GET /api/backups': async () => ({list: await hub.store.listBackups(), probe: hub.state.backupProbe ?? null}),
     'POST /api/backups': async () => { const d = new Date(), name = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; await hub.store.backup(name); return {list: await hub.store.listBackups()}; },
+    'POST /api/backups/probe': () => hub.proveBackup(),
     'POST /api/backups/restore': async ({body}) => { await hub.restore(String(body.name)); telegram.restart(); return {settings: settings()}; },
     'POST /api/schedules': ({body}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); return hub.addSchedule(body); },
     'POST /api/shift/read': ({body}) => readOrder(body.text),
@@ -287,6 +296,11 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/projects/:id/issues': async ({id}) => ({added: await hub.importIssues(id)}),
     'POST /api/tasks': async ({body, guest}) => { if (KINDS[body.kind]?.hidden) throw fail(400, 'Unbekannte Art'); if (body.where === 'partner' || (body.where === 'auto' && await hub.partnerBetter(body.project) && !body.images?.length && !body.compare)) return hub.partnerSend(body); const t = await hub.order(body); if (guest) { t.from = body.from; await hub.protocol('Auftrag aus dem Team', t); await hub.changed(); } return {id: t.id}; },
     'GET /api/tasks/find': async ({url, guest}) => { const q = url.searchParams.get('q'), hits = hub.findTasks(q); return {hits: guest ? hits : [...hits, ...await hub.findTalks(q, hits.map(x => x.id))].slice(0, 60)}; },
+    'GET /api/suche': async ({url}) => ({hits: await hub.findAll(url.searchParams.get('q'))}),
+    'GET /api/weg': ({url}) => hub.since(url.searchParams.get('seit')),
+    'POST /api/gemeint': ({body}) => hub.meantFor(body.text, body.project),
+    'GET /api/tasks/wichtig': () => ({list: hub.ranked()}),
+    'POST /api/tasks/:id/ausprobieren': ({id, body}) => body.on === false ? hub.tryEnd(id) : hub.tryOut(id),
     'GET /api/tasks/archive': ({url}) => hub.archiveList(Math.max(0, Number(url.searchParams.get('page')) || 0)),
     'POST /api/tasks/archive': ({body}) => hub.archive(body.ids, body.on !== false),
     'POST /api/tasks/reorder': ({body}) => hub.reorder(body.ids),
@@ -344,11 +358,24 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/gefaellt': ({id, body}) => hub.likeShift(id, body.how ?? null),
     'POST /api/shift/plan': ({body}) => hub.planShift(body.off ? null : body),
     'GET /api/tasks/:id/gespraech': ({id}) => hub.talk(id),
+    'GET /api/familie': () => hub.family(),
+    'POST /api/familie/start': ({body}) => body.on === false ? hub.appStop(body.id) : hub.appStart(body.id),
+    'POST /api/familie/pruefen': async () => { if (hub.state.weekRun) throw fail(400, 'Die Tests laufen schon'); const ids = await hub.weekStart({force: true}); if (!ids.length) throw fail(400, 'Noch kein Projekt mit Testbefehl'); hub.state.weekRun = {at: hub.now().getTime(), ids}; await hub.changed(); return {n: ids.length}; },
+    'PUT /api/familie/design': ({body}) => hub.saveLook(body),
+    'POST /api/familie/angleichen': ({body}) => hub.lookTask(body.id),
+    'POST /api/familie/tests': ({body}) => hub.repairTests(body.id),
+    'POST /api/familie/atlas': () => hub.atlasAllow(),
+    'GET /api/tasks/:id/spur': ({id}) => hub.trail(id),
+    'POST /api/tasks/:id/harmlos': ({id, body}) => hub.trickFine(id, String(body.file)),
+    'GET /api/projects/:id/koennen': ({id}) => hub.abilities(id),
+    'POST /api/tasks/:id/entwurf': ({id, body}) => hub.fromMock(id, {text: body.text, build: body.build === true}),
+    'POST /api/tasks/:id/teile': ({id, body}) => hub.keepParts(id, {commit: body.commit, drop: body.drop}),
+    'POST /api/tasks/:id/aufraeumen': ({id, body}) => hub.tidyTask(id, body.what),
     'GET /api/tasks/:id': async ({id}) => {
       const task = hub.task(id), {worktree, before, photos, diffs, ...rest} = task, names = list => (list ?? []).map(x => x.name);
       const diff = worktree && task.base ? await diffOf(worktree, task.base).catch(() => '') : '';
       const drafts = task.jobs && task.kind === 'local' ? await Promise.all([...new Set(task.jobs.map(j => j.file))].map(async file => ({file, text: ((await hub.drafts(task).draft(file)) ?? '').slice(0, 40_000)}))) : [];
-      return {...rest, plain: plainError(task.error), second: task.second?.commit === task.commit ? task.second : null, drafts, photo: Boolean(task.photo), shots: {vorher: names(before), nachher: photos ? names(photos) : task.photo ? [''] : [], anders: (diffs ?? []).map(({file, ...d}) => d)}, testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
+      return {...rest, canTry: task.status === 'freigabe' && Boolean(worktree) && Boolean(hub.project(task.project).serve || await staticFolder(worktree)), trying: hub.tries?.get(id)?.url ?? null, plain: plainError(task.error), second: task.second?.commit === task.commit ? task.second : null, drafts, photo: Boolean(task.photo), shots: {vorher: names(before), nachher: photos ? names(photos) : task.photo ? [''] : [], anders: (diffs ?? []).map(({file, ...d}) => d)}, testLine: testLine(task), diff: diff.slice(0, 400_000), diffCut: diff.length > 400_000};
     },
     'POST /api/tasks/:id/stop': ({id}) => hub.stop(id),
     'POST /api/tasks/:id/resume': ({id}) => hub.resume(id),
@@ -460,6 +487,8 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
       const image = method === 'GET' && url.pathname.match(/^\/api\/projects\/([0-9a-f]{8})\/image$/);
       if (image) { const {type, data} = await readImage(hub.project(image[1]).path, url.searchParams.get('path') ?? ''); response.writeHead(200, {...HEADERS, 'content-type': type}); return response.end(data); }
       if (method === 'GET' && url.pathname === '/api/export.csv') { const what = url.searchParams.get('was') === 'schritte' ? 'schritte' : 'auftraege'; return send(200, hub.tableOf(what), 'text/csv', {'content-disposition': `attachment; filename="red-loop-${what}.csv"`}); }
+      // Der Entwurf stammt von einer KI. Er läuft ohne Netz und ohne Zugriff auf RED Loop.
+      const mock = method === 'GET' && url.pathname.match(/^\/api\/tasks\/([0-9a-f]{10})\/entwurf$/); if (mock) { const html = await readFile(hub.mockFile(mock[1])); response.writeHead(200, {...HEADERS, 'content-security-policy': MOCK_CSP, 'content-type': 'text/html; charset=utf-8'}); return response.end(html); }
       const made = method === 'GET' && url.pathname.match(/^\/api\/tasks\/([0-9a-f]{10})\/file$/);
       if (made) {
         const item = hub.task(made[1]).files?.[Number(url.searchParams.get('n'))]; if (!item) throw fail(404, 'Keine Datei'); const file = path.join(hub.store.home, 'ergebnisse', made[1], path.basename(item.name)), {size} = await stat(file), type = MEDIA[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream';
@@ -487,12 +516,14 @@ async function main() {
   if (process.env.RED_LOOP_LINK) { console.log(`http://127.0.0.1:${port}/#token=${store.config.token}`); process.exit(0); }
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
   const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error(`Freigaben gehen nur im Dashboard, mit ${BIO}`); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
+    if (/^\/(?:sag|zusammen)\b/.test(text)) { const said = await actor.run({by: 'Telegram'}, () => hub.duoTelegram(text)).catch(error => error.message); if (said) return said; }
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
     if (text === '/stopp') { const {stopped} = await actor.run({by: 'Telegram'}, () => hub.stopAll()); return stopped ? `Gestoppt: ${stopped}. Alles ist pausiert.` : 'Es lief nichts. Alles ist pausiert.'; }
     if (text === '/weiter') { await hub.pauseAll(false); return 'Es geht weiter.'; }
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
-    return 'Befehle: /status, /pause, /weiter, /stopp';
-  }});
+    return 'Befehle: /status, /pause, /weiter, /stopp, /zusammen, /sag Text';
+  }, onPick: (id, i, who) => actor.run({by: 'Telegram'}, () => hub.duoPick(id, i, who))});
+  hub.tell = (text, buttons) => telegram.send(text, buttons ? {buttons} : {});
   const phone = new Push(store, {log: (level, text) => hub.log(level, text)});
   hub.selfUrl = `http://127.0.0.1:${port}`; hub.notify = (text, options) => hub.quietly(text, options, (text, options) => { if (store.config.desktop) notifyDesktop(text); if (store.config.push.devices.length) phone.send(text, options).catch(error => hub.log('warn', `Mitteilungen: ${error.message}`)); return telegram.send(text, options); });
   const server = createServer({hub, telegram, port});
@@ -513,7 +544,7 @@ async function main() {
     run('git', ['rev-parse', '--short', 'HEAD'], {cwd: ROOT, timeout: 5000}).then(r => { if (r.code === 0) VERSION += ` (${r.out.trim()})`; hub.noteStart(ready, VERSION); }); if (store.healed.length) hub.notify(`RED Loop hat sich repariert.\n${store.healed.join('\n')}${store.state.paused ? '\nAlles ist pausiert, schau kurz nach.' : ''}`);
     hub.config.devices = hub.config.devices.filter(d => !d.far || hub.config.away?.host); if (hub.config.away?.auto) hub.awayOpen({port}).catch(error => hub.log('warn', `Zugang von unterwegs: ${error.message}`));
     telegram.restart(); hub.skillList().catch(error => hub.log('warn', `Skills: ${error.message}`)); for (const a of hub.config.apps) hub.checkApp(a.id); hub.refreshEngines().then(() => hub.tick()); setInterval(() => hub.tick(), 5000);
-    hub.updateStand(); setTimeout(() => hub.updateWatch(), 15_000); setInterval(() => hub.updateWatch(), 20 * 60_000);
+    hub.updateStand(); hub.updateBoot().catch(error => hub.log('warn', `Update: ${error.message}`)); hub.autostartCheck({port}).catch(() => {}); setTimeout(() => hub.updateWatch(), 15_000); setInterval(() => hub.updateWatch(), 20 * 60_000);
     hub.pulse(); setInterval(() => hub.pulse(), 20_000); let busy = false; const clock = async () => { if (busy) return; busy = true; try { await hub.clockwork(); } catch (error) { hub.log('error', error.message); } finally { busy = false; } }; clock(); setInterval(clock, 20_000);
   });
   server.listen(port, '127.0.0.1');

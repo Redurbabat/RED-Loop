@@ -32,14 +32,14 @@ export function createDash({h, now, light, statusText, openProject, showTask, ga
   /** Zuerst, was rot ist oder auf dich wartet. */
   function projects() {
     const {state} = now(); return state.projects.map(p => {
-      const [tone, text] = light(p), mine = state.tasks.filter(t => t.project === p.id), wait = mine.filter(t => ['freigabe', 'frage'].includes(t.status)), run = mine.filter(t => t.status === 'laeuft'), queue = mine.filter(t => ['wartet', 'limit', 'pausiert'].includes(t.status)).length;
-      return {p, tone, text, wait, run, last: ends.filter(e => e.project === p.id).slice(-12), line: run.length ? statusText(run[0]) : wait.length ? `${wait.length} ${wait.length === 1 ? 'wartet' : 'warten'} auf dich` : queue ? `${queue} in der Schlange` : 'Nichts offen', rank: (tone === 'bad' ? 0 : wait.length ? 1 : run.length ? 2 : 3)};
+      const [tone, text] = light(p), mine = state.tasks.filter(t => t.project === p.id), wait = mine.filter(t => ['freigabe', 'frage'].includes(t.status)), run = mine.filter(t => t.status === 'laeuft'), queue = mine.filter(t => ['wartet', 'limit', 'pausiert'].includes(t.status)).length, failed = mine.filter(t => t.status === 'fehler').length;
+      return {p, tone, text, wait, run, failed, last: ends.filter(e => e.project === p.id).slice(-12), line: run.length ? statusText(run[0]) : wait.length ? `${wait.length} ${wait.length === 1 ? 'wartet' : 'warten'} auf dich` : failed ? `${failed} mit Fehler` : queue ? `${queue} in der Schlange` : 'Nichts offen', rank: (tone === 'bad' || failed ? 0 : wait.length ? 1 : run.length ? 2 : 3)};
     }).sort((a, b) => a.rank - b.rank || a.p.name.localeCompare(b.p.name));
   }
   const strip = last => { const ok = last.filter(e => e.ok).length, i = h('i', {className: 'strip', role: 'img', 'aria-label': `${ok} von ${last.length} letzten Aufträgen geschafft`, title: `${ok} von ${last.length} letzten Aufträgen geschafft`}); i.append(...last.map(e => h('b', {'data-ok': String(e.ok)}))); return i; };
-  const tileOf = (x, tag) => h(tag, {className: 'project-tile', 'data-key': `d${x.p.id}`, 'data-t': x.tone, onclick: tag === 'button' ? () => openProject(x.p.id) : null}, h('strong', {}, x.p.name), h('span', {className: 'lamp', 'data-t': x.tone}, x.text), h('span', {className: 'tag', 'data-s': x.run.length ? 'laeuft' : x.wait.length ? 'freigabe' : null}, x.line), x.last.length > 0 && strip(x.last));
+  const tileOf = (x, tag) => h(tag, {className: 'project-tile', 'data-key': `d${x.p.id}`, 'data-t': x.tone, onclick: tag === 'button' ? () => openProject(x.p.id) : null}, h('strong', {}, x.p.name), h('span', {className: 'lamp', 'data-t': x.tone}, x.text), h('span', {className: 'tag', 'data-s': x.run.length ? 'laeuft' : x.wait.length ? 'freigabe' : x.failed ? 'fehler' : null}, x.line), x.last.length > 0 && strip(x.last));
   function renderProjects() {
-    const list = projects(), bad = list.filter(x => x.tone === 'bad').length, wait = list.reduce((n, x) => n + x.wait.length, 0), box = $('#dash-projects');
+    const list = projects(), bad = list.filter(x => x.tone === 'bad' || x.failed).length, wait = list.reduce((n, x) => n + x.wait.length, 0), box = $('#dash-projects');
     keepFocus(box, [h('div', {className: 'chart-head'}, h('h2', {}, 'Projekte'), h('p', {className: 'hint'}, !list.length ? '' : [bad ? `${bad} mit Problem` : 'Kein Problem gemeldet', wait && `${wait} ${wait === 1 ? 'Auftrag wartet' : 'Aufträge warten'} auf dich`].filter(Boolean).join(', '))), list.length ? h('div', {className: 'project-grid'}, ...list.map(x => tileOf(x, 'button'))) : h('p', {className: 'hint'}, 'Noch kein Projekt. '), !list.length && h('div', {}, h('a', {className: 'button', href: '#projekte'}, 'Projekt hinzufügen'))].filter(Boolean));
   }
 

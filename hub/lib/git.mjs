@@ -62,5 +62,6 @@ export async function unlock(folder) {
 }
 /** Nur im Wegwerf-Arbeitsordner: entfernt, was ein Testlauf hinterlassen hat. Ignorierte Dateien bleiben. */
 export async function cleanup(folder) { await git(folder, ['checkout', '--', '.']); await git(folder, ['clean', '-fd', '-e', ATTACHED]); }
+export const lastCommit = async folder => Number((await git(folder, ['log', '-1', '--format=%ct'])).trim()) * 1000;
 export const headOf = async folder => (await git(folder, ['rev-parse', 'HEAD'])).trim();
-export const diffOf = (folder, base, head = 'HEAD', stat = false) => git(folder, ['diff', '--no-ext-diff', '--no-textconv', ...(stat ? ['--stat=100'] : []), `${base}..${head}`]);
+export const diffOf = (folder, base, head = 'HEAD', stat = false) => git(folder, ['-c', 'core.quotepath=off', 'diff', '--no-ext-diff', '--no-textconv', ...(stat ? ['--stat=100'] : []), `${base}..${head}`]);

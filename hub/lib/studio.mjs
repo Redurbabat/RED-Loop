@@ -54,7 +54,7 @@ export const studio = {
     const port = await freePort(), url = new URL((project.serveUrl || 'http://localhost:$PORT/').replace(/\$\{?PORT\}?/g, port)); if (!LOCAL.test(url.hostname) || !/^https?:$/.test(url.protocol)) throw new Error('Die Adresse der App muss auf diesem Rechner liegen, zum Beispiel http://localhost:$PORT/');
     // Läuft dort schon etwas, würde sonst die falsche App geprüft.
     if (await fetch(url, {signal: AbortSignal.timeout(1500)}).then(() => true, e => e.name === 'TimeoutError')) throw new Error(`Unter ${url.host} läuft schon ein Programm. Bitte beenden oder in der Adresse $PORT verwenden`);
-    const stop = new AbortController(); let ended = null; const running = this.shell(project.serve, task, AbortSignal.any([signal, stop.signal]), {PORT: String(port), BROWSER: 'none'}, 30 * 60_000).then(r => { ended = r; });
+    const stop = new AbortController(); let ended = null; const running = this.shell(project.serve, task, AbortSignal.any([signal, stop.signal]), {PORT: String(port), BROWSER: 'none'}, task.own ? 12 * 3_600_000 : 30 * 60_000, Boolean(task.own)).then(r => { ended = r; });
     const site = {url: url.href, stop: async () => { stop.abort(); await running; }};
     for (let i = 0; i < 180; i++) { if (signal.aborted) break; if (ended) throw new Error(`Die App hat sich beendet: ${ended.out.trim().slice(-300)}`); if (await fetch(url, {signal: AbortSignal.timeout(5000), redirect: 'manual'}).then(r => r.status < 500, () => false)) return site; await new Promise(r => setTimeout(r, 500)); }
     await site.stop(); throw new Error(signal.aborted ? 'Gestoppt' : `Unter ${url.href} antwortet nach anderthalb Minuten nichts`);

@@ -1,15 +1,18 @@
 {
-  "id": "2026-12-28a",
+  "id": "2026-12-28b",
   "items": [
+    ["Kürzere Seiten", "Einstellungen und Projekte sind jetzt zugeklappte Bereiche. Die Suche oben findet jede Einstellung."],
+    ["Meine Apps", "Unter Projekte siehst du alle Apps mit Stand, startest sie mit einem Klick und siehst die drei wichtigsten Aufgaben."],
+    ["Gemeinsames Design", "Lege Farben, Ecken und Schrift einmal fest. Jede App mit Häkchen bekommt sie bei jeder Design-Arbeit."],
+    ["Video über Nacht", "Ist RED Atlas Studio verbunden, baut eine KI dort das nächste offene Video fertig. Posten kannst nur du."],
+    ["Zuerst ausprobieren", "Mit «Klickbarer Entwurf» klickst du eine Idee durch, bevor jemand deine App ändert."],
+    ["Private Angaben schwärzen", "E-Mail, Telefon, IBAN und Namen gehen nicht an KIs im Internet. Unter Einstellungen ergänzt du eigene Wörter."],
+    ["Nur einen Teil annehmen", "Bei einer Freigabe nimmst du das Häkchen weg, wo etwas nicht mitkommen soll. Der Rest wird nochmals getestet."],
     ["Claude und ChatGPT zusammen", "Unter «Zusammen» schreiben sich die beiden direkt, auch mit deinen früheren Chats. Sind sie einig, teilen sie die Arbeit und legen los."],
     ["PDF und Texte anhängen", "Mit der Büroklammer hängst du jetzt auch PDF und Textdateien an einen Auftrag. Jede KI kann sie lesen, auch Codex und die lokale."],
     ["Alles echt testen", "Unter Einstellungen probiert ein Klick jede KI, Telegram, Handy, Lampe und Fernzugang wirklich aus. Den Bericht kannst du kopieren."],
     ["Sprachbefehl zu Hause", "Mit Home Assistant sagst du «Sag RED Loop, …» und dein Auftrag ist angelegt. Einschalten unter Verbindungen, Home Assistant."],
     ["Agenten beraten sich", "Neue Art beim Auftrag: Deine eigenen Agenten reden in zwei Runden miteinander, dann fällt ein Entscheid."],
-    ["Privates Projekt", "Nimm im Projekt bei den Rechten das Häkchen bei «KIs im Internet» weg. Dann liest nur die KI auf deinem Rechner mit."],
-    ["Rundgang und Hilfe mit bewegten Beispielen", "Der Rundgang und das Fragezeichen zeigen jetzt kurz vor, wie es geht."],
-    ["Handy, Tablet und Computer nebeneinander", "Bei Web-Projekten siehst du jede Seite auf drei Geräten in einer Reihe."],
-    ["Projekt auf einen Blick", "Oben auf der Projektseite steht, was wartet, läuft und fertig wurde. Von dort startest du einen neuen Auftrag."],
-    ["Tipp beim Schreiben eines Auftrags", "RED Loop sagt dir, wenn ein Auftrag zu gross oder zu ungenau klingt."]
+    ["Privates Projekt", "Nimm im Projekt bei den Rechten das Häkchen bei «KIs im Internet» weg. Dann liest nur die KI auf deinem Rechner mit."]
   ]
 }

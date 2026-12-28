@@ -8,6 +8,7 @@ on:
       - '!hub/ios-walk/**'
       - 'tests/mac-hub*'
       - 'RED-Loop-*'
+      - 'scripts/hub-*'
       - '.github/workflows/hub-windows.yml'
   workflow_dispatch:
 
@@ -19,6 +20,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Zeigt, was an der Oberfläche anders aussieht als auf main. Das ist ein Hinweis, kein Fehler.
+  bilder:
+    if: github.ref != 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare pictures of the dashboard with main
+        run: node scripts/hub-bilder.mjs --gegen origin/main
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-vergleich
+          path: bilder-vergleich
+          if-no-files-found: ignore
   hub:
     strategy:
       fail-fast: false

@@ -23,9 +23,9 @@ export function gitWall(cwd, env) {
 }
 
 /** Startet ein Programm in eigener Prozessgruppe, damit Stopp auch Unterprozesse trifft. Wirft nie. */
-function once(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, onLine, onInput, maxOutput = 2_000_000} = {}) {
+function once(command, args, {cwd, env = process.env, input, signal, timeout = 60_000, idle = 0, onLine, onInput, maxOutput = 2_000_000} = {}) {
   return new Promise(resolve => {
-    let out = '', rest = '', reason = null, timer, hard;
+    let out = '', rest = '', reason = null, timer, hard, still;
     let child; env = gitWall(cwd, env); const start = launch(command, args, env);
     if (!start) return resolve({code: -1, out: '', reason: 'start', error: `${command} ist nicht installiert`});
     try { child = spawn(start.command, start.args, {cwd, env, ...start.options, stdio: ['pipe', 'pipe', 'pipe']}); }
@@ -34,7 +34,7 @@ function once(command, args, {cwd, env = process.env, input, signal, timeout = 6
     const stop = why => { reason ??= why; killTree(child, 'SIGTERM'); hard ??= setTimeout(() => { killTree(child, 'SIGKILL'); if (isWin) { child.stdout.destroy(); child.stderr.destroy(); } }, 4000); };
     const abort = () => stop('stopped');
     const finish = result => {
-      clearTimeout(timer); clearTimeout(hard); signal?.removeEventListener('abort', abort);
+      clearTimeout(timer); clearTimeout(hard); clearTimeout(still); signal?.removeEventListener('abort', abort);
       if (reason && !isWin) killTree(child, 'SIGKILL');
       running.delete(child);
       if (rest) onLine?.(rest);
@@ -42,7 +42,10 @@ function once(command, args, {cwd, env = process.env, input, signal, timeout = 6
     };
     child.once('error', error => finish({code: -1, out, reason: 'start', error: error.message}));
     child.once('close', code => finish({code: code ?? -1, out, reason}));
+    // Kommt lange gar nichts mehr, hängt das Programm. Jedes Lebenszeichen stellt die Uhr zurück.
+    const alive = () => { if (!idle) return; clearTimeout(still); still = setTimeout(() => stop('idle'), idle); }; alive();
     const take = chunk => {
+      alive();
       out = (out + chunk).slice(-maxOutput);
       if (!onLine) return;
       const lines = (rest + chunk).split('\n'); rest = lines.pop();

@@ -8,9 +8,9 @@ export const EVENTS = {zeit: 'Zu einer Uhrzeit', commit: 'Nach einem neuen Commi
 export const COLORS = ['rot', 'gelb', 'gruen', 'blau', 'violett'];
 /** Wann eine Schleife aufhört. */
 export const UNTIL = ['tests', 'text', 'frage'];
-const LIVE = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], TEAM = ['build', 'design', 'research', 'video', 'debate', 'image', 'walk', 'script', 'web', 'mail', 'ja', 'tafel'], ONLY = ['research', 'debate', 'image', 'walk', 'script', 'web', 'mail', 'ja'];
+const LIVE = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], TEAM = ['build', 'design', 'research', 'video', 'debate', 'image', 'walk', 'script', 'web', 'mail', 'ja', 'zusammen', 'tafel'], ONLY = ['research', 'debate', 'image', 'walk', 'script', 'web', 'mail', 'ja', 'zusammen'];
 /** Diese Karten brauchen keine KI. */
-export const BARE = ['script', 'web', 'mail', 'ja', 'tafel'];
+export const BARE = ['script', 'web', 'mail', 'ja', 'zusammen', 'tafel'];
 const id = v => typeof v === 'string' && /^[0-9a-f]{8}$/.test(v), text = (v, max) => typeof v === 'string' ? v.slice(0, max) : '', pickOf = (v, list, other) => list.includes(v) ? v : other;
 const clock = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v ?? '') ? v : '08:00';
 /** An jeder Linie hängt mindestens eine KI. Bereiche verbinden sich nicht. */
@@ -72,7 +72,7 @@ export function planBoard(board, {start = null, projects, skills, apps, tasks, e
     const near = into(board, n).map(x => x.node), before = parents(board, n), ais = [...new Set(before.map(b => b.ai))], project = folder.get(n), same = ais.filter(a => folder.get(a) === project);
     base.set(n, same.find(a => !ONLY.includes(a.kind)) ?? same.map(a => base.get(a)).find(Boolean) ?? null);
     if (!wanted.has(n)) continue;
-    if (!n.text.trim()) bad({script: 'Bei einem Skript fehlt der Befehl', web: 'Bei einer Web-Anfrage fehlt die Adresse', mail: 'Bei einer E-Mail fehlt der Text', ja: 'Bei «Warte auf mein Ja» fehlt die Frage'}[n.kind] ?? `Bei einer Karte mit ${ENGINES[n.engine].label} fehlt der Auftrag`);
+    if (!n.text.trim()) bad({script: 'Bei einem Skript fehlt der Befehl', web: 'Bei einer Web-Anfrage fehlt die Adresse', mail: 'Bei einer E-Mail fehlt der Text', ja: 'Bei «Warte auf mein Ja» fehlt die Frage', zusammen: 'Bei «Claude und ChatGPT» fehlt das Thema'}[n.kind] ?? `Bei einer Karte mit ${ENGINES[n.engine].label} fehlt der Auftrag`);
     if (!project) { bad(`${name(n)}: Verbinde die KI mit einem Ordner. Nur dort darf sie arbeiten`); continue; }
     if (!BARE.includes(n.kind) && ENGINES[n.engine].readOnly && n.kind === 'video') bad(`${name(n)}: Videos gehen nur mit Claude oder Codex`);
     if (check && ['web', 'mail'].includes(n.kind) && n.text.trim()) try { check(n); } catch (error) { bad(`${name(n)}: ${error.message}`); }
