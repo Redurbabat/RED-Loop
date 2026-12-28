@@ -5,6 +5,7 @@ import {appendFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {readRuns} from './trace.mjs';
 import {plainError} from './plain.mjs';
+import {loadTime} from './besser.mjs';
 
 const names = list => (list ?? []).map(x => x.name), cut = (text, n) => { const s = String(text ?? '').trim(); return s.length > n ? `${s.slice(0, n)} …` : s; };
 const DONE = ['freigabe', 'fertig'], SIZES = [['Computer', 1280, 800, false], ['Tablet', 820, 1180, true], ['Handy', 390, 844, true]], PAGES = 5;

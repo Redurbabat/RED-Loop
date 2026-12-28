@@ -3,6 +3,7 @@ import {access} from 'node:fs/promises';
 import {homedir, totalmem} from 'node:os';
 import path from 'node:path';
 import {run} from './exec.mjs';
+import {closeDoors} from './hut.mjs';
 import {expandHome} from './store.mjs';
 
 export const ENGINES = {
@@ -117,7 +118,8 @@ export async function runEngine(id, {config, prompt, cwd, write = false, web = f
   if (engine.kind === 'lmstudio') return runLmStudio({config, prompt, model, signal}); if (engine.kind === 'ollama' && model) config = {...config, ollamaModel: model};
   if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
   const parser = createParser(engine.kind, onActivity, onEvent), more = engine.kind === 'codex' ? codexApps(mcp?.list ?? []) : null; if (more) more.args.push(...await codexClosed((mcp?.list ?? []).map(x => x.key))); if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
-  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat, dirs}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat});
+  const doors = await closeDoors(engine.kind, cwd); if (doors.stop) return {ok: false, error: doors.stop};
+  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat, dirs}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat}); if (engine.kind === 'codex') args.splice(1, 0, ...doors.args); else args.push(...doors.args);
   const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, idle: IDLE, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};

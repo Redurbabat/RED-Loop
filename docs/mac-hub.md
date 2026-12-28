@@ -712,6 +712,14 @@ zwischen zwei Aufträgen Pause, wenn alle KIs ihrem Anteil voraus sind. Ohne Zah
 - **Protokoll:** wer wann was freigegeben, verworfen oder umgestellt hat. Jede Zeile hängt an der vorherigen, darum fällt eine spätere Änderung auf. Wer Zugriff auf den Mac hat, könnte die ganze Datei neu schreiben.
 - **Sicherung auf Red Home:** täglich, verschlüsselt, ein Platz pro Wochentag. Den Wiederherstellungs-Schlüssel gut aufbewahren: Ist der Mac weg, geht ohne ihn nichts. In Redion erscheinen die Sicherungen als verschlüsselte Dateien.
 
+### Was die KIs dürfen und sehen
+
+- **Was die KI angefasst hat** (Auftrag, «Gespräch»): gelesene und geänderte Dateien, Suchen, Befehle, Apps und Adressen im Internet, pro KI. Dateien ausserhalb des Projekts und typische Schlüssel-Dateien stehen zuoberst. Grundlage ist, was die KI selbst meldet.
+- **Fremdes bleibt zu:** Ein Projekt kann eigene Programme (MCP), Befehle (Hooks) und Adressen für KIs mitbringen. RED Loop startet Claude und Codex so, dass davon nichts läuft. Deine Projektregeln (`CLAUDE.md`, `AGENTS.md`) gelten weiter. Gemini kann Hooks nicht abschalten. Bringt ein Projekt für Gemini welche mit, startet Gemini dort nicht und RED Loop sagt es.
+- **Versteckte Befehle:** Steht in einer Projektdatei ein Satz, der eine KI steuern will, warnt RED Loop die KI vor der Arbeit und dich im Auftrag. «Ist harmlos» gilt, bis sich die Datei ändert. Gefunden werden bekannte Muster, nicht jeder Trick.
+- **Private Angaben** (Einstellungen): E-Mails, Telefonnummern, IBAN, AHV-Nummern und deine Namensliste gehen geschwärzt an KIs im Internet. In Antworten und Dateien setzt RED Loop die echten Angaben wieder ein. Dateien und Bilder, die eine KI selbst öffnet, sieht sie ungeschwärzt. Dafür gibt es private Projekte.
+- **Deine E-Mail:** Neue Commits bekommen vor dem Hochladen auf GitHub deine versteckte Adresse (`…@users.noreply.github.com`), Inhalt und Zeit bleiben gleich. Steht die Adresse in einer Datei oder in älteren Commits, hält die Freigabe an.
+
 ## Alles echt testen
 
 Unter Einstellungen fragt «Jetzt echt testen» jede eingerichtete KI kurz, schickt eine Nachricht an Telegram und an deine Handys, schaltet die Lampe und

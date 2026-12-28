@@ -9,6 +9,7 @@ import {run} from './exec.mjs';
 import {expandHome} from './store.mjs';
 import {moveFile} from './windows.mjs';
 import {lanesOf, ROLES} from './duomore.mjs';
+import {foundText} from './hut.mjs';
 
 export const WHO = {claude: 'Claude', codex: 'ChatGPT'};
 const OTHER = {claude: 'codex', codex: 'claude'}, OPEN = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], cut = (text, size) => text.length > size ? `${text.slice(0, size)}\n[gekürzt]` : text, str = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
@@ -179,7 +180,7 @@ export const duo = {
   async duoMerge(d, ready, force) {
     const project = this.project(d.project), cwd = project.path, git = args => run('git', args, {cwd, timeout: 120_000, env: {...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true'}}), stop = text => { throw Object.assign(new Error(text), {status: 409}); };
     if (!this.may(project.id, 'change')) stop('In diesem Projekt dürfen KIs nichts ändern');
-    if (!force) for (const t of ready) { const [s] = await this.scan(t, t.commit); if (s) stop(`Angehalten: In ${s.file} steht vermutlich ein Schlüssel oder Passwort`); if (t.deleted) stop(`Angehalten: «${t.title}» löscht ${t.deleted.n} von ${t.deleted.all} Dateien`); }
+    if (!force) for (const t of ready) { const [s] = await this.scan(t, t.commit); if (s) stop(`Angehalten: ${foundText(s)}`); if (t.deleted) stop(`Angehalten: «${t.title}» löscht ${t.deleted.n} von ${t.deleted.all} Dateien`); }
     if ((await git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).code === 0) stop('In deinem Projekt ist noch ein anderes Zusammenführen offen. Bitte zuerst abschliessen');
     let waits = false; for (const t of ready) if (!await this.agree(t, project)) waits = true; if (waits) stop('Deine Freigabe zählt. Dieses Projekt braucht noch die eines zweiten Geräts');
     // Der letzte Teil enthält die davor. Er kommt zuerst dran, dann gibt es meist nur ein Zusammenführen.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {FAULTS, MOCK_CSP, faultsIn, lostWords, pieces, readMock, usual} from '../hub/lib/besser.mjs';
+import {findChrome} from '../hub/lib/chrome.mjs';
 import {createServer} from '../hub/server.mjs';
 import {setup, settle, sh} from './mac-hub-helfer.mjs';
 
@@ -45,4 +46,8 @@ test('Übriggebliebenes: nur, was vorher gebraucht wurde', async t => {
 });
 test('Tempo: nur deutlich langsamer zählt', async t => {
   const {hub} = await setup(t, async () => ok), task = {notes: []}; hub.notePace(task, 'vorher', 500); hub.notePace(task, 'nachher', 640); assert.equal(task.pace.slow, undefined); hub.notePace(task, 'nachher', 1500); assert.equal(task.pace.slow, true); assert.match(task.notes[0], /1\.5 statt 0\.5/); hub.notePace(task, 'nachher', null); assert.equal(task.pace.nachher, 1500);
+});
+test('Tempo mit echtem Browser: Bilder und Ladezeit vorher und nachher', {skip: !findChrome() && 'braucht Chrome', timeout: 180_000}, async t => {
+  const {hub, p} = await setup(t, async (id, o) => { if (o.write) writeFileSync(path.join(o.cwd, 'index.html'), '<!doctype html><title>Neu</title><h1>Neu</h1>'); return ok; }, {files: {'index.html': '<!doctype html><title>Alt</title><h1>Alt</h1>'}});
+  const x = await hub.addTask({text: 'Titel ändern', project: p.id, kind: 'build'}); await settle(hub, x.id, 'freigabe'); const task = hub.task(x.id); assert.deepEqual(task.notes.filter(n => /Keine Bilder/.test(n)), []); assert.ok(task.pace?.vorher > 0 && task.pace?.nachher > 0, JSON.stringify(task.pace));
 });

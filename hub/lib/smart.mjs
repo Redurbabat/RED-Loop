@@ -92,7 +92,7 @@ export const smart = {
   /** Sucht in allem, was hochgeladen würde, auch in Zwischenschritten. */
   async scan(task, commit = task.commit) {
     const most = 60_000_000, out = await repo.git(task.worktree, ['-c', 'core.quotepath=off', 'log', '-p', '--no-ext-diff', '--no-textconv', '--no-color', '--format=', `${task.base}..${commit}`], {maxOutput: most});
-    if (out.length >= most) return [{file: 'Alle Dateien', line: null, kind: 'Die Änderung ist zu gross zum Durchsuchen'}]; return findSecrets(out);
+    if (out.length >= most) return [{file: 'Alle Dateien', line: null, kind: 'Die Änderung ist zu gross zum Durchsuchen'}]; return [...findSecrets(out), ...await this.mailsIn(task.worktree, out)];
   },
 
   /** Rückgängig: nicht übernommene Branches verschwinden von GitHub, übernommene Arbeit wird als neuer Auftrag zurückgenommen. */

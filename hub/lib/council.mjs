@@ -41,7 +41,7 @@ export const council = {
       if (!NET(id)) return engine(id, options);
       const cwd = options.cwd && path.resolve(options.cwd), under = root => root && (cwd === path.resolve(root) || cwd.startsWith(path.resolve(root) + path.sep));
       const task = cwd && this.state.tasks.find(t => under(t.worktree)), secret = cwd && (task ? this.privy(task) : this.state.projects.some(p => !this.may(p.id, 'cloud') && under(p.path)));
-      if (!secret) return engine(id, options); const mine = this.localEngine();
+      if (!secret) return this.veiled(id, options, engine); const mine = this.localEngine();
       if (options.write || !this.engines[mine]?.ready) return {ok: false, error: 'Dieses Projekt ist privat. Nur eine KI auf deinem Rechner darf mitlesen, und dafür muss Ollama laufen'};
       return engine(mine, {...options, mcp: null, model: null, web: false});
     };

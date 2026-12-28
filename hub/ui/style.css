@@ -357,3 +357,8 @@ html{scrollbar-color:color-mix(in srgb,var(--muted) 60%,transparent) transparent
 .seg{display:flex;gap:4px}.seg button[aria-pressed=true]{background:var(--teal-soft);color:var(--teal);border-color:var(--teal)}
 .pick-bar{align-items:center}.pick-bar[data-on]{position:sticky;top:calc(-1*var(--s4));z-index:3;background:var(--bg);padding:var(--s2) 0;border-bottom:1px solid var(--line)}.pick-bar p{margin:0;flex:1 1 220px}.check.part-tick{padding:4px 12px;min-height:40px;font-size:13px;position:sticky;left:0;width:max-content;max-width:100%}.hunk .check.part-tick{display:inline-flex;min-height:32px;padding-block:2px}
 @media(max-width:700px){.able li{grid-template-columns:minmax(0,1fr) 60px 48px;row-gap:0}.able li .hint{grid-column:1/-1}.seg button,.check.part-tick,.hunk .check.part-tick{min-height:44px}}
+/* Sicherheit: Spur der KI, verdächtige Dateien, private Angaben */
+.trail{border:1px solid var(--line);border-radius:var(--r2);padding:0 var(--s4);background:var(--card)}.trail>summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}.trail[open]{padding-bottom:var(--s4)}.trail h3{margin:var(--s2) 0 0;font-size:15px}.trail p{margin:0}
+.paths li{font-family:var(--mono,monospace);font-size:13px;overflow-wrap:anywhere;padding:2px 0}.did[data-bad]>summary{color:var(--bad)}
+#privacy .check{align-items:flex-start;padding:var(--s2) 0}#privacy .check span{display:grid;gap:2px}#privacy .check small{color:var(--muted);font-size:13px}
+.trail .stack{gap:var(--s2)}.trail section+section{border-top:1px solid var(--line);padding-top:var(--s3)}.trail .paths{padding:0 0 var(--s2) var(--s4)}.trail .paths li{border:0;min-height:0}
