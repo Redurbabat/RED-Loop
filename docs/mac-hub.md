@@ -481,6 +481,17 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 - **Hilfe:** Das Fragezeichen oben erklärt die Seite, auf der du bist. Am Handy steht es unter «Mehr», dort ist auch der Not-Stopp.
 - **Aussehen:** Acht Farben und vier Hintergründe, pro Gerät.
 
+### Einfach, schnell und ohne Maus
+
+- **Einfache Ansicht** (Einstellungen, Aussehen): ein Feld, ein Knopf, darunter das Ergebnis mit dem Bild vorher und nachher. RED Loop merkt selbst, ob du fragst oder etwas gemacht haben willst. «Alles zeigen» bringt den Rest zurück.
+- **Bei der Freigabe** siehst du zuerst die Bilder vorher und nachher, dann «So verstanden»: was der Planer aus deinem Auftrag gelesen hat. **App ausprobieren** startet die geänderte App aus der Kopie, höchstens 30 Minuten, nur direkt am Rechner. Dein Projekt bleibt, wie es ist.
+- **Als du weg warst:** Nach 20 Minuten Pause fasst die Übersicht in höchstens drei Sätzen zusammen, was fertig ist, was auf dich wartet und was nicht geklappt hat.
+- **Meintest du:** Beim Schreiben schlägt RED Loop bei klaren Tippfehlern das richtige Wort vor. Es ändert nichts von selbst. Namen, Code und Unklares bleiben stehen.
+- **Suche über alles** (Strg K oder /): Aufträge, Gespräche, «Warum so?», Dateien samt Inhalt, Dokumente, Notizen und Erinnerungen. Was in `.gitignore` steht, erscheint nicht.
+- **Nach Wichtigkeit sortieren** (Aufträge, Offen): zuerst fällige, dringende und kaputte Dinge und solche, auf die andere warten. Du siehst den Vorschlag mit Grund, bevor er gilt.
+- **Tastenkürzel:** ? zeigt alle. **Gut lesbar** schaltet grosse Schrift und hohen Kontrast zusammen ein.
+- **Sprachen:** Deutsch, Englisch, Türkisch, Französisch. Türkisch und Französisch hat noch kein Muttersprachler geprüft. Deine Texte und die der KI bleiben, wie sie sind.
+
 ## Ordnung am Whiteboard, Note und Prüfliste
 
 - **Karten ordnen:** Unter «Mehr». Von links nach rechts nach dem Ablauf, Bereiche bleiben zusammen. Mit mehreren gewählten Karten ordnet

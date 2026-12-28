@@ -1,5 +1,6 @@
 /** Dem Agenten etwas sagen, Bilder von jeder Seite, Bericht zum Dauerlauf und der heutige Tag auf einen Blick. */
 import {randomBytes} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {appendFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {readRuns} from './trace.mjs';
@@ -39,7 +40,7 @@ export const today = {
   saidText(task) { return task.said?.length ? `HINWEISE DES BESITZERS WÄHREND DER ARBEIT (gelten vor Auftrag und Plan, der neueste zuletzt):\n${task.said.map(s => `- ${s.text}`).join('\n')}` : null; },
 
   // ---- Bilder von jeder Seite, ohne eigenen Befehl
-  seesPages(project) { return Boolean(project.serve) && project.pages !== 'aus' && !project.shot && !project.iosScheme && this.hasChrome(); },
+  seesPages(project) { return (Boolean(project.serve) || ['', 'dist', 'public', 'docs'].some(f => existsSync(path.join(project.path, f, 'index.html')))) && project.pages !== 'aus' && !project.shot && !project.iosScheme && this.hasChrome(); },
   async shootPages(task, project, signal, stem) {
     let site, browser; const made = [];
     try {

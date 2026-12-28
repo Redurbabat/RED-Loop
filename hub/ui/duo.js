@@ -134,7 +134,7 @@ export function createDuo(root, {h, api, act, toast, confirmed, now, ago, rich, 
   const reload = () => load();
   return {
     /** Aus einem Auftrag wird ein Gespräch. */
-    open(start) { openNew(start); location.hash = 'zusammen'; }, reasons,
+    open(start) { openNew(start); location.hash = 'zusammen'; }, reasons, see(id) { at = id; view = null; marks = ''; load().catch(error => toast(error.message)); },
     show(on) { shown = on; if (!on && reading) readOut(); if (on) { marks = ''; if (!at && !main.querySelector('form.stack')) main.replaceChildren(); load().catch(error => toast(error.message)); } },
     /** Nur neu laden, wenn sich an einem Gespräch oder seinen Aufträgen etwas geändert hat. */
     refresh() { if (!shown) return; const {state} = now(), next = JSON.stringify([state.duos, view?.tasks.map(t => state.tasks.find(x => x.id === t.id)?.updated)]); if (next === marks) return; marks = next; load().catch(() => {}); },
