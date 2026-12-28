@@ -11,7 +11,7 @@ vec3 body(vec3 p){p.y-=.018*sin(T*1.6);p.xz*=r(Y);return p;}
 vec3 head(vec3 p){p.y-=.38;p.xy*=r(.03*sin(T*.7)+.10*E);p.xz*=r(L.x*.6);p.yz*=r(L.y*.3+N*.15+W*.03*sin(T*2.));p.y-=.365;return p/1.2;}
 float side(vec2 p,vec2 a,vec2 b){vec2 e=normalize(b-a);return dot(p-a,vec2(e.y,-e.x));}
 vec2 u(vec2 a,vec2 b){return a.x<b.x?a:b;}
-// 1 rote Haut, 2 Horn, 3 Flughaut, 4 Kralle
+// 1 rote Haut, 1.4 Flügelknochen, 2 Horn, 3 Flughaut, 4 Kralle
 // Weit weg genügt eine Hüllkugel. Das spart der Grafikkarte den grössten Teil der Arbeit.
 vec2 map(vec3 q){vec3 p=body(q),h=head(p),a=vec3(abs(p.x),p.yz),g=vec3(sqrt(h.x*h.x+.0004),h.yz);float s=sign(p.x),f0;vec2 d=vec2(9.,0.);
  // Kopf
@@ -52,7 +52,7 @@ vec2 map(vec3 q){vec3 p=body(q),h=head(p),a=vec3(abs(p.x),p.yz),g=vec3(sqrt(h.x*
  float wi=max(max(side(w.xy,A,B)*-1.,side(w.xy,B,t1)*-1.),max(side(w.xy,t1,t2)*-1.,max(side(w.xy,t2,t3)*-1.,side(w.xy,t3,A)*-1.)));
  wi=max(wi,.145-length(w.xy-vec2(.885,.155)));wi=max(wi,.165-length(w.xy-vec2(.625,-.155)));wi=max(wi,.20-length(w.xy-vec2(.20,-.215)));
  float bu=.05*w.x*w.x;wi=max(wi,abs(w.z+bu)-.007);d=u(d,vec2(wi*.7,3.));vec3 wb=vec3(w.xy,w.z+bu);
- float kn=min(cap(wb,vec3(A,0.),vec3(B,0.),.038,.026),min(cap(wb,vec3(B,0.),vec3(t1,0.),.023,.005),min(cap(wb,vec3(B,0.),vec3(t2,0.),.020,.005),cap(wb,vec3(B,0.),vec3(t3,0.),.019,.005))));d=u(d,vec2(kn*.9,1.));
+ float kn=min(cap(wb,vec3(A,0.),vec3(B,0.),.038,.026),min(cap(wb,vec3(B,0.),vec3(t1,0.),.023,.005),min(cap(wb,vec3(B,0.),vec3(t2,0.),.020,.005),cap(wb,vec3(B,0.),vec3(t3,0.),.019,.005))));d=u(d,vec2(kn*.9,1.4));
  d=u(d,vec2(cap(wb,vec3(B,0.),vec3(B+vec2(-.015,.085),.01),.024,.003)*.9,4.));
  }
  return d;}
@@ -93,7 +93,7 @@ void main(){vec2 v=(gl_FragCoord.xy*2.-R)/min(R.y,R.x*1.12);vec3 o=vec3(0.,.1,6.
  for(int i=0;i<100;i++){vec2 h=map(o+d*t);if(h.x<.0007){m=h.y;break;}float k=h.x/(t*px);if(k<near){near=k;nt=t;nm=h.y;}t+=h.x*.88;if(t>7.2)break;}
  if(m<.5){if(near>1.){gl_FragColor=vec4(min(fk,1.),fa);return;}m=nm;t=nt;al=1.-near;}
  vec3 p=o+d*t,n=nor(p,.0012),b=body(p),h=head(b);float x=px*t*.8;
- bool hd=h.y>-.275&&abs(h.x)<.37&&(h.z>-.10||h.y>.02)&&(h.y>-.21||length(h.xz)>.145);
+ bool hd=m<1.2&&h.y>-.275&&abs(h.x)<.37&&(h.z>-.10||h.y>.02)&&(h.y>-.21||length(h.xz)>.145);
  vec3 key=normalize(vec3(-.55,.7,.80)),rim=normalize(vec3(.95,.3,-.4)),rl=normalize(vec3(-.9,.35,-.55));
  // Schuppen als feines Relief
  float se=0.,sv=0.;if(m<1.5){vec2 uv=hd?vec2(atan(h.x,h.z+.1)*8.5,h.y*27.):vec2(atan(b.x,b.z)*8.,b.y*24.);vec2 sc=scale(uv);
@@ -111,7 +111,7 @@ void main(){vec2 v=(gl_FragCoord.xy*2.-R)/min(R.y,R.x*1.12);vec3 o=vec3(0.,.1,6.
    k=mix(k,vec3(1.,.30,.22),.5*exp(-dot(vec2(abs(h.x)-.235,h.y+.075)*vec2(13.,18.),vec2(abs(h.x)-.235,h.y+.075)*vec2(13.,18.))));if(h.z>.02)face(h,x,k,glow,g);}
   else if(b.z>.0&&abs(b.x)<.3&&b.y<.5){float bw=.155+.05*st(.3,-.2,b.y),bm=st(bw+.006,bw-.006,abs(b.x))*st(.0,.05,b.z),gr=abs(fract(b.y*10.5+.9*b.x*b.x*10.)-.5);vec3 bc=vec3(1.,.66,.34)*mix(.62,1.,st(.5,.40,gr));k=mix(k,bc,bm);}
   c=k*lit+(gs*sh*.42+env(e)*(.05+.50*f)*ao)*(1.-g*.8);c+=k*vec3(1.,.25,.12)*.16*pow(1.-nv,2.)*ao;if(g>.0)c=mix(c,k*mix(vec3(1.),lit,.35)+env(e)*.05,g);c+=glow;}
- else if(m<2.5){float y=hd?length(h-vec3(.0,.2,-.05)):.3;vec3 k=mix(vec3(.42,.12,.06),vec3(1.,.76,.40),st(.14,.42,y));c=k*lit+(gs*.5*sh+env(e)*(.06+.5*f))*ao;}
+ else if(m<2.5){float y=b.y>.5?length(h-vec3(.0,.2,-.05)):.3;vec3 k=mix(vec3(.42,.12,.06),vec3(1.,.76,.40),st(.14,.42,y));c=k*lit+(gs*.5*sh+env(e)*(.06+.5*f))*ao;}
  else if(m<3.5){float bk=max(dot(-n,key),0.);vec3 wq=vec3(abs(b.x)-.52,b.y-.70,0.);float wl=length(wq.xy),wn=n1(atan(wq.y,wq.x)*26.+3.*wl);vec3 k=mix(vec3(.62,.035,.03),vec3(1.,.40,.10),st(.06,.55,wl+.10*wn));k*=.82+.30*wn;c=k*lit*.85+vec3(1.,.36,.10)*(.16+.30*bk)+(gs*.25*sh+env(e)*(.03+.4*f))*ao;}
  else c=vec3(.98,.88,.72)*lit+(gs*.6*sh+env(e)*(.07+.5*f))*ao;
  c=c*(1.+c*.12)/(1.+c*.42);c=pow(clamp(c,0.,1.),vec3(.4545*1.14));
