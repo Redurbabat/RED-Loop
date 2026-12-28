@@ -363,6 +363,16 @@ Beim ersten Start führt ein Fenster in vier Schritten durch Grundlagen, KIs und
 - **Eigene Rollen** (Agenten): Du schreibst, worauf geachtet werden soll. Die Rolle liest jede Änderung, Mängel werden behoben.
 - **Schätzung:** Solange es zu wenige gleiche Aufträge gibt, zählt RED Loop die bisherigen Zeiten der einzelnen Schritte zusammen.
 
+### Bessere Arbeit
+
+- **Welche KI kann hier was?** (Projekte): pro Art der Arbeit, wie gut jede KI in genau diesem Projekt war, gemessen an deinen Freigaben. Ein Urteil gibt es erst ab drei Aufträgen von zwei KIs.
+- **Häufige Fehler:** Macht eine KI denselben Fehler in 60 Tagen mindestens zweimal, sagt RED Loop es ihr vor der nächsten Arbeit. Die Liste steht im Projekt und beim KI-Zeugnis.
+- **Klickbarer Entwurf** (Art «Klickbarer Entwurf»): eine einzelne Seite zum Ausprobieren, bevor die App geändert wird. Sie läuft abgeschottet, ohne Internet und ohne Zugriff auf RED Loop. «So bauen» macht daraus einen Auftrag mit dem Entwurf als Vorlage.
+- **Nur einen Teil annehmen** (Änderungen, «Stellen auswählen»): Häkchen weg, wo etwas nicht mitkommen soll. Der Rest wird nochmals getestet und wartet wieder auf deine Freigabe.
+- **Nach der Arbeit** schaut RED Loop ohne KI nach, was durch die Änderung nicht mehr gebraucht wird und welche Wörter in der Anleitung stehen, die es im Code nicht mehr gibt. Mit «Anleitung bei jeder Änderung nachführen» geschieht das von selbst.
+- **Tempo:** Ladezeit vorher und nachher bei jeder Freigabe, dazu der Verlauf im Projekt. Kleine Unterschiede sind Zufall und zählen nicht.
+- **Für blinde Menschen prüfen** (Code-Qualität): Vorlesehilfe und Tastatur, dazu Sprache, Bildbeschreibungen, Vergrössern und Fehler an Feldern. Das ersetzt keinen Test mit Menschen, die eine Vorlesehilfe benutzen.
+
 ## Apps durchklicken
 
 **Web-Apps:** RED Loop öffnet jede Seite, füllt Felder aus, drückt Knöpfe und schickt harmlose Formulare ab. An fremde Server sendet es dabei nichts.

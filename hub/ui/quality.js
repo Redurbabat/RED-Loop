@@ -26,7 +26,7 @@ export function qualityBlock({h, api, act, toast, openFile, showTask, ago}, id, 
       (d.breaks.length > 0 || d.circles.length > 0) && part('Aufbau', d.breaks.length + d.circles.length, 'Verbindungen, die eine Regel verbietet, und Dateien, die sich im Kreis brauchen.', [...d.breaks.map(b => li(h('strong', {}, 'Gegen die Regel'), open(b.from), h('span', {}, `benutzt ${b.to}`))), ...d.circles.map(c => li(h('strong', {}, 'Kreis'), h('span', {}, c.map(base).join(' → '))))]),
       d.links.length > 0 && h('details', {}, h('summary', {}, 'Verbindungsnetz'), linkGraph({h, openFile: f => openFile(id, f)}, d))].filter(Boolean));
   }
-  return block('Code-Qualität', 'Doppeltes, Kompliziertes, Unbenutztes und wie die Dateien zusammenhängen. Das braucht keine KI.', h('div', {className: 'row'}, h('button', {type: 'button', onclick: act(async () => draw(await api('GET', `projects/${id}/quality`)))}, 'Code prüfen'), h('button', {type: 'button', onclick: start('measure')}, 'Testabdeckung messen'), h('button', {type: 'button', onclick: start('leak')}, 'Speicherlecks suchen')), box);
+  return block('Code-Qualität', 'Doppeltes, Kompliziertes, Unbenutztes und wie die Dateien zusammenhängen. Das braucht keine KI.', h('div', {className: 'row'}, h('button', {type: 'button', onclick: act(async () => draw(await api('GET', `projects/${id}/quality`)))}, 'Code prüfen'), h('button', {type: 'button', onclick: start('measure')}, 'Testabdeckung messen'), h('button', {type: 'button', onclick: start('leak')}, 'Speicherlecks suchen'), h('button', {type: 'button', onclick: start('tough', 'Für blinde Menschen: Mit Vorlesehilfe, Nur mit der Tastatur')}, 'Für blinde Menschen prüfen')), box);
 }
 
 /** Die Note des Projekts mit Gründen. Fehlt etwas, steht das da, statt es zu raten. */

@@ -63,7 +63,7 @@ export async function licensesOf(folder) {
 }
 
 // ---------------------------------------------------------------- Geräte
-export const GUEST_PATHS = /^\/api\/(?:boot|events|stand|stats|estimate|health|board|calendar|insight|report|admin|export\.csv|tasks\/(?:find|archive|[0-9a-f]{10}(?:\/(?:shot|file))?)|boards\/[0-9a-f]{8}\/replay|projects\/[0-9a-f]{8}\/(?:status|city|quality)|uploads\/[\w.]+)$/;
+export const GUEST_PATHS = /^\/api\/(?:boot|events|stand|stats|estimate|health|board|calendar|insight|report|admin|export\.csv|tasks\/(?:find|archive|[0-9a-f]{10}(?:\/(?:shot|file|entwurf))?)|boards\/[0-9a-f]{8}\/replay|projects\/[0-9a-f]{8}\/(?:status|city|quality)|uploads\/[\w.]+)$/;
 /** Was ein Mitglied im Team darf. Ansehen dürfen alle, der Rest steht hier. */
 export const TEAM = {lesen: 'Ansehen', auftrag: 'Aufträge geben', freigeben: 'Aufträge geben und freigeben'};
 const TEAM_KINDS = ['build', 'design', 'research', 'debate', 'council', 'copy'], TASK = /^\/api\/tasks\/([0-9a-f]{10})\/(change|answer|approve|discard)$/;

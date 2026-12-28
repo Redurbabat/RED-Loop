@@ -45,7 +45,7 @@ export const today = {
     let site, browser; const made = [];
     try {
       browser = await this.openChrome({signal}); site = await this.openSite(task, project, signal); const page = await browser.page({width: 1280, height: 800}); await page.looks('light', [{name: 'prefers-reduced-motion', value: 'reduce'}]).catch(() => {});
-      await page.go(site.url); const start = await page.run('location.href'), seen = new Set(), urls = []; for (const u of [start, ...await page.run(LINKS)]) { const key = u.replace(/\/?#?$/, ''); if (!seen.has(key) && !(key.includes('#') && !/#[!/]/.test(key))) { seen.add(key); urls.push(u); } }
+      const ms = await loadTime(page, site.url); if (!ms) await page.go(site.url); this.notePace(task, path.basename(stem), ms); const start = await page.run('location.href'), seen = new Set(), urls = []; for (const u of [start, ...await page.run(LINKS)]) { const key = u.replace(/\/?#?$/, ''); if (!seen.has(key) && !(key.includes('#') && !/#[!/]/.test(key))) { seen.add(key); urls.push(u); } }
       for (const [i, url] of urls.slice(0, PAGES).entries()) for (const [device, width, height, phone] of SIZES) {
         if (signal.aborted) return made; await page.size(width, height, 1, phone); await page.go(url); const file = `${stem}-${i}-${device.toLowerCase()}.png`; await writeFile(file, await page.photo(), {mode: 0o600}); made.push({name: `${placeName(url)}, ${device}`, file});
       }
