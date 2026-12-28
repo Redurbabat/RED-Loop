@@ -427,7 +427,16 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 - **Kopie:** Geredet wird in einer Kopie. Dein ursprünglicher Chat bleibt unverändert, bis du am Schluss alles übernimmst.
 - **Reden:** Du liest mit und kannst jederzeit schreiben, auch während sie arbeiten. Sie hören auf, wenn sie einig sind oder dich entscheiden lassen. Von sich aus gibt es keine Grenze, das kann viel Kontingent brauchen. Unter «Nachrichten pro KI» setzt du eine.
 - **Einig:** Einer fasst zusammen, der andere prüft es. Dann legen sie selbst los, ausser du hast das Häkchen weggenommen. Sind sie uneinig, wird nichts gebaut, bis du entschieden hast.
-- **Arbeiten:** Jeder Teil ist ein Auftrag in einer eigenen Kopie des Projekts. Der andere prüft ihn. Die Teile laufen nacheinander und bauen aufeinander auf, damit am Schluss alles zusammenpasst.
+- **Arbeiten:** Jeder Teil ist ein Auftrag in einer eigenen Kopie des Projekts. Der andere prüft ihn. Teile mit gemeinsamen Dateien laufen nacheinander. Teile, die sich nicht berühren, laufen gleichzeitig, höchstens so viele, wie du unter Einstellungen erlaubst. Am Schluss setzt RED Loop alles in einem Wegwerf-Ordner zusammen und startet die Tests. Passt etwas nicht, bessern die beiden bis zu zweimal nach.
+- **Rollen:** Beide gleich, oder einer schlägt vor und der andere sucht Fehler. Du kannst es mitten im Gespräch ändern.
+- **Dritte Stimme:** Mit dem Häkchen liest die lokale KI einmal mit, sobald beide einig sind. Hat sie einen Einwand, reden die beiden noch eine Runde. Läuft sie nicht, geht es ohne sie weiter.
+- **Verbrauch:** Oben stehen Antworten, Tokens und der ungefähre Anteil am Kontingent. Claude meldet ihn selbst, bei Codex liest RED Loop ihn aus der Datei des Chats. Läuft daneben noch etwas anderes, zählt es mit.
+- **Anhänge:** Bilder, PDF und Textdateien mit «Anhängen», durch Einfügen oder Hineinziehen, bis fünf pro Nachricht. Sie liegen neben dem Gespräch, nicht in deinem Projekt.
+- **Vorlesen:** Jede Seite hat eine eigene Stimme. Hat dein Gerät nur eine deutsche Stimme, klingt sie höher oder tiefer.
+- **Telegram:** Mit dem Häkchen kommt jede Nachricht auf dein Handy, und bei Streit entscheidest du dort mit einem Knopf. `/sag Text` schreibt beiden, `/zusammen` zeigt den Stand. Der Text geht dafür an Telegram.
+- **Warum so?:** Wichtige Entscheide bleiben mit Grund gespeichert, auch aus Beratungen. Du kannst sie durchsuchen, und neue Gespräche im selben Projekt halten sich daran.
+- **Auf dem Whiteboard:** Die Karte «Claude und ChatGPT beraten» lässt die beiden reden. Die nächste Karte arbeitet mit dem Ergebnis weiter.
+- **Alte Kopien:** Unter «Neues Gespräch» siehst du, wie viel Platz alte Kopien brauchen, und löschst sie. Gelöscht wird nur, was RED Loop selbst kopiert hat und kein offenes Gespräch mehr braucht.
 - **Ins Original:** Ein Klick bringt die fertige Arbeit in dein Projekt auf diesem Rechner und das Ergebnis in die ursprünglichen Chats. Zu GitHub geht dabei nichts. Passt etwas nicht zusammen oder hast du ungespeicherte Änderungen an denselben Dateien, bleibt dein Original, wie es ist. In einen Chat, in dem in der letzten Minute gearbeitet wurde, schreibt RED Loop nicht. Ist der Chat in einem anderen Programm noch offen, siehst du das Ergebnis dort vielleicht erst nach dem Neuöffnen.
 - **Private Projekte:** Ihre Chats sind gesperrt, auch aus Unterordnern und Worktrees, denn beide KIs laufen im Internet.
 - **Bei einem Limit** wartet das Gespräch und geht danach von selbst weiter. Das Konto wird nie gewechselt.

@@ -131,10 +131,14 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/tasks/:id/recorded': ({id}) => hub.finishRecording(id),
     'GET /api/duos': () => hub.duoList(),
     'GET /api/duos/chats': () => hub.duoChats(),
-    'POST /api/duos': ({body}) => hub.duoStart({text: body.text, project: body.project || null, claude: body.claude || null, codex: body.codex || null, max: body.max, auto: body.auto}),
+    'GET /api/duos/kopien': () => hub.duoCopies(),
+    'POST /api/duos/kopien/loeschen': ({body}) => hub.duoTidy(body.chats),
+    'GET /api/gruende': ({url}) => ({list: hub.findReasons(url.searchParams.get('q') ?? '', url.searchParams.get('project') || null)}),
+    'POST /api/gruende/loeschen': ({body}) => hub.dropReason(Number(body.at), String(body.what)),
+    'POST /api/duos': ({body}) => hub.duoStart({text: body.text, project: body.project || null, claude: body.claude || null, codex: body.codex || null, max: body.max, auto: body.auto, roles: body.roles, third: body.third, tele: body.tele, images: body.images}),
     'GET /api/duos/:id': ({id}) => hub.duoView(id),
     'POST /api/duos/:id': ({id, body}) => hub.duoSet(id, body),
-    'POST /api/duos/:id/say': ({id, body}) => hub.duoSay(id, body.text),
+    'POST /api/duos/:id/say': ({id, body}) => hub.duoSay(id, body.text, body.images),
     'POST /api/duos/:id/decide': ({id, body}) => hub.duoDecide(id, body.picks),
     'POST /api/duos/:id/stop': ({id}) => hub.duoStop(id),
     'POST /api/duos/:id/resume': ({id}) => hub.duoResume(id),
@@ -488,12 +492,14 @@ async function main() {
   if (process.env.RED_LOOP_LINK) { console.log(`http://127.0.0.1:${port}/#token=${store.config.token}`); process.exit(0); }
   await rm(path.join(home, 'mcp'), {recursive: true, force: true}); // Reste nach einem Absturz: darin stehen Schlüssel von Apps
   const telegram = createTelegram({config: store.config, api: process.env.RED_LOOP_TELEGRAM_API, log: (level, text) => hub.log(level, text), onApprove: (id, commit) => { if (store.config.passkeys.length) throw new Error(`Freigaben gehen nur im Dashboard, mit ${BIO}`); return actor.run({by: 'Telegram'}, () => hub.approve(id, commit)); }, onCommand: async text => {
+    if (/^\/(?:sag|zusammen)\b/.test(text)) { const said = await actor.run({by: 'Telegram'}, () => hub.duoTelegram(text)).catch(error => error.message); if (said) return said; }
     if (text === '/pause') { await hub.pauseAll(true); return 'Pause nach dem laufenden Schritt.'; }
     if (text === '/stopp') { const {stopped} = await actor.run({by: 'Telegram'}, () => hub.stopAll()); return stopped ? `Gestoppt: ${stopped}. Alles ist pausiert.` : 'Es lief nichts. Alles ist pausiert.'; }
     if (text === '/weiter') { await hub.pauseAll(false); return 'Es geht weiter.'; }
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
-    return 'Befehle: /status, /pause, /weiter, /stopp';
-  }});
+    return 'Befehle: /status, /pause, /weiter, /stopp, /zusammen, /sag Text';
+  }, onPick: (id, i, who) => actor.run({by: 'Telegram'}, () => hub.duoPick(id, i, who))});
+  hub.tell = (text, buttons) => telegram.send(text, buttons ? {buttons} : {});
   const phone = new Push(store, {log: (level, text) => hub.log(level, text)});
   hub.selfUrl = `http://127.0.0.1:${port}`; hub.notify = (text, options) => hub.quietly(text, options, (text, options) => { if (store.config.desktop) notifyDesktop(text); if (store.config.push.devices.length) phone.send(text, options).catch(error => hub.log('warn', `Mitteilungen: ${error.message}`)); return telegram.send(text, options); });
   const server = createServer({hub, telegram, port});

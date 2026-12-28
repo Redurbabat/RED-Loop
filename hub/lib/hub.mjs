@@ -59,6 +59,7 @@ import {everyday} from './everyday.mjs';
 import {bin} from './bin.mjs';
 import {council} from './council.mjs';
 import {duo} from './duo.mjs';
+import {duoMore} from './duomore.mjs';
 import {steady} from './steady.mjs';
 import {trial} from './trial.mjs';
 import {papers, plainText} from './papers.mjs';
@@ -88,7 +89,7 @@ const IOS_SHOT = fileURLToPath(new URL('../ios-shot.sh', import.meta.url));
 const SKILLED = ['planner', 'designer', 'developer', 'fixer', 'uicheck', 'research', 'boss', 'artist'], APPS = {planner: true, designer: true, boss: true, developer: false, research: false, artist: true}, INFORMED = ['planner', 'designer', 'developer', 'research', 'boss'];
 const MEDIA = /\.(mp4|m4v|webm|mov|mp3|m4a|wav|png|jpg|jpeg|gif|srt|vtt|pdf)$/i;
 /** Diese Arten ändern kein Projekt und warten darum nicht auf eine Freigabe. */
-export const READS = ['research', 'debate', 'council', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script', 'extra', 'phone', 'paint', 'clip', 'site', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'issues', 'web', 'mail', 'ja', 'deck', 'social', 'subs', 'voice', 'press', 'logo', 'letter', 'guide', 'help', 'replies'];
+export const READS = ['research', 'debate', 'council', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script', 'extra', 'phone', 'paint', 'clip', 'site', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'issues', 'web', 'mail', 'ja', 'zusammen', 'deck', 'social', 'subs', 'voice', 'press', 'logo', 'letter', 'guide', 'help', 'replies'];
 /** Diese Arten schlagen Aufträge vor. */
 export const PLANS = ['goal', 'reviews', 'crashes'];
 const REDO = {goal: 'split', local: 'brief', reviews: 'reviews', crashes: 'crashes'};
@@ -181,7 +182,7 @@ export class Hub extends EventEmitter {
     if (typeof text !== 'string' || !text.trim() || text.length > 20_000) throw new Error('Bitte einen Auftrag mit höchstens 20 000 Zeichen eingeben');
     if (!Array.isArray(images) || images.length > 5) throw new Error('Höchstens 5 Anhänge pro Auftrag');
     for (const name of images) await this.upload(name);
-    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'council', 'walk', 'release', 'style', 'bisect', 'script', 'extra', 'reviews', 'crashes', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'subs', 'voice', 'logo', 'guide', 'replies', 'issues', 'merge', 'web', 'mail', 'ja'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
+    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'council', 'walk', 'release', 'style', 'bisect', 'script', 'extra', 'reviews', 'crashes', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'subs', 'voice', 'logo', 'guide', 'replies', 'issues', 'merge', 'web', 'mail', 'ja', 'zusammen'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
     const make = extra => {
       const id = randomBytes(5).toString('hex'), clean = text.trim();
       const task = {id, title: shorten(clean.split('\n')[0]), text: clean, project, kind, night: Boolean(night), high: Boolean(high), source, images: [...images], ...(images.length ? {fileNames: this.namesOf(images)} : {}), after, schedule, skills, apps: [...apps], inputs: [...inputs], ...(engines ? {engines} : {}), status: 'wartet', step: 0, steps: [...this.ownSteps(kind, KINDS[kind].steps)],
@@ -215,6 +216,7 @@ export class Hub extends EventEmitter {
     const j = this.judge(task); if (j.wait) return j.wait.replace(/«(.*)»/, (_, x) => `«${shorten(x)}»`);
     const before = task.after && this.state.tasks.find(t => t.id === task.after);
     if (before && !['freigabe', 'fertig'].includes(before.status)) return OPEN.includes(before.status) ? `Nach «${shorten(before.title)}»` : `«${shorten(before.title)}» ist nicht fertig`;
+    for (const id of task.join ?? []) { const t = this.state.tasks.find(x => x.id === id); if (t && !['freigabe', 'fertig'].includes(t.status)) return OPEN.includes(t.status) ? `Nach «${shorten(t.title)}»` : `«${shorten(t.title)}» ist nicht fertig`; }
     if (task.night && this.config.night.enabled && !inNight(this.config.night, this.now())) return `Startet um ${this.config.night.start}`;
     return null;
   }
@@ -226,8 +228,9 @@ export class Hub extends EventEmitter {
     // Die lokale KI hat eine eigene Spur: sie braucht lange und soll die anderen nicht aufhalten.
     for (const local of [false, true]) while (!this.state.paused) {
       const lane = [...this.running.values()].filter(r => (r.task.kind === 'local') === local); if (lane.length >= (local ? 1 : this.lanes())) break;
-      const taken = new Set(lane.map(r => r.task.project));
-      const next = this.state.tasks.filter(t => t.status === 'wartet' && (t.kind === 'local') === local && !this.running.has(t.id) && !taken.has(t.project) && !this.waitReason(t)).sort((a, b) => b.high - a.high || this.sortKey(a) - this.sortKey(b))[0];
+      // Teile desselben Gesprächs, die keine Datei gemeinsam haben, dürfen gleichzeitig laufen.
+      const free = t => lane.every(r => r.task.project !== t.project || (t.duo && r.task.duo === t.duo && r.task.lane !== t.lane));
+      const next = this.state.tasks.filter(t => t.status === 'wartet' && (t.kind === 'local') === local && !this.running.has(t.id) && free(t) && !this.waitReason(t)).sort((a, b) => b.high - a.high || this.sortKey(a) - this.sortKey(b))[0];
       if (!next) break;
       const entry = {task: next, abort: new AbortController(), role: null, engine: null}; this.running.set(next.id, entry); entry.done = this.work(next, entry);
     }
@@ -270,7 +273,7 @@ export class Hub extends EventEmitter {
       this.saved = today; await this.dropOldPackages();
       if (!(await this.store.listBackups()).includes(today)) await this.store.backup(today).then(() => this.log('info', 'Tägliche Sicherung erstellt'), error => this.log('error', `Sicherung fehlgeschlagen: ${error.message}`));
       if (this.config.homeBackup && !(this.state.homeSaved && dayName(new Date(this.state.homeSaved)) === today)) await this.homeSave().then(() => this.log('info', 'Sicherung liegt auch auf Red Home'), error => this.log('warn', `Sicherung auf Red Home: ${error.message}`));
-      const folder = path.join(this.store.home, 'uploads'), used = new Set([...this.state.tasks.flatMap(t => t.images ?? []), ...this.boardImages()]);
+      const folder = path.join(this.store.home, 'uploads'), used = new Set([...this.state.tasks.flatMap(t => t.images ?? []), ...this.boardImages(), ...this.duoRefs()]);
       for (const name of await readdir(folder).catch(() => [])) if (!used.has(name) && now - (await stat(path.join(folder, name))).mtimeMs > 86_400_000) await this.dropUpload(name);
     }
     await this.everydayClock().catch(error => this.log('warn', `Alltag: ${error.message}`));
@@ -598,7 +601,7 @@ export class Hub extends EventEmitter {
         await repo.removeWorktree(project.path, folder, null);
         if (project.managed) { const pull = await run('git', ['pull', '--ff-only', '--quiet'], {cwd: project.path, timeout: 300_000, env: {...process.env, GIT_TERMINAL_PROMPT: '0'}}); if (pull.code !== 0) task.notes.push('Der neueste Stand von GitHub liess sich nicht laden'); }
         const before = task.after && this.state.tasks.find(t => t.id === task.after);
-        Object.assign(task, await repo.addWorktree(project.path, folder, branch, before?.commit ?? task.start ?? 'HEAD'), {worktree: folder}); if (task.partnerRef) { await run('git', ['update-ref', '-d', task.partnerRef], {cwd: project.path}); delete task.partnerRef; } await this.changed();
+        Object.assign(task, await repo.addWorktree(project.path, folder, branch, before?.commit ?? task.start ?? 'HEAD'), {worktree: folder}); if (task.partnerRef) { await run('git', ['update-ref', '-d', task.partnerRef], {cwd: project.path}); delete task.partnerRef; } if (task.join?.length) await this.joinLanes(task); await this.changed();
       }
       if (project.setup && this.may(task, 'run') && !['research', 'debate', 'council', 'learn', 'goal', 'image'].includes(task.kind) && await this.takePackages(task, project)) { /* Pakete liegen schon da */ }
       else if (project.setup && this.may(task, 'run') && !['research', 'debate', 'council', 'learn', 'goal', 'image'].includes(task.kind)) {
@@ -650,7 +653,7 @@ export class Hub extends EventEmitter {
       if (may.split && tooBig(answer.text)) { Object.assign(task, {wasKind: task.kind, kind: 'goal'}); task.steps.splice(task.step + 1, Infinity, 'split', 'report'); task.notes.push('Der Auftrag ist gross, darum ist er in kleine Teile aufgeteilt'); this.log('info', 'Der Auftrag ist gross und wird aufgeteilt', task); return null; }
     }
     const sure = ['develop', 'fix'].includes(step) && readSure(answer.text); if (sure) { answer.text = sure.text || answer.text; task.sure = {level: sure.level, why: sure.why}; } else if (step === 'develop') task.sure = null;
-    task.out[step] = answer.text; if (step === 'gaps') task.out.plan = answer.text; if (['decide', 'learn'].includes(step)) task.out.research = answer.text;
+    task.out[step] = answer.text; if (step === 'gaps') task.out.plan = answer.text; if (['decide', 'learn'].includes(step)) task.out.research = answer.text; if (step === 'decide') this.reasonOf(task);
     if (step === 'brief') {
       const jobs = parseJobs(answer.text); if (!jobs) throw new Error('Der Chef hat keine lesbaren Aufgaben geschrieben');
       if (!jobs.length) { if (task.commit === null && !task.feedback.length) { task.out.research = answer.text.replace(/\[\s*\]/, '').trim() || 'Es gibt nichts zu tun.'; return {status: 'fertig'}; } throw new Error('Der Chef sieht nichts zu ändern'); }
@@ -829,6 +832,6 @@ export class Hub extends EventEmitter {
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, second, brief, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo), work: (history ?? []).reduce((n, x) => n + (x.engine ? x.ms : 0), 0), ...(t.status === 'fehler' ? {plain: plainError(t.error)} : {})}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, duo, steady, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, duo, duoMore, steady, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';
