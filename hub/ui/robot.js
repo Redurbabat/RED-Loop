@@ -66,7 +66,7 @@ function makeRobot(box, done) {
   /** Ruft `then` mit dem Grund auf, wenn es nicht geht, sonst mit einem leeren Text. */
   const build = then => {
     const program = gl.createProgram(), shaders = [];
-    for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(program, s); shaders.push(s); }
+    for (const [type, source] of [[gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(type); if (!s || !program) return then('Kontext verloren'); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(program, s); shaders.push(s); }
     gl.bindAttribLocation(program, 0, 'a'); gl.linkProgram(program); const wait = () => { if (quietly && !gl.isContextLost() && !gl.getProgramParameter(program, quietly.COMPLETION_STATUS_KHR)) setTimeout(wait, 60); else then(finish(program, shaders)); }; wait();
   };
   const finish = (program, shaders) => {
