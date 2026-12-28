@@ -1,7 +1,8 @@
 /** iPhone in den Einstellungen: Mitteilungen, Kurzbefehle mit Siri, Widget und der Knopf für Red Home. */
+import {fold} from './falten.js';
 const bytes = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 export function createPhone(root, {h, api, act, toast, confirmed}) {
-  const push = h('div', {className: 'stack'}), keys = h('div', {className: 'stack'}), link = h('div', {className: 'stack'}), part = (title, note, box) => h('section', {className: 'check-setup stack'}, h('div', {}, h('h2', {}, title), h('p', {className: 'hint'}, note)), box);
+  const push = h('div', {className: 'stack'}), keys = h('div', {className: 'stack'}), link = h('div', {className: 'stack'}), part = (title, note, box) => fold(h('section', {className: 'check-setup stack'}, h('div', {}, h('h2', {}, title), h('p', {className: 'hint'}, note)), box));
   root.replaceChildren(part('Mitteilungen aufs iPhone', 'Wenn etwas auf deine Freigabe wartet, fertig ist oder scheitert. Der Text ist bis zu deinem Gerät verschlüsselt.', push), part('Siri, Kurzbefehle und Widget', 'Aufträge sprechen, den Stand hören und auf dem Home-Bildschirm sehen. Freigeben kann man damit nicht.', keys), part('Knopf für Red Home', 'Ein Link, der RED Loop mit einem vorbereiteten Auftrag öffnet. Losschicken musst du selbst.', link));
   const copy = (text, done) => act(async () => { await navigator.clipboard.writeText(text); toast(done ?? 'Kopiert'); }), line = (label, text) => h('div', {}, h('p', {className: 'hint'}, label), h('div', {className: 'command'}, h('code', {tabIndex: 0}, text), h('button', {'aria-label': `${label} kopieren`, onclick: copy(text)}, 'Kopieren')));
   const phone = /iPhone|iPad/.test(navigator.userAgent), installed = navigator.standalone === true || matchMedia('(display-mode:standalone)').matches, can = 'serviceWorker' in navigator && 'PushManager' in globalThis && isSecureContext;

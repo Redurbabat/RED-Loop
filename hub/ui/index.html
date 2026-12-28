@@ -155,7 +155,7 @@
   <div class="split">
     <div>
       <ul id="projects" class="tasks"></ul>
-      <form id="new-project" class="stack">
+      <form id="new-project" class="fold-list">
         <h2>Projekt hinzufügen</h2>
         <label>Ordner auf diesem Rechner<input name="path" required list="found" placeholder="/Users/name/Developer/MeineApp" autocomplete="off" spellcheck="false"></label>
         <datalist id="found"></datalist>
@@ -170,9 +170,12 @@
 
 <main id="einstellungen" class="page narrow" hidden>
   <h1>Einstellungen</h1>
+  <div class="jump" role="group" aria-label="Springen zu"><button type="button" data-to="set-work">Arbeit</button><button type="button" data-to="set-here">Rechner</button><button type="button" data-to="set-link">Verbinden</button><button type="button" data-to="set-safe">Sicherheit</button></div>
   <section class="check-setup"><div class="head"><div><h2>Einrichtungs-Check</h2><p class="hint" id="check-note">Prüft alle Programme, Anmeldungen und Projekte.</p></div><div class="row"><button id="guide">Schritt für Schritt</button><button id="check">Alles prüfen</button></div></div><ul id="check-list"></ul></section>
-  <section class="check-setup stack"><div><h2>Aussehen</h2><p class="hint">Gilt sofort und nur auf diesem Gerät.</p></div><div id="look" class="stack"></div></section>
-  <form id="settings" class="stack">
+  <div class="fold-list"><section class="check-setup stack"><div><h2>Aussehen</h2><p class="hint">Gilt sofort und nur auf diesem Gerät.</p></div><div id="look" class="stack"></div></section></div>
+  <h2 class="group" id="set-work">Arbeit</h2>
+  <form id="settings">
+    <div class="fold-list">
     <fieldset><legend>Nachtlauf</legend>
       <label class="check"><input type="checkbox" name="nightEnabled"><span>Aufträge mit «Erst nachts» nur in dieser Zeit ausführen</span></label>
       <div class="row"><label>Von<input type="time" name="start" required></label><label>Bis<input type="time" name="end" required></label></div>
@@ -232,22 +235,32 @@
       <label>Private Adresse dieses Rechners<input name="remoteHost" placeholder="macbook.beispiel.ts.net" spellcheck="false" autocapitalize="none"></label>
       <p class="hint">Für das iPhone und den zweiten Rechner, über einen privaten Tunnel wie Tailscale. Anleitung in docs/mac-hub.md.</p>
     </fieldset>
-    <button class="primary">Speichern</button>
+    </div>
+    <div class="row save-row"><button class="primary">Speichern</button><span class="unsaved">Noch nicht gespeichert</span></div>
   </form>
+  <h2 class="group" id="set-here">Dieser Rechner</h2>
+  <div class="fold-list">
+  <section class="check-setup stack"><h2>Update</h2><div id="about" class="stack"></div></section>
   <section class="check-setup"><div class="head"><div><h2>Sicherung</h2><p class="hint">Jeden Tag eine Kopie von Aufträgen, Auswertung und Einstellungen, 14 Tage lang. Sie liegt auf diesem Rechner.</p></div><div class="row"><button id="backup-probe">Zurückspielen proben</button><button id="backup">Jetzt sichern</button></div></div><p class="hint" id="backup-note" role="status" hidden></p><ul id="backups" class="plain"></ul></section>
   <section class="check-setup"><h2>Papierkorb</h2><p class="hint">Gelöschte Vorlagen, Rollen, Zeitpläne, Tafeln, Projekte, Erinnerungen und Chats. Nach 30 Tagen sind sie ganz weg.</p><ul id="bin" class="plain glance"></ul></section>
   <section class="check-setup stack"><div class="head"><div><h2>Speicherplatz</h2><p class="hint" id="clutter-note">Findet alte Arbeitsordner, Bilder und gemerkte Pakete, die niemand mehr braucht.</p></div><button id="clutter">Nachsehen</button></div><ul id="clutter-list" class="plain" hidden></ul></section>
   <section class="check-setup"><div class="head"><div><h2>Fehler melden</h2><p class="hint">Sammelt Version, System und die letzten Meldungen. Namen, Pfade, Adressen und Schlüssel werden entfernt. Gesendet wird nichts.</p></div><button id="report">Bericht erstellen</button></div></section>
-  <section class="check-setup stack" id="real-test"></section>
-  <section class="check-setup stack" id="self-test"></section>
+  <section class="check-setup stack"><h2>Alles echt testen</h2><div id="real-test" class="stack"></div></section>
+  <section class="check-setup stack"><h2>Selbsttest</h2><div id="self-test" class="stack"></div></section>
+  </div>
+  <h2 class="group" id="set-link">Verbinden</h2>
+  <div class="fold-list">
   <section class="check-setup stack" data-adv><div><h2>Zweiter Rechner</h2><p class="hint">Mac und Windows arbeiten zusammen: Stand in einem Dashboard, Aufträge dorthin schicken, iPhone-Bilder vom Mac.</p></div><div id="partner" class="stack"></div></section>
-  <section class="check-setup stack"><h2>Update</h2><div id="about" class="stack"></div></section>
   <section class="check-setup stack"><div><h2>Von unterwegs</h2><p class="hint">Öffnet RED Loop über Cloudflare auf deinem Handy, auch ausser Haus.</p></div><div id="away" class="stack"></div></section>
   <div id="phone"></div>
   <section class="check-setup stack" data-adv><div><h2>Apple-Konto</h2><p class="hint">Für Abstürze aus TestFlight und die Live-Anzeige auf dem Sperrbildschirm. Beides ist freiwillig.</p></div><div id="apple" class="stack"></div></section>
-  <section id="privacy" class="check-setup stack"></section>
-  <div id="shield" class="stack-lg"></div>
+  </div>
+  <h2 class="group" id="set-safe">Sicherheit</h2>
+  <div class="fold-list">
+  <section class="check-setup stack"><h2>Private Angaben</h2><div id="privacy" class="stack"></div></section>
+  <div id="shield"></div>
   <div id="safety"></div>
+  </div>
 </main>
 
 <dialog id="detail" aria-labelledby="detail-title"></dialog>

@@ -1,4 +1,5 @@
 /** Sicherheit in den Einstellungen: Face ID, Sicherung auf Red Home, Protokoll. Dazu die Bestätigung bei jeder Freigabe. */
+import {fold, state} from './falten.js';
 const pack = data => btoa(String.fromCharCode(...new Uint8Array(data))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), unpack = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const refused = error => { throw new Error(error.name === 'NotAllowedError' ? 'Nicht bestätigt' : error.name === 'InvalidStateError' ? 'Dieses Gerät ist schon eingerichtet' : error.message); };
 /** Fragt das Gerät nach Face ID oder Touch ID. Ohne eingerichtetes Gerät ist nichts zu tun. */
@@ -8,11 +9,11 @@ export async function prove(api, boot, purpose) {
   return {id: got.id, clientData: pack(got.response.clientDataJSON), authData: pack(got.response.authenticatorData), signature: pack(got.response.signature)};
 }
 export function createSafety(root, {h, api, act, toast, asked, ago, now}) {
-  const keys = h('div', {className: 'stack'}), home = h('div', {className: 'stack'}), log = h('div', {className: 'stack'}), part = (title, note, box) => h('section', {className: 'check-setup stack'}, h('div', {}, h('h2', {}, title), h('p', {className: 'hint'}, note)), box);
+  const keys = h('div', {className: 'stack'}), home = h('div', {className: 'stack'}), log = h('div', {className: 'stack'}), part = (title, note, box) => fold(h('section', {className: 'check-setup stack'}, h('div', {}, h('h2', {}, title), h('p', {className: 'hint'}, note)), box));
   root.replaceChildren(part(now().boot.settings.win ? 'Windows Hello und Face ID' : 'Face ID und Touch ID', 'Ist ein Gerät eingerichtet, geht ohne deinen Finger oder dein Gesicht keine Freigabe mehr hinaus. Freigeben über Telegram ist dann aus.', keys), part('Sicherung auf Red Home', 'Jeden Tag eine verschlüsselte Kopie auf deinen Server, sieben Tage lang. Der Server kann sie nicht lesen.', home), part('Protokoll', 'Wer wann was freigegeben, verworfen oder umgestellt hat. Es lässt sich nicht unbemerkt ändern.', log));
   const setCount = n => { now().boot.settings.passkeys = n; }, token = text => asked(text, 'Weiter', {label: 'Zugangsschlüssel aus dem Terminal-Fenster', type: 'password', required: true});
   async function drawKeys() {
-    const s = await api('GET', 'passkeys'), can = globalThis.PublicKeyCredential && isSecureContext && s.host !== '127.0.0.1'; setCount(s.list.length);
+    const s = await api('GET', 'passkeys'), can = globalThis.PublicKeyCredential && isSecureContext && s.host !== '127.0.0.1'; setCount(s.list.length); state(keys, s.list.length ? 'Eingerichtet' : 'Aus');
     const add = act(async () => {
       let secret; if (s.list.length) { const a = await token('Ein weiteres Gerät hinzufügen. Den Schlüssel findest du im Link, den RED Loop beim Start zeigt.'); if (!a) return; secret = a.text; }
       const {challenge, host, ids} = await api('POST', 'passkeys/challenge', {purpose: 'neu'}), name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows' : 'Dieses Gerät';
@@ -27,12 +28,14 @@ export function createSafety(root, {h, api, act, toast, asked, ago, now}) {
     let s; try { s = await api('GET', 'home/backups'); } catch (error) { return home.replaceChildren(h('p', {className: 'hint'}, error.message), /verbinden/.test(error.message) ? h('div', {className: 'row'}, h('a', {className: 'button', href: '#verbindungen'}, 'Red Home verbinden')) : ''); }
     const save = show => act(async () => { const r = await api('POST', 'home/backups', {on: true, show}); await drawHome(); if (r.key) await showKey(r.key); else toast('Auf Red Home gesichert'); });
     const load = day => act(async () => { const a = await asked('Diese Sicherung herunterladen? Sie erscheint danach oben in der Liste der Sicherungen und ändert noch nichts.', 'Herunterladen', {label: 'Wiederherstellungs-Schlüssel, leer lassen für den Schlüssel dieses Rechners', type: 'text'}); if (!a) return; await api('POST', 'home/backups/load', {day, key: a.text}); toast('Geladen. Oben in der Liste kannst du sie zurückholen'); document.dispatchEvent(new CustomEvent('sicherungen')); });
+    state(home, s.probe && !s.probe.ok ? 'Probe gescheitert' : s.on ? 'Ein' : 'Aus', s.probe && !s.probe.ok ? 'bad' : '');
     home.replaceChildren(h('p', {className: 'lamp', 'data-t': s.on ? 'ok' : 'none'}, s.on ? `Ein, zuletzt ${s.last ? ago(s.last) : 'noch nie'}` : 'Aus'), s.probe ? h('p', {className: 'lamp', 'data-t': s.probe.ok ? 'ok' : 'bad'}, `Zurückholen probiert ${ago(s.probe.at)}: ${s.probe.text}`) : '', ...(s.list.length ? [h('ul', {className: 'plain'}, s.list.map(x => h('li', {}, h('span', {}, `${new Date(x.at).toLocaleDateString('de-CH', {weekday: 'long', day: 'numeric', month: 'long'})}, ${x.size > 1e6 ? `${(x.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(x.size / 1000))} kB`}`), h('button', {onclick: load(x.day)}, 'Laden'))))] : []),
       h('div', {className: 'row'}, h('button', {onclick: save(false)}, s.on ? 'Jetzt sichern' : 'Einschalten und sichern'), ...(s.on ? [h('button', {onclick: act(async () => { toast('Holt die Sicherung zur Probe'); try { await api('POST', 'home/probe', {}); } finally { await drawHome(); } })}, 'Zurückholen probieren'), h('button', {onclick: save(true)}, 'Schlüssel zeigen'), h('button', {onclick: act(async () => { await api('POST', 'home/backups', {on: false}); await drawHome(); })}, 'Ausschalten')] : [])));
   }
   let all = false;
   async function drawLog() {
     const {list, whole, count} = await api('GET', 'protocol'), day = at => new Date(at).toLocaleDateString('de-CH', {weekday: 'long', day: 'numeric', month: 'long'}); let last = '';
+    state(log, whole ? '' : 'Achtung', 'bad');
     log.replaceChildren(...[!whole && h('p', {className: 'problem'}, 'Achtung: Eine Zeile dieses Protokolls wurde nachträglich geändert oder entfernt.'), list.length ? h('ol', {className: 'protocol'}, list.slice(0, all ? 300 : 12).flatMap(e => [day(e.at) !== last && h('li', {className: 'day'}, last = day(e.at)), h('li', {}, h('time', {}, new Date(e.at).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'})), h('div', {}, h('strong', {}, e.what), e.title && h('p', {}, `${e.title}${e.project ? `, ${e.project}` : ''}`), e.why && h('p', {}, `Grund: ${e.why}`)), h('span', {}, e.by))]).filter(Boolean)) : h('p', {className: 'hint'}, 'Noch keine Einträge.'), list.length > 12 && h('div', {className: 'row'}, h('button', {onclick: () => { all = !all; drawLog(); }}, all ? 'Weniger zeigen' : `Alle zeigen (${count > 300 ? 'letzte 300' : list.length})`))].filter(Boolean));
   }
   const failed = box => error => box.replaceChildren(h('p', {className: 'problem'}, error.message));

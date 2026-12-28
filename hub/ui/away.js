@@ -1,4 +1,5 @@
 /** Von unterwegs: Zugang über Cloudflare öffnen, QR-Code zeigen, schliessen. Ohne Dauerverbindung fragt die Seite selbst nach. */
+import {state} from './falten.js';
 import {qrPicture} from './qr.js';
 export const isFar = location.protocol === 'https:' && location.hostname.endsWith('.trycloudflare.com');
 /** Ersatz für die Dauerverbindung: Der einfache Tunnel von Cloudflare lässt sie nicht durch. Bei schwachem Netz seltener. */
@@ -23,7 +24,7 @@ export function createAway({settings, card}, {h, api, act, toast, confirmed, now
   function wait() { clearTimeout(timer); timer = setTimeout(async () => { try { ({job} = await api('GET', 'setup')); if (job?.running) wait(); else ready = null; draw(true); } catch { wait(); } }, 1500); }
   function draw(force) {
     const a = now().state.away; if (!a || now().boot.guest) { settings.closest('section').hidden = true; card.hidden = true; return; } const key = JSON.stringify(a); if (!force && key === seen) return; seen = key;
-    const until = a.until ? `Schliesst sich um ${time(a.until)} von selbst` : 'Bleibt offen, bis du schliesst'; card.hidden = a.state !== 'offen';
+    const until = a.until ? `Schliesst sich um ${time(a.until)} von selbst` : 'Bleibt offen, bis du schliesst'; card.hidden = a.state !== 'offen'; state(settings, a.state === 'offen' ? 'Offen' : 'Zu', a.state === 'offen' ? 'warn' : '');
     if (!card.hidden) card.replaceChildren(h('div', {className: 'bar'}, h('h2', {}, 'Von unterwegs'), h('span', {className: 'live'}, 'offen')), h('p', {className: 'hint'}, until), h('div', {className: 'row'}, here && h('button', {onclick: act(pair)}, 'Handy verbinden'), h('button', {onclick: close}, 'Zugang schliessen')));
     if (!here) return settings.replaceChildren(h('p', {className: 'hint'}, a.state === 'offen' ? `${until}. Öffnen und verbinden geht nur am Rechner selbst.` : 'Öffnen und verbinden geht nur am Rechner selbst.')); const typing = settings.contains(document.activeElement) && document.activeElement.type !== 'submit' && document.activeElement.tagName === 'INPUT'; if (typing && !force) return;
     if (ready === null) { ready = false; api('GET', 'away').then(r => { ready = r.ready; draw(true); }).catch(() => {}); return; }

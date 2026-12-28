@@ -229,6 +229,8 @@ Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fert
 
 **Sprache:** Unter Einstellungen, Aussehen auf «English» stellen. Übersetzt ist die Bedienung. Meldungen vom Programm und Antworten der KIs bleiben auf Deutsch.
 
+Einstellungen und Projektseite bestehen aus zugeklappten Bereichen. Rechts steht der Stand, zum Beispiel «Aus» oder «2 Probleme». Die Suche oben findet jede Einstellung beim Namen. Solange etwas nicht gespeichert ist, bleibt «Speichern» unten im Bild.
+
 Unter «Einstellungen», «Aussehen» wählst du Hell oder Dunkel, eine von fünf Farben und die Schriftgrösse. «Kompakt» zeigt mehr auf einen Blick, «Hoher Kontrast» macht Linien und Schrift kräftiger, «Einfache Ansicht» blendet Whiteboard, Agenten, Netzwerk und Protokoll aus. Alles gilt sofort und nur auf diesem Gerät. Rot für Fehler bleibt in jeder Farbe rot.
 
 Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der Einrichtung und jederzeit mit «Rundgang starten». Der Drache winkt, nickt, jubelt oder schüttelt den Kopf, wenn ein Auftrag seinen Stand ändert. Bei «weniger Bewegung» im System bleibt er ruhig.
