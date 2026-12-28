@@ -6,6 +6,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {openChrome} from '../hub/lib/chrome.mjs'; // Beide Stände werden mit derselben Browser-Steuerung fotografiert, der frühere kennt vielleicht noch nicht alles.
 import {comparePng} from '../hub/lib/pixels.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), arg = (k, d) => { const i = process.argv.indexOf(k); return i < 0 ? d : process.argv[i + 1]; };
@@ -14,7 +15,7 @@ const PAGES = ['uebersicht', 'auftraege', 'zusammen', 'whiteboard', 'projekte', 
 
 /** Ein eigener RED Loop mit festen Daten. Er fragt keine echte KI und liegt in einem Wegwerf-Ordner. */
 async function shoot(root, dir) {
-  const load = f => import(pathToFileURL(path.join(root, f)).href), {openChrome} = await load('hub/lib/chrome.mjs'), {openStore} = await load('hub/lib/store.mjs'), {Hub} = await load('hub/lib/hub.mjs'), {createServer} = await load('hub/server.mjs'), home = path.join(dir, 'daten'), repo = path.join(dir, 'Beispiel');
+  const load = f => import(pathToFileURL(path.join(root, f)).href), {openStore} = await load('hub/lib/store.mjs'), {Hub} = await load('hub/lib/hub.mjs'), {createServer} = await load('hub/server.mjs'), home = path.join(dir, 'daten'), repo = path.join(dir, 'Beispiel');
   if (!existsSync(repo)) { const git = (...a) => execFileSync('git', a, {cwd: dir, stdio: 'pipe'}); git('init', '-q', '-b', 'main', repo); await writeFile(path.join(repo, 'a.js'), 'export const a = 1;\n'); git('-C', repo, 'add', '-A'); git('-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'Start'); }
   const store = await openStore(home), hub = new Hub(store, {engine: async () => ({ok: false, error: 'Beispiel'}), probeEngine: async () => ({ready: true, note: 'Bereit'})}); hub.chatHomes = {'claude-max': home, 'claude-pro': home, codex: home}; await hub.refreshEngines(); await hub.pauseAll(true); const p = await hub.addProject({path: repo});
   const words = ['Startseite schneller machen', 'Knopf im Menü ist am Handy zu klein und schneidet den Text ab', 'Kalender bauen', 'Anmeldung prüfen', 'Farben anpassen'], states = ['freigabe', 'fehler', 'fertig', 'fertig', 'wartet']; for (const [i, text] of words.entries()) { const t = await hub.addTask({text, project: p.id}); Object.assign(t, {id: `aaaaaaaaa${i}`, status: states[i], created: AT, updated: AT, tested: i !== 1, error: i === 1 ? 'Tests nach 3 Korrekturen immer noch rot' : null}); } hub.logs.length = 0; await hub.changed(); const news = JSON.parse(await readFile(path.join(root, 'hub/neues.json'), 'utf8')).id;
