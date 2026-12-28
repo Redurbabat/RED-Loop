@@ -37,7 +37,7 @@ codex login
 - **Aufträge und Dateien:** Liste der Aufträge oder Ordnerbaum aller Projekte. Texte und Bilder öffnen sich mit einem Klick.
 - **Team:** Die Aufgabe (Bauen, Design, Recherche) bestimmt, wer führt, hilft oder wartet. Läuft ein Auftrag, zeigt es den echten Stand. Unter dem Eingabefeld stehen fertige Vorlagen.
 - **Aktivität:** Ausschläge sind echte Protokollzeilen. Ohne Arbeit ist die Linie flach.
-- **Roboter:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht.
+- **Drache:** Er folgt der Maus, lässt sich drehen und winkt, wenn er deine Freigabe braucht. Seine Augen zeigen den Stand: Türkis ist bereit, Rot arbeitet, Gelb macht Pause.
 - **Dashboard:** 3D-Netz aus KIs, Projekten und Apps, 3D-Arbeitslandschaft der letzten 14 Tage, Kontingent, Red Home und Zustand. Beides lässt sich drehen.
   - **Projekte:** Testampel, was läuft oder wartet und die letzten zwölf Ergebnisse. Probleme stehen zuerst.
   - **Zeitregler** unter der Landschaft: frühere Wochen ansehen oder abspielen.
@@ -231,7 +231,7 @@ Die Seite «Aufträge» zeigt alles in vier Listen: Offen, Wartet auf dich, Fert
 
 Unter «Einstellungen», «Aussehen» wählst du Hell oder Dunkel, eine von fünf Farben und die Schriftgrösse. «Kompakt» zeigt mehr auf einen Blick, «Hoher Kontrast» macht Linien und Schrift kräftiger, «Einfache Ansicht» blendet Whiteboard, Agenten, Netzwerk und Protokoll aus. Alles gilt sofort und nur auf diesem Gerät. Rot für Fehler bleibt in jeder Farbe rot.
 
-Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der Einrichtung und jederzeit mit «Rundgang starten». Der Roboter winkt, nickt, jubelt oder schüttelt den Kopf, wenn ein Auftrag seinen Stand ändert. Bei «weniger Bewegung» im System bleibt er ruhig.
+Der Rundgang erklärt die sechs wichtigsten Stellen. Er startet einmal nach der Einrichtung und jederzeit mit «Rundgang starten». Der Drache winkt, nickt, jubelt oder schüttelt den Kopf, wenn ein Auftrag seinen Stand ändert. Bei «weniger Bewegung» im System bleibt er ruhig.
 
 ## Kalender, Vergleich und Code-Stadt
 
