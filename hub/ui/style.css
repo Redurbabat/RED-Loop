@@ -248,8 +248,8 @@ html{scrollbar-color:color-mix(in srgb,var(--muted) 60%,transparent) transparent
 .hub{display:flex;flex-direction:column;gap:var(--s3);min-width:0;min-height:0}
 .hero{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;container:hero/size}
 .robot{position:absolute;inset:0;touch-action:pan-y;cursor:grab}.robot:active{cursor:grabbing}
-.robot canvas{position:absolute;inset:0;width:100%;height:100%;mask:linear-gradient(#000 calc(100% - 186px*var(--z,1)),transparent calc(100% - 136px*var(--z,1)))}
-.robot.flat{background:url(/icon.svg) center 24%/96px no-repeat}
+.robot canvas,.robot::before{position:absolute;inset:0;width:100%;height:100%;mask:linear-gradient(#000 calc(100% - 186px*var(--z,1)),transparent calc(100% - 136px*var(--z,1)))}
+.robot.flat::before{content:"";background:url(/robot.webp) center/contain no-repeat}
 @container hero (max-height:300px){.robot{visibility:hidden}}
 .stage{position:relative;z-index:1;pointer-events:none;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;min-width:0}
 .assistant{flex:none;width:min(860px,100%);margin-inline:auto;display:grid;gap:var(--s3);padding:var(--s3)}
@@ -272,7 +272,7 @@ html{scrollbar-color:color-mix(in srgb,var(--muted) 60%,transparent) transparent
 @media(max-height:800px) and (min-width:1181px){.chat{max-height:24vh}.skills{padding-top:var(--s2)}.assistant{gap:var(--s2)}}
 @media(max-width:1180px){.overview{flex:none;grid-template-columns:minmax(0,1fr) minmax(260px,320px);align-items:start}.hub{order:-1}.hero{flex:none;min-height:400px;container-type:normal}.overview .right{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;overflow:visible;container-type:normal}.overview .terminal{grid-column:1/-1;height:260px}.directory{max-height:420px}}
 @media(max-width:760px){.overview{display:flex;flex-direction:column;align-items:stretch;padding:var(--s3);gap:var(--s3)}.overview .left{display:contents}.inbox{order:-2}.switches{order:9}.hero{min-height:320px}.overview .right{display:flex}.directory{max-height:none}.directory .tasks>:nth-child(n+6){display:none}.directory .tree{max-height:340px}.modes{flex-wrap:wrap;gap:var(--s2)}.modes button,.modes select{flex:1 1 40%;margin:0!important}.skills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.skills button{flex:none;min-height:44px}}
-.hero:has(#setup:not([hidden])) .robot canvas{mask:linear-gradient(#000 calc(100% - 270px*var(--z,1)),transparent calc(100% - 215px*var(--z,1)))}
+.hero:has(#setup:not([hidden])) .robot canvas,.hero:has(#setup:not([hidden])) .robot::before{mask:linear-gradient(#000 calc(100% - 270px*var(--z,1)),transparent calc(100% - 215px*var(--z,1)))}
 @media(max-width:1180px){.hero:has(#setup:not([hidden])){min-height:480px}}
 .check-setup>.head>.row{flex:none}@media(max-width:700px){.check-setup>.head{flex-wrap:wrap}}
 @media(max-width:1100px) and (min-width:701px){.brand strong{display:none}}
