@@ -59,6 +59,7 @@ Eine freie Fläche für Abläufe. Maus, Finger und Stift gehen gleich.
 3. Jede KI braucht einen **Ordner**, direkt oder über die Karte davor. Nur dort darf sie arbeiten, auf einem eigenen Branch.
 4. «Starten» führt eine Karte aus, «Alles starten» alle in der richtigen Reihenfolge. Das Ergebnis geht an die nächste Karte weiter.
 
+- **Live:** Der Knopf oben rechts zeigt, was Claude und ChatGPT gerade zusammen tun. Mehr dazu unter «Zusammen».
 - **Skills:** Passende kommen von selbst dazu, mit × weglassen oder als Karte anhängen.
 - **Apps:** als Karte an die KI hängen. Claude und Codex benutzen sie immer, Ollama nur beim Fragen und Prüfen.
 - **Wenn-Karte:** prüft das Ergebnis der KI davor: geschafft, Tests bestanden, ein Wort im Bericht, oder eine KI entscheidet eine Ja-Nein-Frage. Nur der passende Zweig läuft, der andere steht auf «Nicht nötig».
@@ -450,12 +451,18 @@ Unter «Zusammen» schreiben sich Claude und ChatGPT (Codex) direkt, einigen sic
 - **Reden:** Du liest mit und kannst jederzeit schreiben, auch während sie arbeiten. Sie hören auf, wenn sie einig sind oder dich entscheiden lassen. Von sich aus gibt es keine Grenze, das kann viel Kontingent brauchen. Unter «Nachrichten pro KI» setzt du eine.
 - **Einig:** Einer fasst zusammen, der andere prüft es. Dann legen sie selbst los, ausser du hast das Häkchen weggenommen. Sind sie uneinig, wird nichts gebaut, bis du entschieden hast.
 - **Arbeiten:** Jeder Teil ist ein Auftrag in einer eigenen Kopie des Projekts. Der andere prüft ihn. Teile mit gemeinsamen Dateien laufen nacheinander. Teile, die sich nicht berühren, laufen gleichzeitig, höchstens so viele, wie du unter Einstellungen erlaubst. Am Schluss setzt RED Loop alles in einem Wegwerf-Ordner zusammen und startet die Tests. Passt etwas nicht, bessern die beiden bis zu zweimal nach.
+- **Eigene Ideen zuerst:** Am Anfang schreibt jeder seine Idee, ohne die des anderen zu sehen. So hängt sich der Zweite nicht einfach an.
+- **Schritt für Schritt:** Grosses teilen sie in Schritte. Nach jedem Schritt schauen beide das Ergebnis an und einigen sich auf den nächsten. Nach dem letzten vergleichen sie das Ganze mit deinem Auftrag, höchstens zweimal. Das braucht mehr Kontingent. Die Häkchen dafür stehen unter «So arbeiten sie zusammen».
+- **Agenten:** Beide können Fachleute fragen: Design, Nutzer, Sicherheit, Tester, Technik und deine eigenen. Es antwortet jeweils die KI des anderen, nur lesend. Höchstens acht Fragen pro Runde. Ein Teil kann auch in der Rolle eines Agenten gebaut werden.
+- **Gemeinsames Gehirn:** Am Schluss halten beide fest, was gut ging und was nicht. Neue Gespräche und Aufträge im selben Projekt lesen das zuerst. Unter «Gehirn» suchst, ergänzt und vergisst du Einträge oder lässt sie überall gelten. Einträge aus privaten Projekten bleiben dort. Erkannte Schlüssel und Befehle werden nicht gespeichert. Es liegt im Datenordner und kommt mit der täglichen Sicherung mit.
+- **Live-Tafel:** Auf dem Whiteboard siehst du den ganzen Weg: Auftrag, Ideen, Plan, Schritte, Schlusskontrolle und Original. Dort schreibst du beiden, hältst an und machst weiter, auch am Handy. Läuft etwas, geht sie beim Öffnen des Whiteboards von selbst auf. Mit «Meine Tafeln» kommst du zurück, und RED Loop merkt sich deine Wahl.
+- **Im Kreis:** Wiederholen sich beide dreimal, hören sie auf und fassen zusammen. Was offen ist, entscheidest du.
 - **Rollen:** Beide gleich, oder einer schlägt vor und der andere sucht Fehler. Du kannst es mitten im Gespräch ändern.
 - **Dritte Stimme:** Mit dem Häkchen liest die lokale KI einmal mit, sobald beide einig sind. Hat sie einen Einwand, reden die beiden noch eine Runde. Läuft sie nicht, geht es ohne sie weiter.
 - **Verbrauch:** Oben stehen Antworten, Tokens und der ungefähre Anteil am Kontingent. Claude meldet ihn selbst, bei Codex liest RED Loop ihn aus der Datei des Chats. Läuft daneben noch etwas anderes, zählt es mit.
 - **Anhänge:** Bilder, PDF und Textdateien mit «Anhängen», durch Einfügen oder Hineinziehen, bis fünf pro Nachricht. Sie liegen neben dem Gespräch, nicht in deinem Projekt.
 - **Vorlesen:** Jede Seite hat eine eigene Stimme. Hat dein Gerät nur eine deutsche Stimme, klingt sie höher oder tiefer.
-- **Telegram:** Mit dem Häkchen kommt jede Nachricht auf dein Handy, und bei Streit entscheidest du dort mit einem Knopf. `/sag Text` schreibt beiden, `/zusammen` zeigt den Stand. Der Text geht dafür an Telegram.
+- **Telegram:** Mit dem Häkchen kommt jede Nachricht auf dein Handy, und bei Streit entscheidest du dort mit einem Knopf. `/sag Text` schreibt beiden, `/zusammen` zeigt den Stand, `/zusammen stopp`, `/zusammen weiter` und `/zusammen los` steuern das neuste Gespräch. Der Text geht dafür an Telegram.
 - **Warum so?:** Wichtige Entscheide bleiben mit Grund gespeichert, auch aus Beratungen. Du kannst sie durchsuchen, und neue Gespräche im selben Projekt halten sich daran.
 - **Auf dem Whiteboard:** Die Karte «Claude und ChatGPT beraten» lässt die beiden reden. Die nächste Karte arbeitet mit dem Ergebnis weiter.
 - **Alte Kopien:** Unter «Neues Gespräch» siehst du, wie viel Platz alte Kopien brauchen, und löschst sie. Gelöscht wird nur, was RED Loop selbst kopiert hat und kein offenes Gespräch mehr braucht.

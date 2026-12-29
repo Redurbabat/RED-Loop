@@ -3,6 +3,7 @@ import {fold, reveal, state as foldState, unfold, watchForm} from './falten.js';
 import {createStats} from './charts.js';
 import {createWave, play} from './live.js';
 import {createBoard} from './board.js';
+import {createLive} from './livetafel.js';
 import {createLand, createNet, DAYS as LAND_DAYS, workHours} from './admin.js';
 import {createDash} from './dash.js';
 import {createCalendar, createCity, createInsight} from './insight.js';
@@ -43,7 +44,7 @@ const h = (tag, props = {}, ...children) => {
 const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', frage: 'Frage an dich', ausgelassen: 'Nicht nötig'};
 const clock = time => new Date(time).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'});
 let setupGuide;
-let news, shift, account, duos;
+let news, shift, account, duos, liveBoard;
 let boot, state, logs = [], robot, wave, mode = 'ask', chatKey = '', moods = null, openTask = null, opening = 0, chosen = null, detailKey = '', toastTimer;
 
 async function api(method, url, body) {
@@ -115,7 +116,7 @@ function render() {
   $('#engines').replaceChildren(...engines.map(e => { const limit = e.blockedUntil > Date.now(), use = e.usage?.utilization; return h('li', {}, e.label, h('span', {'data-s': limit || e.ready === false || use >= .8 ? 'bad' : e.ready ? 'ok' : null}, limit ? `bis ${clock(e.blockedUntil)}` : typeof use === 'number' ? `${Math.round(use * 100)} %` : e.note === 'Nicht installiert' ? 'Fehlt' : e.note)); }));
   // Töne nur bei echten Wechseln, nie beim ersten Laden.
   const seen = Object.fromEntries(tasks.map(x => [x.id, x.status])); if (moods) for (const x of tasks) if (moods[x.id] && moods[x.id] !== x.status) { play(x.status === 'frage' ? 'freigabe' : x.status); const move = {fertig: 'jubeln', fehler: 'schuetteln', freigabe: 'winken', frage: 'winken', laeuft: 'nicken'}[x.status]; if (move && !$('#uebersicht').hidden) robot.gesture(move); } moods = seen;
-  renderAgents(); renderProjects(); renderInbox(); board?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin(); dash?.renderTv(); tvNet?.wake();
+  renderAgents(); renderProjects(); renderInbox(); board?.refresh(); liveBoard?.refresh(); if (!$('#agenten').hidden) local?.refresh(); if (!$('#auswertung').hidden) renderAdmin(); dash?.renderTv(); tvNet?.wake();
   if (openTask) { const x = tasks.find(y => y.id === openTask); if (x && detailKey !== `${x.status}${x.updated}`) showTask(openTask, true); }
   document.title = active ? `${p} % · RED Loop` : tasks.some(x => x.status === 'freigabe') ? 'Freigabe nötig · RED Loop' : 'RED Loop';
 }
@@ -690,7 +691,7 @@ function route() {
   for (const id of ['login', ...views]) $(`#${id}`).hidden = id !== view;
   for (const a of document.querySelectorAll('nav a')) a.getAttribute('href') === `#${view === 'apps' ? 'projekte' : view}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   ['auftraege', 'zusammen', 'agenten', 'verbindungen', 'einstellungen'].includes(view) ? $('#nav-more').setAttribute('aria-current', 'page') : $('#nav-more').removeAttribute('aria-current'); $('#more-menu').close();
-  if (boot) { orders?.show(view === 'auftraege'); duos?.show(view === 'zusammen'); family?.show(view === 'apps' && !boot.guest); board?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); tvNet.show(view === 'tv'); dash.tv(view === 'tv'); if (view !== 'auswertung') dash.stop(); if (['tv', 'auswertung'].includes(view)) loadHealth(); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') { loadAdmin(); insight.load().catch(error => toast(error.message)); } }
+  if (boot) { orders?.show(view === 'auftraege'); duos?.show(view === 'zusammen'); family?.show(view === 'apps' && !boot.guest); board?.show(view === 'whiteboard'); liveBoard?.show(view === 'whiteboard'); net?.show(view === 'auswertung'); land?.show(view === 'auswertung'); tvNet.show(view === 'tv'); dash.tv(view === 'tv'); if (view !== 'auswertung') dash.stop(); if (['tv', 'auswertung'].includes(view)) loadHealth(); view === 'verbindungen' ? connect.show() : connect?.stop(); if (view === 'agenten') local.load(); if (view === 'auswertung') { loadAdmin(); insight.load().catch(error => toast(error.message)); } }
   $('nav').hidden = $('#find-all').hidden = !boot; robot?.show(view === 'uebersicht'); wave?.show(view === 'uebersicht');
   if (view === 'auswertung') loadStats(true); if (view === 'projekte') loadHealth(); if (view === 'einstellungen') fillSettings(); if (view === 'projekte' && !chosen && state.projects.length) showProject(state.projects[0].id); if (view === 'uebersicht') { renderLog(true); chatKey = ''; renderChat(); } scrollTo(0, 0);
 }
@@ -718,7 +719,7 @@ async function start() {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
     account = createAccount({...ctx, now: () => ({state, boot})}); shift = createShift({...ctx, account, clock, confirmed, report: () => daily.report(), now: () => ({state, boot})}); board = createBoard($('#whiteboard'), {...ctx, dictate, canDictate: Boolean(Speech)}); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); shield = createShield($('#shield'), ctx); if (boot.guest) { guestMode(h, api, boot.role); unfold($('#look')); } news = createFresh($('#fresh-box'), ctx); $('#new-app').onclick = news.newApp; phone = createPhone($('#phone'), ctx); apple = createApple($('#apple'), ctx); talk = createTalk($('#talk'), {...ctx, chosen: () => $('#composer').project.value}); partner = createPartner({settings: $('#partner'), card: $('#partner-card'), about: $('#about')}, ctx); setupGuide = createSetup($('#guided'), ctx);
     away = createAway({settings: $('#away'), card: $('#away-card')}, ctx); chat = createChat({...ctx, printOut, rich, took, projectName}); everyday = createEveryday(ctx, {help: $('#help'), test: $('#self-test'), real: $('#real-test'), startTour: () => tour.start(), stopAll}); $('#help-open').onclick = everyday.openHelp; daily = createToday({...ctx, rich, took, projectName, printOut, showProject, everyday}); $('#today').onclick = () => { location.hash = 'auftraege'; orders.open('heute'); };
-    duos = createDuo($('#zusammen'), {...ctx, rich, attachment});
+    duos = createDuo($('#zusammen'), {...ctx, rich, attachment, live: () => liveBoard.open()}); liveBoard = createLive($('#whiteboard'), {...ctx, duos});
     orders = createTasks($('#auftraege'), {...ctx, chat, daily, prove, projectName, keepFocus, sortByWeight: act(() => simple.sortByWeight()), calendar: createCalendar({...ctx, projectName}), newTask: () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); }});
     const write = () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); };
     hut = createHut({...ctx, now: () => ({state, boot})}); better = createBetter({...ctx, box: () => $('#detail')}); simple = createSimple({...ctx, keepFocus, projectName, isFar, look: () => look, duo: () => duos, reasons: id => duos.reasons(id), orders: () => orders, newTask: write, search: {input: search, open: openPalette, add: addHits}});
@@ -730,7 +731,7 @@ async function start() {
   }
   renderSystem(boot.system); render(); setMode(look.simple ? 'task' : mode); followLink() || route();
   if (!state.projects.length && !state.tasks.length && !localStorage.getItem('eingerichtet')) setupGuide.open();
-  let seenAt = Date.now(); const gone = () => link(`Rechner nicht erreichbar, zuletzt ${clock(seenAt)}`, true), addLog = entry => { logs.push(entry); board?.log(entry); wave.hit(); if (logs.length > 500) logs.shift(); renderLog(); };
+  let seenAt = Date.now(); const gone = () => link(`Rechner nicht erreichbar, zuletzt ${clock(seenAt)}`, true), addLog = entry => { logs.push(entry); board?.log(entry); liveBoard?.log(entry); wave.hit(); if (logs.length > 500) logs.shift(); renderLog(); };
   if (isFar) return follow({onopen: () => link('Verbunden'), onlost: gone, onstate: s => { state = s; render(); }, onsystem: s => { seenAt = Date.now(); renderSystem(s); }, onlog: addLog});
   const events = new EventSource('/api/events'); let lost = false;
   events.onopen = async () => { link('Verbunden'); if (lost) { lost = false; try { const fresh = await api('GET', 'boot'); boot.settings = fresh.settings; logs = fresh.logs; renderLog(true); } catch { /* nächster Versuch folgt */ } } };

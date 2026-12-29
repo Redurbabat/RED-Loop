@@ -87,7 +87,7 @@ export const duoMore = {
   },
   /** Sind alle Reihen fertig, werden sie zuerst zusammen geprüft. Passt etwas nicht, reden die beiden darüber und bessern nach. */
   async duoFinish(d) {
-    const r = await this.duoTrial(d).catch(error => ({ok: false, halt: true, busy: error.busy, text: error.message})); if (r.ok) { this.notify(`Zusammen fertig: ${d.title}\nMit einem Klick kommt alles ins Original.`, {url: '/#zusammen', tag: d.id}); return true; }
+    const r = await this.duoTrial(d).catch(error => ({ok: false, halt: true, busy: error.busy, text: error.message})); if (r.ok) { if (await this.duoNext(d)) return true; this.notify(`Zusammen fertig: ${d.title}\nMit einem Klick kommt alles ins Original.`, {url: '/#zusammen', tag: d.id}); return true; }
     if (r.busy) return false;
     d.trialFix = (d.trialFix ?? 0) + 1; if (r.halt || d.trialFix > 2 || !d.auto) { Object.assign(d, {status: 'fehler', note: r.text.split('\n')[0]}); if (!r.halt) d.msgs.push({who: 'werk', text: r.text, at: this.now().getTime()}); await this.duoSave(d); this.notify(`Zusammen steht: ${d.title}\n${d.note}`, {url: '/#zusammen', tag: d.id}); return false; }
     d.msgs.push({who: 'werk', text: `${r.text}\n\nFindet die Ursache und verteilt, wer was korrigiert.`, at: this.now().getTime()}); d.round = d.msgs.length; await this.duoSave(d); this.duoGo(d); return false;
@@ -105,12 +105,13 @@ export const duoMore = {
   },
 
   // ---- Telegram: mitlesen und entscheiden, nur wenn der Schalter an ist
-  duoTell(d, m) { if (!d.tele || !this.tell) return; this.tell(`${m.who === 'werk' ? (m.deal ? 'Ergebnis' : 'Arbeit') : WHO[m.who] ?? m.name ?? 'Du'}: ${m.text}`.slice(0, 1500)).catch(() => {}); },
+  duoTell(d, m) { if (!d.tele || !this.tell) return; this.tell(`${m.who === 'werk' ? (m.deal ? 'Ergebnis' : 'Arbeit') : m.who === 'agent' ? `Agent ${m.name}` : WHO[m.who] ?? m.name ?? 'Du'}: ${m.text}`.slice(0, 1500)).catch(() => {}); },
   async duoTellOpen(d) { if (!d.tele || !this.tell) return; d.picks = {}; for (const [i, o] of d.deal.open.entries()) await this.tell(`Du entscheidest (${i + 1} von ${d.deal.open.length}): ${o.q}\n\nClaude: ${o.claude}\nChatGPT: ${o.codex}`, Object.keys(WHO).filter(k => o[k]).map(k => ({text: `${WHO[k]} hat recht`, callback_data: `duo:${d.id}:${i}:${k}`}))); },
   async duoPick(id, i, who) { const d = this.duo(id); if (!d.tele) throw new Error('Mitlesen ist aus'); if (d.status !== 'entscheid' || !d.deal?.open[i]) throw new Error('Hier gibt es nichts mehr zu entscheiden'); (d.picks ??= {})[i] = {who}; const left = d.deal.open.filter((_, n) => !d.picks[n]).length; if (left) { await this.duoSave(d); return `Gemerkt. Noch ${left} offen`; } await this.duoDecide(id, d.deal.open.map((_, n) => d.picks[n])); return 'Entschieden, es geht weiter'; },
   /** «/sag Text» geht an das neueste Gespräch, bei dem Mitlesen an ist. */
   async duoTelegram(text) {
     const mine = [...this.duoAll().values()].filter(d => d.tele).sort((a, b) => b.updated - a.updated), say = text.match(/^\/sag\s+([^]+)/); if (say) { if (!mine[0]) return 'Bei keinem Gespräch ist Mitlesen eingeschaltet.'; await this.duoSay(mine[0].id, say[1]); return `An beide geschickt: ${mine[0].title}`; }
+    const go = text.match(/^\/zusammen\s+(stopp?|weiter|los)\b/i)?.[1].toLowerCase(); if (go) { const d = mine[0]; if (!d) return 'Bei keinem Gespräch ist Mitlesen eingeschaltet.'; if (go === 'los') await this.duoWork(d.id); else if (go === 'weiter') await this.duoResume(d.id); else await this.duoStop(d.id); return `${{los: 'Es geht los', weiter: 'Weiter'}[go] ?? 'Angehalten'}: ${d.title}`; }
     if (/^\/zusammen\b/.test(text)) return mine.slice(0, 5).map(d => `${d.title}: ${{redet: 'reden', pause: 'angehalten', limit: 'warten', fehler: 'Fehler', entscheid: 'du entscheidest', los: 'bereit zum Loslegen', arbeitet: 'arbeiten', haengt: 'Arbeit steht', bereit: 'bereit fürs Original', fertig: 'fertig'}[this.duoPhase(d)]}`).join('\n') || 'Bei keinem Gespräch ist Mitlesen eingeschaltet.'; return null;
   },
 
