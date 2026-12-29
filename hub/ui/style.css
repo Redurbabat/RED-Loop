@@ -413,3 +413,4 @@ html{scrollbar-color:color-mix(in srgb,var(--muted) 60%,transparent) transparent
 .dauer-picks{display:grid;gap:2px;max-height:240px;overflow:auto;scrollbar-width:thin}.dauer-picks b{font-weight:600}.dauer-picks small{display:block;font-size:13px;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.glass-dragon,.dauer-word i{animation:none!important}}
 .hero:has(#setup:not([hidden])) .glass-dragon{height:calc(100% - 268px*var(--z,1))}@media(max-width:760px){.dauer:not([data-s=aus]){order:-1}}
+#dauer-box textarea{margin-bottom:6px}@media(max-width:760px){.live-picks{scrollbar-width:none}.live-picks::-webkit-scrollbar{display:none}}
