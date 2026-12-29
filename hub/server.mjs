@@ -533,7 +533,7 @@ async function main() {
     if (text === '/status') return hub.state.tasks.slice(-10).map(t => `${LABEL[t.status]}: ${t.title}`).join('\n') || 'Keine Aufträge.';
     return 'Befehle: /status, /pause, /weiter, /stopp, /zusammen, /sag Text';
   }, onPick: (id, i, who) => actor.run({by: 'Telegram'}, () => hub.duoPick(id, i, who))});
-  hub.tell = (text, buttons) => telegram.send(text, buttons ? {buttons} : {});
+  hub.tellPhone = (text, buttons) => telegram.send(text, buttons ? {buttons} : {});
   const phone = new Push(store, {log: (level, text) => hub.log(level, text)});
   hub.selfUrl = `http://127.0.0.1:${port}`; hub.notify = (text, options) => hub.quietly(text, options, (text, options) => { if (store.config.desktop) notifyDesktop(text); if (store.config.push.devices.length) phone.send(text, options).catch(error => hub.log('warn', `Mitteilungen: ${error.message}`)); return telegram.send(text, options); });
   const server = createServer({hub, telegram, port});

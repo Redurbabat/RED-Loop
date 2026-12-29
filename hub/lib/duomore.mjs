@@ -105,8 +105,8 @@ export const duoMore = {
   },
 
   // ---- Telegram: mitlesen und entscheiden, nur wenn der Schalter an ist
-  duoTell(d, m) { if (!d.tele || !this.tell) return; this.tell(`${m.who === 'werk' ? (m.deal ? 'Ergebnis' : 'Arbeit') : m.who === 'agent' ? `Agent ${m.name}` : WHO[m.who] ?? m.name ?? 'Du'}: ${m.text}`.slice(0, 1500)).catch(() => {}); },
-  async duoTellOpen(d) { if (!d.tele || !this.tell) return; d.picks = {}; for (const [i, o] of d.deal.open.entries()) await this.tell(`Du entscheidest (${i + 1} von ${d.deal.open.length}): ${o.q}\n\nClaude: ${o.claude}\nChatGPT: ${o.codex}`, Object.keys(WHO).filter(k => o[k]).map(k => ({text: `${WHO[k]} hat recht`, callback_data: `duo:${d.id}:${i}:${k}`}))); },
+  duoTell(d, m) { if (!d.tele || !this.tellPhone) return; this.tellPhone(`${m.who === 'werk' ? (m.deal ? 'Ergebnis' : 'Arbeit') : m.who === 'agent' ? `Agent ${m.name}` : WHO[m.who] ?? m.name ?? 'Du'}: ${m.text}`.slice(0, 1500)).catch(() => {}); },
+  async duoTellOpen(d) { if (!d.tele || !this.tellPhone) return; d.picks = {}; for (const [i, o] of d.deal.open.entries()) await this.tellPhone(`Du entscheidest (${i + 1} von ${d.deal.open.length}): ${o.q}\n\nClaude: ${o.claude}\nChatGPT: ${o.codex}`, Object.keys(WHO).filter(k => o[k]).map(k => ({text: `${WHO[k]} hat recht`, callback_data: `duo:${d.id}:${i}:${k}`}))); },
   async duoPick(id, i, who) { const d = this.duo(id); if (!d.tele) throw new Error('Mitlesen ist aus'); if (d.status !== 'entscheid' || !d.deal?.open[i]) throw new Error('Hier gibt es nichts mehr zu entscheiden'); (d.picks ??= {})[i] = {who}; const left = d.deal.open.filter((_, n) => !d.picks[n]).length; if (left) { await this.duoSave(d); return `Gemerkt. Noch ${left} offen`; } await this.duoDecide(id, d.deal.open.map((_, n) => d.picks[n])); return 'Entschieden, es geht weiter'; },
   /** «/sag Text» geht an das neueste Gespräch, bei dem Mitlesen an ist. */
   async duoTelegram(text) {

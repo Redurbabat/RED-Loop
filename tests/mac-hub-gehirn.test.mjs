@@ -64,6 +64,6 @@ test('Live-Tafel: zeigt Schritte, Ideen, Teile und was gelernt wurde', async t =
 });
 
 test('Vom Handy über Telegram: loslegen, anhalten und weiter', async t => {
-  let hold = false; const {hub, p} = await room(t, {say: async (id, o) => { while (hold && !o.signal.aborted) await new Promise(r => setTimeout(r, 20)); return 'Ja\nSTAND: EINIG'; }, sum: () => deal([part('claude', 'Datei eins', ['eins.txt'])])}); hub.tell = async () => {}; assert.match(await hub.duoTelegram('/zusammen stopp'), /keinem Gespräch/);
+  let hold = false; const {hub, p} = await room(t, {say: async (id, o) => { while (hold && !o.signal.aborted) await new Promise(r => setTimeout(r, 20)); return 'Ja\nSTAND: EINIG'; }, sum: () => deal([part('claude', 'Datei eins', ['eins.txt'])])}); hub.tellPhone = async () => {}; assert.match(await hub.duoTelegram('/zusammen stopp'), /keinem Gespräch/);
   const {id} = await hub.duoStart({text: 'x', project: p.id, tele: true, auto: false}); await phase(hub, id, 'los'); assert.match(await hub.duoTelegram('/zusammen los'), /^Es geht los/); await phase(hub, id, 'bereit'); hold = true; await hub.duoTelegram('/sag Noch etwas'); await until(() => hub.duoPhase(hub.duo(id)) === 'redet', 'redet'); assert.match(await hub.duoTelegram('/zusammen stopp'), /^Angehalten/); await until(() => hub.duo(id).status === 'pause', 'pause'); hold = false; assert.match(await hub.duoTelegram('/zusammen weiter'), /^Weiter/); await phase(hub, id, 'los'); assert.match(await hub.duoTelegram('/zusammen'), /bereit zum Loslegen/);
 });
