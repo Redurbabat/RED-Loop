@@ -40,11 +40,12 @@ export async function addWorktree(root, folder, wanted, start = 'HEAD') {
   await mkdir(path.dirname(folder), {recursive: true, mode: 0o700});
   const base = (await git(root, ['rev-parse', '--verify', `${start}^{commit}`])).trim();
   let branch = wanted; for (let n = 2; (await run('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], {cwd: root})).code === 0; n++) branch = `${wanted}-${n}`;
-  await git(root, ['worktree', 'add', '-b', branch, folder, base]);
+  await git(root, ['worktree', 'add', '-b', branch, folder, base], {timeout: 20 * 60_000}); // Grosse Projekte brauchen länger als zwei Minuten.
   return {base, branch};
 }
 export async function removeWorktree(root, folder, branch) {
-  await run('git', ['worktree', 'remove', '--force', folder], {cwd: root});
+  // Zweimal --force: Ein abgebrochenes Anlegen lässt den Ordner gesperrt zurück.
+  await run('git', ['worktree', 'remove', '--force', '--force', folder], {cwd: root, timeout: 5 * 60_000}); await run('git', ['worktree', 'unlock', folder], {cwd: root});
   await rm(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
   await run('git', ['worktree', 'prune'], {cwd: root});
   if (branch) await run('git', ['branch', '-D', branch], {cwd: root});
