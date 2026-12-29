@@ -67,3 +67,15 @@ test('24/7: eine KI allein plant, baut und prüft selbst', async t => {
 test('24/7: Bilder macht immer Claude, und Claude Pro allein ist der normale Claude', async t => {
   const {hub, p} = await room(t); await hub.dauerStart({projects: [p.id], crew: ['codex'], flow: true}); assert.equal(hub.state.dauer.flow, 0); assert.equal(hub.dauerView().painter, null); await hub.dauerPause(); const s = hub.state.dauer; await hub.dauerSet({crew: ['codex', 'claude-pro'], flow: 5}); assert.equal(s.flow, 5); assert.equal(hub.dauerPick(s, 'claude-max'), 'claude-pro'); assert.equal(hub.dauerPick(s, 'codex'), 'codex'); await assert.rejects(hub.dauerSet({crew: ['lokal']}), /mindestens eine KI/); await hub.dauerSet({crew: ['claude-pro']}); assert.equal(hub.dauerPick(s, 'codex'), 'claude-pro');
 });
+
+test('24/7: entscheidet Rückfragen selbst, bei Sicherheitsfragen gilt Nein', async t => {
+  const {hub, p} = await room(t); await hub.dauerStart({projects: [p.id]}); await round(hub, p, 2); await hub.dauerPause(); const s = hub.state.dauer, d = hub.duo(s.jobs[p.id].duo), [task] = hub.duoTasks(d); assert.ok(hub.dauerOf(task), 'Aufträge aus 24/7 fragen gar nicht erst nach');
+  Object.assign(task, {status: 'frage', asks: null, questions: ['Blau oder rot?']}); await hub.dauerAnswer(s, d); assert.match(task.answers.text, /Entscheide selbst/); assert.match(s.notes.at(-1).text, /Blau oder rot/);
+  Object.assign(task, {status: 'frage', asks: 'quelle', questions: ['Auffälliger Text']}); await hub.dauerAnswer(s, d); assert.equal(task.status, 'gestoppt'); assert.match(s.notes.at(-1).text, /abgelehnt/);
+});
+
+test('24/7: übernimmt Fertiges nur mit Erlaubnis selbst ins Projekt, nie bei roten Tests', async t => {
+  const {hub, p, root} = await room(t); await hub.dauerStart({projects: [p.id]}); assert.equal(hub.dauerView().take, false); const head = sh(root, 'rev-parse', 'HEAD'); await round(hub, p, 2); assert.equal(sh(root, 'rev-parse', 'HEAD'), head, 'ohne Erlaubnis bleibt das Projekt, wie es ist');
+  await hub.dauerSet({take: true}); await until(() => { hub.dauerStep().catch(() => {}); return sh(root, 'rev-parse', 'HEAD') !== head; }, 'im Projekt'); assert.match(sh(root, 'ls-files'), /teil1\.txt/); await round(hub, p, 4); assert.match(sh(root, 'ls-files'), /teil3\.txt/, 'auch die nächste Runde kommt an');
+  await hub.dauerPause(); const s = hub.state.dauer, d = hub.duo(s.jobs[p.id].duo), now = sh(root, 'rev-parse', 'HEAD'), one = hub.duoTasks(d)[0]; Object.assign(one, {status: 'freigabe', tested: false}); await hub.dauerTake(s, d); assert.equal(sh(root, 'rev-parse', 'HEAD'), now); assert.match(s.notes.at(-1).text, /Tests rot/); one.status = 'fertig';
+});

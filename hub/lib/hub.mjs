@@ -651,7 +651,7 @@ export class Hub extends EventEmitter {
     }
     const own = ROLES[step]?.own, review = own || ['analyse', 'review', 'second', 'uicheck'].includes(step);
     const diff = review ? cut(await repo.diffOf(task.worktree, task.base), 80_000) : '';
-    const may = {ask: this.config.questions && !task.answers && !task.shift && !task.night && !task.schedule && !task.group, split: this.config.autoSplit && ['build', 'design'].includes(task.kind) && !task.noSplit && !task.night && !task.schedule && !task.group && !task.engines && !task.after && !this.state.tasks.some(t => t.after === task.id)};
+    const may = {ask: this.config.questions && !this.dauerOf(task) && !task.answers && !task.shift && !task.night && !task.schedule && !task.group, split: this.config.autoSplit && ['build', 'design'].includes(task.kind) && !task.noSplit && !task.night && !task.schedule && !task.group && !task.engines && !task.after && !this.state.tasks.some(t => t.after === task.id)};
     const answer = await this.ask(task, STEPS[step].role, own ? this.rolePrompt(step, task, diff) : PROMPTS[step](task, diff, may), signal, step === 'uicheck' ? task.photos ?? [] : []);
     if (answer.end) return answer.end;
     task.skipped = task.skipped.filter(s => s !== step);

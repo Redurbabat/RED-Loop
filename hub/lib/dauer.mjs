@@ -8,9 +8,9 @@ import {imageKind} from './files.mjs';
 import {RESERVE, TOPICS, codexUsage} from './shift.mjs';
 import {pickSkills} from './skills.mjs';
 
-const TEAM = ['claude-max', 'codex', 'claude-pro'], MINUTE = 60_000, KEEP = 60, WAITING = 60, FLOW = 'https://flow.google.com/', FLOWNAME = 'RED Loop';
+const TEAM = ['claude-max', 'codex', 'claude-pro'], MINUTE = 60_000, KEEP = 60, FLOW = 'https://flow.google.com/', FLOWNAME = 'RED Loop';
 const OPEN = ['wartet', 'laeuft', 'pausiert', 'limit', 'frage'], BUSY = ['redet', 'arbeitet'];
-const roundText = (project, n, topic, wish, done, pictures) => `24/7-Runde ${n}: ${topic ? topic.name : 'Überblick und Plan'}\n\nDer Besitzer hat «${project.name}» für den 24/7-Modus gewählt und ist jetzt nicht am Rechner. Seht euch das Projekt selbst an, sucht zusammen, was ihm am meisten bringt, macht einen Plan in Schritten und setzt ihn um.${wish ? `\n\nWUNSCH DES BESITZERS (hat Vorrang):\n${wish}` : ''}${topic ? `\n\nSchwerpunkt dieser Runde: ${topic.does}.` : '\n\nIn dieser Runde verschafft ihr euch zuerst einen Überblick und beginnt mit dem Wichtigsten.'}\n\nGRENZEN: Alles bleibt auf diesem Rechner. Nichts hochladen, veröffentlichen, zusammenführen, kaufen oder löschen, was Daten des Besitzers enthält. Keine neuen Dienste und keine Konten. Belegt jede Verbesserung an einer Stelle im Code. Lieber wenige Teile, die ganz fertig sind.${pictures ? '\n\nBILDER: Braucht ein Teil wirklich ein Bild, trägt ihn mit Datei und Beschreibung ein. Das Bild entsteht dann mit Google Flow und liegt beim Bauen schon an seinem Platz.' : ''}${done.length ? `\n\nSCHON GEMACHT, nicht wiederholen:\n${done.map(t => `- ${t}`).join('\n')}` : ''}`;
+const roundText = (project, n, topic, wish, done, pictures) => `24/7-Runde ${n}: ${topic ? topic.name : 'Überblick und Plan'}\n\nDer Besitzer hat «${project.name}» für den 24/7-Modus gewählt und ist jetzt nicht am Rechner. Ihr entscheidet alles selbst und fragt nichts nach. Seht euch das Projekt selbst an, sucht zusammen, was ihm am meisten bringt, macht einen Plan in Schritten und setzt ihn um.${wish ? `\n\nWUNSCH DES BESITZERS (hat Vorrang):\n${wish}` : ''}${topic ? `\n\nSchwerpunkt dieser Runde: ${topic.does}.` : '\n\nIn dieser Runde verschafft ihr euch zuerst einen Überblick und beginnt mit dem Wichtigsten.'}\n\nGRENZEN: Alles bleibt auf diesem Rechner. Nichts hochladen, veröffentlichen, zusammenführen, kaufen oder löschen, was Daten des Besitzers enthält. Keine neuen Dienste und keine Konten. Belegt jede Verbesserung an einer Stelle im Code. Lieber wenige Teile, die ganz fertig sind.${pictures ? '\n\nBILDER: Braucht ein Teil wirklich ein Bild, trägt ihn mit Datei und Beschreibung ein. Das Bild entsteht dann mit Google Flow und liegt beim Bauen schon an seinem Platz.' : ''}${done.length ? `\n\nSCHON GEMACHT, nicht wiederholen:\n${done.map(t => `- ${t}`).join('\n')}` : ''}`;
 /** Wer arbeiten soll. Eine KI allein geht auch, dann plant, baut und prüft sie selbst. */
 const readCrew = list => { const crew = TEAM.filter(id => Array.isArray(list) && list.includes(id)); if (!crew.length) throw new Error('Wähle mindestens eine KI'); return crew; };
 /** Claude Pro hilft neben Claude Max nur aus. Ohne Claude Max ist es der normale Claude. */
@@ -23,11 +23,11 @@ export const readPictures = list => (Array.isArray(list) ? list : []).map(x => (
 export const dauer = {
   dauerOn() { const s = this.state.dauer; return s && !s.ended ? s : null; },
   dauerOf(x) { const s = this.dauerOn(); if (!s || !x) return null; const d = x.seats ? x : x.duo && this.duoAll().get(x.duo); return d?.dauer === s.id ? s : null; },
-  async dauerStart({projects = [], wish = '', crew = ['claude-max', 'codex'], flow = false, flowMax = 10}) {
+  async dauerStart({projects = [], wish = '', crew = ['claude-max', 'codex'], flow = false, flowMax = 10, take = false}) {
     if (this.dauerOn()) throw new Error('Der 24/7-Modus läuft schon'); if (this.state.shift && !this.state.shift.ended) throw new Error('Es läuft noch ein Dauerlauf. Beende ihn zuerst');
     projects = [...new Set((Array.isArray(projects) ? projects : []).map(String))]; if (!projects.length) throw new Error('Wähle mindestens ein Projekt'); if (projects.length > 12) throw new Error('Höchstens zwölf Projekte'); for (const id of projects) { this.project(id); this.checkRights(id, 'build'); this.duoAllowed(id); }
     crew = readCrew(crew); if (!painter({crew})) flow = false; const n = Number(flowMax); if (flow && (!Number.isInteger(n) || n < 1 || n > 100)) throw new Error('Bilder pro Tag: eine Zahl von 1 bis 100');
-    this.state.dauer = {id: randomBytes(4).toString('hex'), projects, wish: String(wish ?? '').trim().slice(0, 6000), crew, flow: flow === true ? n : 0, made: {day: '', n: 0}, jobs: {}, at: this.now().getTime(), paused: false, ended: null, notes: []};
+    this.state.dauer = {id: randomBytes(4).toString('hex'), projects, wish: String(wish ?? '').trim().slice(0, 6000), crew, flow: flow === true ? n : 0, take: take === true, made: {day: '', n: 0}, jobs: {}, at: this.now().getTime(), paused: false, ended: null, notes: []};
     this.log('info', '24/7-Modus gestartet'); await this.changed(); await this.dauerStep(); return this.dauerView();
   },
   /** Pause hält die Gespräche gleich an. Ein Auftrag macht seinen laufenden Schritt noch fertig. */
@@ -41,7 +41,7 @@ export const dauer = {
   dauerDuos(s) { return Object.values(s.jobs).map(j => this.duoAll().get(j.duo)).filter(Boolean); },
   dauerTasks(s) { return this.dauerDuos(s).flatMap(d => this.duoTasks(d)).filter(t => OPEN.includes(t.status)); },
   async dauerSet(b) {
-    const s = this.dauerOn(); if (!s) throw new Error('Der 24/7-Modus läuft nicht'); if (typeof b.wish === 'string') s.wish = b.wish.trim().slice(0, 6000); if ('crew' in b) s.crew = readCrew(b.crew); if ('flow' in b) { const n = Number(b.flow); if (!Number.isInteger(n) || n < 0 || n > 100) throw new Error('Bilder pro Tag: eine Zahl von 0 bis 100'); s.flow = n; } if (!painter(s)) s.flow = 0; await this.changed();
+    const s = this.dauerOn(); if (!s) throw new Error('Der 24/7-Modus läuft nicht'); if (typeof b.wish === 'string') s.wish = b.wish.trim().slice(0, 6000); if ('take' in b) s.take = b.take === true; if ('crew' in b) s.crew = readCrew(b.crew); if ('flow' in b) { const n = Number(b.flow); if (!Number.isInteger(n) || n < 0 || n > 100) throw new Error('Bilder pro Tag: eine Zahl von 0 bis 100'); s.flow = n; } if (!painter(s)) s.flow = 0; await this.changed();
   },
 
   // ---- Wer arbeiten darf
@@ -79,14 +79,25 @@ export const dauer = {
     if (phase === 'los') { await this.duoWork(d.id); return 'arbeitet'; }
     if (phase === 'fehler') { job.fails++; job.rest = now + Math.min(120, 10 * job.fails) * MINUTE; job.note = d.note; d.status = 'pause'; await this.duoSave(d); return 'ruht'; }
     if (phase === 'entscheid') return this.dauerDecide(s, d, job); if (phase === 'haengt') return this.dauerRepair(d, job);
-    if (phase === 'arbeitet') return 'arbeitet'; if (this.duoLoose(d) || this.duoNextDue(d)) return 'arbeitet';
-    const waiting = this.duoTasks(d).filter(t => t.status === 'freigabe').length; if (waiting >= WAITING) { job.note = `${waiting} fertige Teile warten auf dich. Übernimm sie, dann geht es weiter`; return 'ruht'; }
+    if (phase === 'arbeitet') { await this.dauerAnswer(s, d); return 'arbeitet'; } if (this.duoLoose(d) || this.duoNextDue(d)) return 'arbeitet';
+    if (s.take && phase === 'bereit' && this.duoTasks(d).some(t => t.status === 'freigabe')) { if (this.busy) return 'arbeitet'; await this.dauerTake(s, d); }
     return 'frei';
   },
-  /** Niemand ist da, der entscheidet. Sie nehmen die vorsichtige Lösung, und die Frage steht für dich im Bericht. */
+  dauerNote(s, project, text) { if (s.notes.at(-1)?.text !== text) s.notes.push({at: this.now().getTime(), project, text}); s.notes.splice(0, s.notes.length - 40); },
+  /** Fragt ein Auftrag nach, entscheidet die KI selbst. Bei auffälligem Text und neuen Paketen gilt immer Nein, denn das ist eine Sicherheitsfrage. */
+  async dauerAnswer(s, d) {
+    for (const t of this.duoTasks(d).filter(x => x.status === 'frage')) { const safe = ['quelle', 'pakete'].includes(t.asks); this.dauerNote(s, d.project, `${t.title}: ${(t.questions ?? []).join(' ').slice(0, 400)}${safe ? ' (vorsichtshalber abgelehnt)' : ''}`); await this.answer(t.id, safe ? 'nein' : ''); }
+  },
+  /** Nur wenn du es erlaubt hast: Fertiges kommt in das Projekt auf diesem Rechner, nie zu GitHub. Alle Sperren gelten weiter. Klappt es nicht, bleibt es für dich liegen und die Arbeit geht weiter. */
+  async dauerTake(s, d) {
+    const ready = this.duoTasks(d).filter(t => t.status === 'freigabe'), red = ready.find(t => t.tested === false);
+    try { if (red) throw new Error(`Bei «${red.title}» sind Tests rot`); await this.duoHome(d.id, ready.map(t => ({id: t.id, commit: t.commit}))); this.log('done', ready.length === 1 ? '24/7: 1 Teil ist im Projekt' : `24/7: ${ready.length} Teile sind im Projekt`); }
+    catch (error) { this.dauerNote(s, d.project, `Noch nicht übernommen: ${error.message}`); }
+  },
+  /** Niemand ist da, der entscheidet. Sie entscheiden selbst, und die Frage steht für dich im Bericht. */
   async dauerDecide(s, d, job) {
     const open = d.deal?.open ?? []; s.notes.push(...open.map(o => ({at: this.now().getTime(), project: d.project, text: o.q}))); s.notes.splice(0, s.notes.length - 40); d.stuck = (d.stuck ?? 0) + 1; d.deal = null; if (d.stuck > 2) { d.status = 'ruht'; await this.duoSave(d); return 'frei'; }
-    d.msgs.push({who: 'werk', at: this.now().getTime(), text: `Der Besitzer ist nicht da. Offen war:\n${open.map(o => `- ${o.q}`).join('\n')}\n\nNehmt überall die vorsichtige Lösung, die sich leicht rückgängig machen lässt, oder lasst diesen Punkt weg. Er sieht die Frage später. Arbeitet jetzt weiter.`}); Object.assign(d, {round: d.msgs.length, objections: 0}); await this.duoSave(d); this.duoGo(d); return 'arbeitet';
+    d.msgs.push({who: 'werk', at: this.now().getTime(), text: `Der Besitzer ist nicht da. Offen war:\n${open.map(o => `- ${o.q}`).join('\n')}\n\nEntscheidet jetzt selbst. Nehmt die Lösung, die dem Projekt am meisten bringt. Sind zwei gleich gut, nehmt die, die sich leichter rückgängig machen lässt. Schreibt in einem Satz auf, was ihr gewählt habt und warum. Er liest es später. Fragt nicht nochmals und arbeitet weiter.`}); Object.assign(d, {round: d.msgs.length, objections: 0}); await this.duoSave(d); this.duoGo(d); return 'arbeitet';
   },
   /** Ein gescheiterter Teil bekommt einen zweiten Versuch. Danach geht es ohne ihn und ohne das, was auf ihm aufbaut, weiter. */
   async dauerRepair(d, job) {
@@ -130,7 +141,7 @@ export const dauer = {
 
   dauerView() {
     const s = this.state.dauer; if (!s) return null; const now = this.now().getTime(), main = mainOf(s), out = main.every(id => this.engines[id].ready === false || this.dauerSpent(id));
-    return {id: s.id, at: s.at, paused: s.paused, ended: s.ended, wish: s.wish, painter: painter(s) && ENGINES[painter(s)].label, flow: s.flow, made: s.made.day === this.now().toDateString() ? s.made.n : 0, projects: s.projects, notes: s.notes.slice(-10), back: !s.ended && !s.paused && !this.dauerPick(s, 'codex') ? this.dauerBack(s) : null,
+    return {id: s.id, at: s.at, paused: s.paused, ended: s.ended, wish: s.wish, take: Boolean(s.take), painter: painter(s) && ENGINES[painter(s)].label, flow: s.flow, made: s.made.day === this.now().toDateString() ? s.made.n : 0, projects: s.projects, notes: s.notes.slice(-10), back: !s.ended && !s.paused && !this.dauerPick(s, 'codex') ? this.dauerBack(s) : null,
       crew: s.crew.map(id => { const u = this.engines[id].usage, known = typeof u?.utilization === 'number' && !(u.resetsAt < now), until = this.dauerSpent(id); return {id, label: ENGINES[id].label, ready: this.engines[id].ready, used: known ? u.utilization : null, resetsAt: known ? u.resetsAt ?? null : null, long: u?.type?.startsWith('seven_day') ?? false, until, spare: !main.includes(id) && !out}; }),
       jobs: s.projects.map(id => { const j = s.jobs[id], d = j?.duo && this.duoAll().get(j.duo); return {project: id, duo: d?.id ?? null, round: j?.round ?? 0, phase: d ? this.duoPhase(d) : null, note: j?.note ?? null, rest: j?.rest ?? null, ready: d ? this.duoTasks(d).filter(t => t.status === 'freigabe').length : 0, done: d ? this.duoTasks(d).filter(t => t.status === 'fertig').length : 0}; }), reserve: RESERVE};
   },
