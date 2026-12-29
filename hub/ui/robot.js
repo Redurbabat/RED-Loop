@@ -120,11 +120,12 @@ void main(){vec2 v=(gl_FragCoord.xy*2.-R)/min(R.y,R.x*1.12);vec3 o=vec3(0.,.1,6.
 
 const TAU = Math.PI * 2;
 /** Das Übersetzen des Roboters kann ohne Grafikkarte sehr lange dauern. Darum steht die Seite zuerst mit einem Standbild des Roboters, und das bewegte kommt, wenn es gezeichnet ist. */
-export function createRobot(box) {
-  let real = null, state, on = false; box.classList.add('flat');
-  const begin = () => makeRobot(box, made => { real = made; if (state !== undefined) real.set(state); real.show(on); });
-  requestAnimationFrame(() => setTimeout(begin, 50));
-  return {set(s) { state = s; real?.set(s); }, show(v) { on = v; real?.show(v); }, gesture(name) { real?.gesture(name); }};
+export function createRobot(box, glass = () => false) {
+  let real = null, state, on = false, asked = false; box.classList.add('flat'); const image = box.querySelector('.glass-dragon');
+  /** Der Glas-Drache ist ein Bild. Die gerechnete Figur startet erst, wenn man sie wählt, das spart Strom. */
+  const begin = () => { real?.show(on && !glass()); if (glass() || asked) return; asked = true; makeRobot(box, made => { real = made; if (state !== undefined) real.set(state); real.show(on && !glass()); }); };
+  requestAnimationFrame(() => setTimeout(begin, 50)); addEventListener('aussehen', begin); image?.addEventListener('animationend', () => { delete image.dataset.move; });
+  return {set(s) { state = s; box.dataset.mood = s; real?.set(s); }, show(v) { on = v; real?.show(v && !glass()); }, gesture(name) { if (glass()) { if (image) image.dataset.move = name; } else real?.gesture(name); }};
 }
 function makeRobot(box, done) {
   const canvas = box.querySelector('canvas'), gl = canvas.getContext('webgl', {alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power'});

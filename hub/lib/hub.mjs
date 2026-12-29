@@ -64,6 +64,7 @@ import {familie} from './familie.mjs';
 import {duo} from './duo.mjs';
 import {duoMore} from './duomore.mjs';
 import {gehirn} from './gehirn.mjs';
+import {dauer} from './dauer.mjs';
 import {alltag, readMeant} from './alltag.mjs';
 import {steady} from './steady.mjs';
 import {trial} from './trial.mjs';
@@ -266,7 +267,7 @@ export class Hub extends EventEmitter {
       else await this.addTask({text: plan.text, project: plan.project, kind: plan.kind, schedule: plan.id}).catch(error => this.log('error', `Zeitplan: ${error.message}`));
       await this.changed();
     }
-    await this.shiftStep(); await this.clocks(); await this.daily(); await this.watchDisk(); await this.diskForecast(); this.watchLive().catch(error => this.log('warn', `Live-Seite: ${error.message}`)); this.watchMachine().catch(() => {}); this.watchPartner().catch(error => this.log('warn', error.message)); this.notesTick(); this.houseTick(); this.serverWatch().catch(error => this.log('warn', `Server: ${error.message}`));
+    await this.shiftStep(); this.dauerStep().catch(error => this.log('error', `24/7: ${error.message}`)); await this.clocks(); await this.daily(); await this.watchDisk(); await this.diskForecast(); this.watchLive().catch(error => this.log('warn', `Live-Seite: ${error.message}`)); this.watchMachine().catch(() => {}); this.watchPartner().catch(error => this.log('warn', error.message)); this.notesTick(); this.houseTick(); this.serverWatch().catch(error => this.log('warn', `Server: ${error.message}`));
     const {weekly} = this.config;
     if (weekly.enabled && due({days: [weekly.day], time: weekly.time, last: this.state.weeklyLast}, now)) {
       this.state.weeklyLast = today; this.state.weekRun = {at: now.getTime(), ids: await this.weekStart()}; await this.changed();
@@ -385,6 +386,7 @@ export class Hub extends EventEmitter {
   engineFor(task, role) {
     if (this.privy(task)) return (task.engines?.[role] ?? this.config.roles[role]) === 'aus' ? 'aus' : this.localEngine();
     if (this.shiftOf(task)) return this.shiftEngine(task, role);
+    const day = this.dauerOf(task); if (day) return this.dauerEngine(day, task, role);
     let id = task.engines?.[role] ?? this.config.roles[role]; if (id === 'auto') return this.choose(task, role);
     // Eine Beratung braucht zwei verschiedene Stimmen. Fehlt die gewählte, springt eine andere ein.
     if (role === 'debater' && id !== 'aus' && (!this.engines[id].ready || this.blocked(id))) { const first = task.builder, free = Object.keys(ENGINES).filter(e => this.engines[e].ready && !this.blocked(e)); return free.find(e => ENGINES[e].kind !== ENGINES[first]?.kind) ?? free.find(e => e !== first) ?? id; }
@@ -402,8 +404,9 @@ export class Hub extends EventEmitter {
       if (!engine.ready) throw new Error(`${label} braucht ${ENGINES[id].label}: ${engine.note}`);
     }
     const long = this.shiftOf(task); if (long && this.shiftSpent(id)) return {end: {status: 'limit', resumeAt: this.shiftResume(), error: 'Codex und Claude haben unter 10 % frei'}};
+    const day = this.dauerOf(task); if (day && this.dauerSpent(id)) return {end: {status: 'limit', resumeAt: this.dauerBack(day), error: 'Alle KIs haben unter 10 % frei'}};
     if (this.blocked(id)) return {end: {status: 'limit', resumeAt: engine.blockedUntil, error: `Limit von ${ENGINES[id].label}`}};
-    if (!long && !this.privy(task) && id !== (task.engines?.[role] ?? this.config.roles[role]) && this.config.roles[role] !== 'auto' && role !== 'debater') { const note = `${label}: ${ENGINES[id].label} statt ${ENGINES[this.config.roles[role]].label}, dort ist das Limit erreicht`; if (!task.notes.includes(note)) task.notes.push(note); this.log('warn', note, task); }
+    if (!long && !day && !this.privy(task) && id !== (task.engines?.[role] ?? this.config.roles[role]) && this.config.roles[role] !== 'auto' && role !== 'debater') { const note = `${label}: ${ENGINES[id].label} statt ${ENGINES[this.config.roles[role]].label}, dort ist das Limit erreicht`; if (!task.notes.includes(note)) task.notes.push(note); this.log('warn', note, task); }
     if (['developer', 'coder', 'research'].includes(role) && !(task.kind === 'local' && task.builder)) task.builder = id;
     const images = await this.attach(task, shots), {rules, knowledge, learnt, lessons, style} = this.project(task.project), old = SKILLED.includes(role) && role !== 'research' ? (lessons ?? []).slice(-10) : [];
     entry.role = role; entry.engine = id; this.emit('change');
@@ -417,9 +420,9 @@ export class Hub extends EventEmitter {
     entry.role = null; if (role === 'coder' && answer.error === 'Leere Antwort') return {text: ''};
     if (answer.usage) this.noteUsage(id, answer.usage, task);
     if (answer.limit) {
-      const until = answer.limit.resetsAt; engine.blockedUntil = until ?? (this.config.fallback || long ? this.now().getTime() + 1_800_000 : null);
+      const until = answer.limit.resetsAt; engine.blockedUntil = until ?? (this.config.fallback || long || day ? this.now().getTime() + 1_800_000 : null);
       if (engine.blockedUntil && this.engineFor(task, role) !== id) return this.ask(task, role, prompt, signal, shots, as);
-      return {end: {status: 'limit', resumeAt: long ? this.shiftResume() : until, error: `Limit von ${ENGINES[id].label}`}};
+      return {end: {status: 'limit', resumeAt: long ? this.shiftResume() : day ? this.dauerBack(day) : until, error: `Limit von ${ENGINES[id].label}`}};
     }
     if (answer.stopped) return {end: {status: 'gestoppt'}};
     // Einmal von selbst neu. Hängt es wieder, soll der Besitzer es wissen.
@@ -836,12 +839,12 @@ export class Hub extends EventEmitter {
   }
 
   snapshot() {
-    return {duos: [...this.duoAll().values()].map(d => ({id: d.id, rev: d.rev, status: this.duoPhase(d)})), away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), shiftPlan: this.state.shiftPlan ?? null, update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
+    return {dauer: this.dauerView(), duos: [...this.duoAll().values()].map(d => ({id: d.id, rev: d.rev, status: this.duoPhase(d)})), away: this.awayView(), partner: this.partnerView(), chat: this.state.chat ?? [], thinking: Boolean(this.thinking), paused: this.state.paused, current: this.current && {id: this.current.task.id, role: this.current.role}, running: [...this.running.values()].map(r => ({id: r.task.id, role: r.role, engine: r.engine ?? null})), schedules: this.schedules, shift: this.shiftView(), shiftPlan: this.state.shiftPlan ?? null, update: this.updateHint(), reports: this.state.reports ?? [], boards: Object.fromEntries(this.store.board.boards.map(b => [b.id, b.rev])), apps: this.publicApps().map(({list, ...a}) => ({...a, count: list.length})), local: {enabled: this.config.local.enabled, at: this.finder.at, left: this.finder.left ?? null, total: this.finder.total ?? null, count: this.store.local.count, finds: this.store.local.finds.filter(f => !f.hidden && !f.task).length}, night: {...this.config.night, active: this.config.night.enabled && inNight(this.config.night, this.now())},
       projects: this.state.projects.map(({reviewsSeen, crashSeen, ...p}) => p), engines: Object.entries(this.engines).map(([id, e]) => ({id, label: ENGINES[id].label, ...e, forecast: forecast((this.store.stats.usage ?? []).filter(p => p.id === id), this.now().getTime())})),
       templates: this.ownTemplates(), archived: this.state.tasks.filter(t => t.archived).length, labels: [...new Set(this.state.tasks.flatMap(t => t.labels ?? []))].sort((a, b) => a.localeCompare(b, 'de')),
       tasks: this.state.tasks.filter(t => !t.archived).map(({out, text, problem, worktree, photo, photos, diffs, before, history, proposal, jobs, share, answers, shown, mail, sorting, simple, lesson, talk, said, second, brief, ...t}) => ({...t, step: Math.min(t.step, t.steps.length), stepLabel: STEPS[t.steps[t.step]]?.label ?? null, wait: t.status === 'wartet' ? this.waitReason(t) : null, photo: Boolean(photo), work: (history ?? []).reduce((n, x) => n + (x.engine ? x.ms : 0), 0), ...(t.status === 'fehler' ? {plain: plainError(t.error)} : {})}))};
   }
 }
-Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, duo, duoMore, gehirn, alltag, besser, hut, familie, steady, {stepsOf: kind => KINDS[kind].steps});
+Object.assign(Hub.prototype, trace, today, plain, grade, everyday, bin, council, trial, papers, away, shift, smart, flow, studio, bench, setup, account, guard, craft, loops, partner, update, content, order, care, insight, brains, machine, quality, forge, canvas, shield, field, press, desktop, notes, homebase, house, fresh, duo, duoMore, gehirn, dauer, alltag, besser, hut, familie, steady, {stepsOf: kind => KINDS[kind].steps});
 export const LABEL = {frage: 'Frage an dich', wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Wartet auf Freigabe', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', ausgelassen: 'Nicht nötig'};
 export const testLine = task => task.tested === true ? 'Tests bestanden' : task.tested === false ? 'Tests fehlgeschlagen' : 'Nicht getestet';

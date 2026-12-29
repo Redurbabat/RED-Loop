@@ -13,6 +13,7 @@ import {createConnect, createLocal} from './connect.js';
 import {notePicker} from './house.js';
 import {createFresh} from './fresh.js';
 import {createShift} from './shift.js';
+import {createDauer} from './dauer.js';
 import {createChat} from './chat.js';
 import {createDuo} from './duo.js';
 import {createSimple, isQuestion} from './leicht.js';
@@ -44,7 +45,7 @@ const h = (tag, props = {}, ...children) => {
 const LABEL = {wartet: 'Wartet', laeuft: 'Läuft', pausiert: 'Pausiert', limit: 'Limit erreicht', freigabe: 'Freigabe nötig', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', frage: 'Frage an dich', ausgelassen: 'Nicht nötig'};
 const clock = time => new Date(time).toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'});
 let setupGuide;
-let news, shift, account, duos, liveBoard;
+let news, shift, dauer, account, duos, liveBoard;
 let boot, state, logs = [], robot, wave, mode = 'ask', chatKey = '', moods = null, openTask = null, opening = 0, chosen = null, detailKey = '', toastTimer;
 
 async function api(method, url, body) {
@@ -90,7 +91,7 @@ function render() {
   const select = $('#composer').project, wanted = select.value || localStorage.getItem('project');
   const names = state.projects.map(p => p.id + p.name).join(); if (select.dataset.names !== names) { select.dataset.names = names; select.replaceChildren(...(state.projects.length ? state.projects.map(p => h('option', {value: p.id}, p.name)) : [h('option', {value: ''}, 'Kein Projekt')])); docOption(); renderTree(); if (state.projects.some(p => p.id === wanted)) select.value = wanted; }
 
-  renderVersion(); daily?.draw(); away?.draw(); shift?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); duos?.refresh(); simple?.draw(); family?.draw(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
+  renderVersion(); daily?.draw(); away?.draw(); shift?.draw(); dauer?.draw(); account?.draw(); partner?.draw(); talk?.heard(); orders?.draw(); duos?.refresh(); simple?.draw(); family?.draw(); const every = tasks.filter(x => !NEEDS.includes(x.status)).sort(byRank), sorted = every.slice(0, 40);
   keepFocus($('#tasks'), sorted.length ? sorted.map(t => h('li', {}, h('button', {'data-key': t.id, onclick: () => showTask(t.id)}, h('strong', {}, t.title), h('span', {className: 'tag', 'data-s': t.status}, statusText(t)), h('span', {className: 'tag'}, `${projectName(t.project)}${t.variant ? `, Lösung von ${t.variant}` : ''}${t.due && !['fertig', 'ausgelassen'].includes(t.status) ? `, ${dueText(t.due)}` : ''}`)))).concat(every.length > 40 ? [h('li', {className: 'hint'}, `und ${every.length - 40} weitere unter «Alle ansehen»`)] : []) : [h('li', {className: 'hint'}, tasks.length ? 'Sonst nichts offen.' : 'Noch keine Aufträge.')]);
 
   const t = focusTask(), active = current && t, mood = t?.status ?? 'frei', asking = ['freigabe', 'frage'].includes(mood) ? tasks.filter(x => NEEDS.includes(x.status)).length : 0, queued = tasks.filter(x => x.status === 'wartet').length;
@@ -713,13 +714,13 @@ const link = (text, bad) => { $('#link').textContent = text; bad ? $('#link').da
 
 async function start() {
   try { boot = await api('GET', 'boot'); } catch (error) { boot = null; if (error.status !== 401) toast(error.message); link('Nicht verbunden', error.status !== 401); route(); return; }
-  ({state, logs} = boot); robot ??= createRobot($('#robot')); wave ??= createWave($('#wave'), $('#rate'));
+  ({state, logs} = boot); robot ??= createRobot($('#robot'), () => look.figure !== 'drache'); wave ??= createWave($('#wave'), $('#rate'));
   { const GROUP = {Bauen: ['build', 'design', 'mock', 'local', 'goal', 'copy', 'translate', 'update', 'cover'], Nachdenken: ['research', 'debate', 'council', 'learn', 'style', 'issues'], Prüfen: ['check', 'walk', 'tough', 'links', 'flows', 'measure', 'leak', 'dbtest', 'bisect', 'crashes'], Inhalte: ['deck', 'social', 'letter', 'help', 'guide', 'site', 'press', 'news'], 'Bild und Ton': ['image', 'paint', 'logo', 'atlas', 'video', 'clip', 'voice', 'subs'], 'App Store': ['store', 'reviews', 'replies']}, all = Object.keys(boot.kinds).filter(k => !boot.kinds[k].hidden), left = all.filter(k => !Object.values(GROUP).flat().includes(k)); if (left.length) GROUP.Weiteres = left; $('#kind').replaceChildren(...Object.entries(GROUP).map(([label, ids]) => h('optgroup', {label}, ids.filter(k => all.includes(k)).map(id => h('option', {value: id}, boot.kinds[id].label))))); }
   if (!board) {
     const addProject = p => { if (!state.projects.some(x => x.id === p.id)) state.projects.push(p); render(); }, ctx = {h, api, act, toast, confirmed, statusText, showTask, ago, openFile, addProject, asked, editSkill, now: () => ({state, boot})};
     account = createAccount({...ctx, now: () => ({state, boot})}); shift = createShift({...ctx, account, clock, confirmed, report: () => daily.report(), now: () => ({state, boot})}); board = createBoard($('#whiteboard'), {...ctx, dictate, canDictate: Boolean(Speech)}); connect = createConnect($('#connect'), ctx); local = createLocal($('#local'), ctx); safety = createSafety($('#safety'), ctx); shield = createShield($('#shield'), ctx); if (boot.guest) { guestMode(h, api, boot.role); unfold($('#look')); } news = createFresh($('#fresh-box'), ctx); $('#new-app').onclick = news.newApp; phone = createPhone($('#phone'), ctx); apple = createApple($('#apple'), ctx); talk = createTalk($('#talk'), {...ctx, chosen: () => $('#composer').project.value}); partner = createPartner({settings: $('#partner'), card: $('#partner-card'), about: $('#about')}, ctx); setupGuide = createSetup($('#guided'), ctx);
     away = createAway({settings: $('#away'), card: $('#away-card')}, ctx); chat = createChat({...ctx, printOut, rich, took, projectName}); everyday = createEveryday(ctx, {help: $('#help'), test: $('#self-test'), real: $('#real-test'), startTour: () => tour.start(), stopAll}); $('#help-open').onclick = everyday.openHelp; daily = createToday({...ctx, rich, took, projectName, printOut, showProject, everyday}); $('#today').onclick = () => { location.hash = 'auftraege'; orders.open('heute'); };
-    duos = createDuo($('#zusammen'), {...ctx, rich, attachment, live: () => liveBoard.open()}); liveBoard = createLive($('#whiteboard'), {...ctx, duos});
+    duos = createDuo($('#zusammen'), {...ctx, rich, attachment, live: () => liveBoard.open()}); liveBoard = createLive($('#whiteboard'), {...ctx, duos}); dauer = createDauer({...ctx, clock, account, live: id => liveBoard.open(id)});
     orders = createTasks($('#auftraege'), {...ctx, chat, daily, prove, projectName, keepFocus, sortByWeight: act(() => simple.sortByWeight()), calendar: createCalendar({...ctx, projectName}), newTask: () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); }});
     const write = () => { location.hash = 'uebersicht'; setMode('task'); setTimeout(() => $('#composer').text.focus()); };
     hut = createHut({...ctx, now: () => ({state, boot})}); better = createBetter({...ctx, box: () => $('#detail')}); simple = createSimple({...ctx, keepFocus, projectName, isFar, look: () => look, duo: () => duos, reasons: id => duos.reasons(id), orders: () => orders, newTask: write, search: {input: search, open: openPalette, add: addHits}});

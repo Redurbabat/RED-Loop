@@ -689,6 +689,22 @@ unter Windows mit winget und auf dem Mac mit Homebrew. Ein Konto bei Cloudflare 
 - **Feste Adresse:** Mit eigener Domain bei Cloudflare einen Tunnel anlegen und Adresse und Schlüssel eintragen. Dann bleibt das Handy angemeldet. Als
   zweites Schloss lässt sich dort «Cloudflare Access» davorschalten.
 
+## 24/7: KIs arbeiten ohne Ende weiter
+
+Auf der Übersicht bei «24/7» auf «Start» klicken, Projekte wählen, fertig. Die KIs sehen sich jedes Projekt an, machen einen Plan, bauen ihn Schritt
+für Schritt, prüfen sich und beginnen dann von selbst die nächste Runde. Höchstens zwei Projekte laufen gleichzeitig.
+
+- **Wer arbeitet:** Claude Max, Codex, Claude Pro, zusammen oder nur eine KI. Neben Claude Max hilft Claude Pro nur aus, solange alle anderen am Limit
+  sind. Das ist aus, bis du Claude Pro auswählst.
+- **Limit:** Hat eine KI unter 10 % frei, beginnt sie nichts Neues. Der Modus bleibt aktiv und macht nach dem Zurücksetzen von selbst weiter.
+- **Pause, Weiter, Beenden** gehen jederzeit, auch am Handy. Pause hält Gespräche gleich an, ein Auftrag macht den laufenden Schritt noch fertig.
+- **Nur hier:** Nichts wird hochgeladen. Fertige Teile warten unter «Zusammen», bis du sie übernimmst. Private Projekte sind nicht wählbar.
+- **Uneinig?** Niemand wartet auf dich. Sie nehmen die vorsichtige Lösung, die Frage steht auf der Karte.
+- **Skills** sind in diesem Modus immer an.
+- **Bilder mit Google Flow:** Das macht immer Claude, in deinem offenen Browser mit der Claude-Erweiterung und deiner Anmeldung bei Flow. Es nutzt dort
+  ein eigenes Projekt «RED Loop», lädt das Bild in «Downloads» und legt eine Kopie ins Projekt. Nie Videos, denn die kosten Credits. Du bestimmst,
+  wie viele Bilder pro Tag. Geht es nicht, wird ohne Bild weitergebaut und steht am Auftrag.
+
 ## Dauerlauf: bis zu einer Uhrzeit selbständig arbeiten
 
 Unter «Vorlagen», Abschnitt «Automationen», «Dauerlauf» einrichten. Du wählst Projekt, Auftragsdatei (Markdown), Start-Branch und Endzeit.
@@ -723,7 +739,7 @@ zwischen zwei Aufträgen Pause, wenn alle KIs ihrem Anteil voraus sind. Ohne Zah
 - **Tests laufen ohne Sandbox, bis du sie einschaltest.** Der Testbefehl führt Code aus, den die KI vorher geändert hat, mit deinen Rechten und vor deiner Freigabe. Nur eigene Projekte eintragen.
 - API-Schlüssel aus der Umgebung werden nicht an die KI-Programme weitergegeben. So laufen die Abos und keine Abrechnung pro Token.
 - Der Dauerlauf wechselt nach der Uhr von Claude Pro zu Claude Max, nie wegen eines Limits.
-- Bei einem Limit wird gewartet. Auf Wunsch springt der andere Anbieter ein (Claude oder Codex), nie ein zweites Konto beim selben Anbieter.
+- Bei einem Limit wird gewartet. Auf Wunsch springt der andere Anbieter ein (Claude oder Codex), nie ein zweites Konto beim selben Anbieter. Einzige Ausnahme: Du wählst im 24/7-Modus Claude Pro neben Claude Max selbst aus.
 - Aufträge, Zugangsschlüssel und Bot-Schlüssel liegen in `~/.red-loop`, nur für dein Benutzerkonto lesbar. Mit «Zugänge im Mac-Schlüsselbund schützen» sind die Schlüssel verschlüsselt, Aufträge nicht.
 - **Suche nach Schlüsseln:** Vor jeder Freigabe wird die ganze Änderung nach Passwörtern und Zugangsschlüsseln durchsucht. Ein Fund hält das Hochladen an, bis du es ausdrücklich bestätigst. Die Suche kennt übliche Muster, nicht jedes Passwort.
 - **Internet für Befehle:** offen, nur Paket-Server und erlaubte Seiten, oder zu. Nur zusammen mit der Sandbox. Namensauflösung (DNS) bleibt auch bei «zu» möglich.

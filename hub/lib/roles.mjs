@@ -116,6 +116,7 @@ export const SKILLS = [
 ];
 export const STEPS = {
   setup: {label: 'Vorbereiten'}, plan: {label: 'Planen', role: 'planner'}, design: {label: 'Gestalten', role: 'designer'},
+  flow: {label: 'Bilder mit Google Flow', builtin: 'video'},
   develop: {label: 'Programmieren', role: 'developer'}, analyse: {label: 'Analysieren', role: 'analyst'},
   review: {label: 'Code prüfen', role: 'reviewer'}, fix: {label: 'Fehler beheben', role: 'fixer'},
   split: {label: 'Aufteilen', role: 'planner'}, uicheck: {label: 'Design prüfen', role: 'uicheck'},

@@ -1,13 +1,13 @@
 /** Aussehen: Farbe, Dichte, Schriftgrösse, Kontrast, einfache Ansicht. Gilt pro Gerät. Dazu der Rundgang. */
 import {demo} from './demo.js';
 export const COLORS = [['rot', 'Rot'], ['blau', 'Blau'], ['violett', 'Violett'], ['tuerkis', 'Türkis'], ['grau', 'Grau'], ['orange', 'Orange'], ['gruen', 'Grün'], ['pink', 'Pink']], BACKS = [['', 'Schlicht'], ['schein', 'Lichtschein'], ['raster', 'Raster'], ['punkte', 'Punkte']], SIZES = [['1', 'Normal'], ['1.12', 'Gross'], ['1.25', 'Sehr gross']];
-const root = document.documentElement, KEY = 'aussehen', basic = {color: 'rot', back: '', size: '1', dense: false, contrast: false, simple: false, keys: true};
+const root = document.documentElement, KEY = 'aussehen', basic = {color: 'rot', back: '', size: '1', dense: false, contrast: false, simple: false, keys: true, figure: 'glas'};
 /** Kürzel und Name in der eigenen Sprache. Eine neue Sprache braucht nur eine Zeile hier und eine Datei in hub/sprachen. */
 export const LANGS = [['de', 'Deutsch'], ['en', 'English'], ['tr', 'Türkçe'], ['fr', 'Français']];
 export let look = {...basic}; try { const old = JSON.parse(localStorage.getItem(KEY)); if (old && typeof old === 'object') look = {...basic, ...old}; } catch { /* dann gilt das Übliche */ }
 const more = matchMedia('(prefers-contrast:more)'); more.addEventListener('change', () => paint());
 function paint() {
-  root.dataset.color = COLORS.some(c => c[0] === look.color) ? look.color : 'rot'; root.toggleAttribute('data-dense', look.dense); root.toggleAttribute('data-contrast', look.contrast || more.matches); root.toggleAttribute('data-simple', look.simple);
+  root.dataset.color = COLORS.some(c => c[0] === look.color) ? look.color : 'rot'; root.toggleAttribute('data-dense', look.dense); root.toggleAttribute('data-contrast', look.contrast || more.matches); root.toggleAttribute('data-simple', look.simple); root.dataset.figure = look.figure === 'drache' ? 'drache' : 'glas';
   if (look.back) root.dataset.back = look.back; else delete root.dataset.back;
   const z = SIZES.some(s => s[0] === look.size) ? look.size : '1'; root.style.setProperty('--z', z); root.toggleAttribute('data-zoom', z !== '1');
 }
@@ -21,7 +21,7 @@ export function lookForm(box, {h, theme, startTour}) {
   const draw = () => {
     const choice = (label, list, value, go) => h('div', {}, h('p', {className: 'field-name'}, label), h('div', {className: 'choices', role: 'group', 'aria-label': label}, list.map(([k, l]) => h('button', {type: 'button', 'data-swatch': label === 'Farbe' ? k : null, 'aria-pressed': String(k === value), onclick: () => { go(k); draw(); box.querySelector(`[aria-label="${label}"] [aria-pressed=true]`)?.focus(); }}, l))));
     const tick = (key, text, note) => h('div', {}, h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: look[key], onchange: e => setLook({[key]: e.target.checked})}), h('span', {}, text)), h('p', {className: 'hint'}, note));
-    box.replaceChildren(choice('Helligkeit', [['dark', 'Dunkel'], ['light', 'Hell']], root.dataset.theme, k => { localStorage.setItem('theme', k); theme(k); }), choice('Sprache', LANGS, LANGS.find(l => l[0] === localStorage.getItem('sprache'))?.[0] ?? 'de', k => { localStorage.setItem('sprache', k); location.reload(); }), choice('Farbe', COLORS, look.color, k => setLook({color: k})), choice('Hintergrund', BACKS, look.back, k => setLook({back: k})), choice('Schrift', SIZES, look.size, k => setLook({size: k})),
+    box.replaceChildren(choice('Helligkeit', [['dark', 'Dunkel'], ['light', 'Hell']], root.dataset.theme, k => { localStorage.setItem('theme', k); theme(k); }), choice('Sprache', LANGS, LANGS.find(l => l[0] === localStorage.getItem('sprache'))?.[0] ?? 'de', k => { localStorage.setItem('sprache', k); location.reload(); }), choice('Farbe', COLORS, look.color, k => setLook({color: k})), choice('Hintergrund', BACKS, look.back, k => setLook({back: k})), choice('Figur', [['glas', 'Glas-Drache'], ['drache', 'Kleiner Drache']], look.figure === 'drache' ? 'drache' : 'glas', k => setLook({figure: k})), choice('Schrift', SIZES, look.size, k => setLook({size: k})),
       h('div', {}, h('label', {className: 'check'}, h('input', {type: 'checkbox', checked: readable(), onchange: e => { setReadable(e.target.checked); draw(); }}), h('span', {}, 'Gut lesbar')), h('p', {className: 'hint'}, 'Grosse Schrift und hoher Kontrast mit einem Schalter.')),
       tick('simple', 'Einfache Ansicht', 'Ein Feld, ein Knopf, das Ergebnis. Alles andere ist ausgeblendet und mit «Alles zeigen» wieder da.'), tick('keys', 'Tastenkürzel', 'Zum Beispiel N für einen neuen Auftrag. Das Fragezeichen zeigt alle.'), tick('dense', 'Kompakt', 'Weniger Abstand, mehr auf einen Blick. Am Handy bleiben die Knöpfe gross.'), tick('contrast', 'Hoher Kontrast', 'Kräftigere Linien und Schrift. Folgt sonst der Einstellung deines Geräts.'),
       h('div', {className: 'row'}, h('button', {type: 'button', onclick: startTour}, 'Rundgang starten')));

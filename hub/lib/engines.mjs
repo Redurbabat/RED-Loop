@@ -59,11 +59,11 @@ export async function probe(id, config) {
 /** Einen Chat weiterführen. `from` macht zuerst eine Kopie, das Original bleibt, wie es ist. */
 const claudeChat = chat => chat.id ? ['--resume', chat.id] : chat.from ? ['--resume', chat.from, '--fork-session'] : [];
 const codexChat = chat => chat.id ? ['resume', chat.id] : chat.from ? ['fork', chat.from] : [];
-export function claudeArgs({write, web, mcp = null, model = null, chat = null, dirs = []}) {
+export function claudeArgs({write, web, mcp = null, model = null, chat = null, dirs = [], chrome = false}) {
   // Kein Bash: Tests führt der Server aus, die KI darf nur Dateien im Arbeitsordner ändern.
   const tools = write ? 'Read,Glob,Grep,Edit,Write' : web ? 'Read,Glob,Grep,WebSearch' : 'Read,Glob,Grep';
   return ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', write ? 'acceptEdits' : 'default',
-    ...(web || mcp ? ['--allowedTools', [...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', ...(chat ? claudeChat(chat) : ['--no-session-persistence']), ...(model ? ['--model', model] : []), ...dirs.flatMap(d => ['--add-dir', d]), '--tools', tools];
+    ...(chrome ? ['--chrome'] : []), ...(web || mcp || chrome ? ['--allowedTools', [...(chrome ? ['mcp__claude-in-chrome'] : []), ...(web ? ['WebSearch'] : []), ...(mcp?.tools ?? [])].join(',')] : []), ...(mcp ? ['--mcp-config', mcp.file] : []), '--strict-mcp-config', ...(chat ? claudeChat(chat) : ['--no-session-persistence']), ...(model ? ['--model', model] : []), ...dirs.flatMap(d => ['--add-dir', d]), '--tools', tools];
 }
 /** Ohne Freigabe von Hand lehnt Gemini Befehle ab. `auto_edit` erlaubt nur Änderungen an Dateien. */
 export const geminiArgs = ({write, model = null}) => ['--output-format', 'stream-json', '--approval-mode', write ? 'auto_edit' : 'default', ...(model ? ['--model', model] : [])];
@@ -112,14 +112,14 @@ export function createParser(kind, onActivity = () => {}, onEvent = () => {}) {
 
 /** Ein Werkzeug darf bis zu 20 Minuten rechnen, etwa an einem Video. Erst danach gilt eine stille KI als hängend. */
 const IDLE = 25 * 60_000;
-export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, chat = null, dirs = [], signal, onActivity, onEvent}) {
+export async function runEngine(id, {config, prompt, cwd, write = false, web = false, images = [], mcp = null, model = null, chat = null, dirs = [], chrome = false, signal, onActivity, onEvent}) {
   const engine = ENGINES[id];
   if (write && engine.readOnly) return {ok: false, error: `${engine.label} kann keine Dateien ändern. Bitte eine andere KI wählen.`};
   if (engine.kind === 'lmstudio') return runLmStudio({config, prompt, model, signal}); if (engine.kind === 'ollama' && model) config = {...config, ollamaModel: model};
   if (engine.kind === 'ollama') return mcp?.list?.length ? ollamaWithApps({config, prompt, signal, onActivity, list: mcp.list}) : runOllama({config, prompt, signal});
   const parser = createParser(engine.kind, onActivity, onEvent), more = engine.kind === 'codex' ? codexApps(mcp?.list ?? []) : null; if (more) more.args.push(...await codexClosed((mcp?.list ?? []).map(x => x.key))); if (more?.skipped.length) onActivity?.(`Nicht mit Codex benutzbar: ${more.skipped.join(', ')}`);
   const doors = await closeDoors(engine.kind, cwd); if (doors.stop) return {ok: false, error: doors.stop};
-  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat, dirs}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat}); if (engine.kind === 'codex') args.splice(1, 0, ...doors.args); else args.push(...doors.args);
+  const args = engine.kind === 'claude' ? claudeArgs({write, web, mcp, model, chat, dirs, chrome}) : engine.kind === 'gemini' ? geminiArgs({write, model}) : codexArgs({write, images: images.filter(f => !/\.(pdf|txt)$/.test(f)), extra: more?.args, model, chat}); if (engine.kind === 'codex') args.splice(1, 0, ...doors.args); else args.push(...doors.args);
   const done = await run(engine.kind, args, {cwd, env: {...engineEnv(id, config), ...more?.env, ...(engine.kind === 'gemini' ? {GEMINI_CLI_TRUST_WORKSPACE: 'true'} : {})}, input: prompt, signal, timeout: STEP_TIMEOUT, idle: IDLE, onLine: parser.line});
   const {text, error, usage} = parser.result;
   if (done.reason === 'stopped') return {ok: false, stopped: true, usage};

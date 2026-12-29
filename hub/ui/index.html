@@ -44,6 +44,7 @@
 
 <main id="uebersicht" class="overview" hidden>
   <section class="col left" aria-label="Was ansteht">
+    <section id="dauer-card" class="panel dauer" aria-label="24/7-Modus" hidden></section>
     <section id="shift-card" class="panel shift" aria-label="Dauerlauf" hidden></section>
     <section id="whats-new" class="panel shift" aria-label="Neu in RED Loop" hidden></section>
     <section id="inbox" class="panel inbox" aria-label="Wartet auf dich" hidden></section>
@@ -58,7 +59,7 @@
 
   <div class="hub">
     <div class="hero">
-      <div id="robot" class="robot"><canvas aria-label="Kleiner Drache, zeigt den aktuellen Zustand" role="img"></canvas></div>
+      <div id="robot" class="robot"><canvas aria-label="Kleiner Drache, zeigt den aktuellen Zustand" role="img"></canvas><img class="glass-dragon" src="/glasdrache.webp" width="900" height="900" alt="Drache aus rotem Glas, zeigt den aktuellen Zustand" draggable="false"></div>
       <section class="stage" aria-label="Aktueller Stand">
         <p class="neon" id="neon"></p>
         <h1 id="now-title"></h1>
@@ -269,6 +270,7 @@
 <dialog id="guided" aria-labelledby="setup-title"></dialog>
 <dialog id="library" aria-labelledby="library-title"></dialog>
 <dialog id="account-box" aria-labelledby="account-title"></dialog>
+<dialog id="dauer-box" aria-labelledby="dauer-title"></dialog>
 <dialog id="shift-box" aria-labelledby="shift-title"></dialog>
 <dialog id="palette" aria-label="Suchen"><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Aktion, Auftrag oder Projekt suchen" placeholder="Aktion, Auftrag oder Projekt suchen" autocomplete="off" spellcheck="false"><ul id="palette-list" role="listbox" aria-label="Treffer"></ul></dialog>
 <dialog id="fresh-box" aria-labelledby="fresh-title"></dialog>
