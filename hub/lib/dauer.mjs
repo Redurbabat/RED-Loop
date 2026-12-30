@@ -4,7 +4,9 @@ import {copyFile, mkdir, readFile, readdir, stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {ENGINES} from './engines.mjs';
+import {run} from './exec.mjs';
 import {imageKind} from './files.mjs';
+import {STEPS} from './roles.mjs';
 import {RESERVE, TOPICS, codexUsage} from './shift.mjs';
 import {pickSkills} from './skills.mjs';
 
@@ -57,11 +59,19 @@ export const dauer = {
     if (!id) return {status: 'limit', note: 'Alle KIs haben unter 10 % frei', resumeAt: this.dauerBack(s)}; if (seat.engine !== id) Object.assign(seat, {engine: id, chat: null, read: d.since ?? 0}); return null;
   },
 
+  /** Fragt Claude regelmässig, wie viel schon weg ist. Wird es knapp, öfter. Läuft nebenher und hält nichts auf. */
+  dauerQuota(s, now) {
+    if (!this.askUsage) return; for (const id of s.crew.filter(x => ENGINES[x].kind === 'claude')) {
+      const e = this.engines[id], most = Math.max(0, ...(e.quota?.list ?? []).map(w => w.utilization)); if (e.asking || e.ready === false || now - (e.askedAt ?? 0) < (most >= .75 ? 4 : 10) * MINUTE) continue; e.asking = true; e.askedAt = now;
+      this.askUsage(id, this.config, this.store.home).then(async list => { if (list) { e.quota = {at: this.now().getTime(), list}; await this.changed(); } }).catch(() => {}).finally(() => { e.asking = false; });
+    }
+  },
+
   // ---- Immer der nächste Schritt
   async dauerStep() {
     const s = this.dauerOn(); if (!s || s.paused || this.state.paused || this.dauering) return; this.dauering = true;
     try {
-      const now = this.now().getTime(); if (!(this.dauerSeen > now - MINUTE)) { this.dauerSeen = now; const seen = await codexUsage(this.codexHome); if (seen && seen.seen > (this.engines.codex.usage?.at ?? 0)) { this.noteUsage('codex', seen); this.engines.codex.usage.at = seen.seen; } }
+      const now = this.now().getTime(); this.dauerQuota(s, now); if (!(this.dauerSeen > now - MINUTE)) { this.dauerSeen = now; const seen = await codexUsage(this.codexHome); if (seen && seen.seen > (this.engines.codex.usage?.at ?? 0)) { this.noteUsage('codex', seen); this.engines.codex.usage.at = seen.seen; } }
       s.projects = s.projects.filter(id => this.state.projects.some(p => p.id === id)); if (!s.projects.length) { s.ended = now; return await this.changed(); }
       const idle = []; let busy = 0;
       for (const id of s.projects) { const job = s.jobs[id] ??= {duo: null, round: 0, fails: 0, rest: null}, state = await this.dauerCare(s, id, job, now).catch(error => { this.log('warn', `24/7: ${error.message}`); job.note = error.message; job.rest = now + 15 * MINUTE; return 'ruht'; }); if (state === 'arbeitet') busy++; if (state === 'frei') idle.push([id, job]); }
@@ -80,7 +90,7 @@ export const dauer = {
     if (phase === 'fehler') { job.fails++; job.rest = now + Math.min(120, 10 * job.fails) * MINUTE; job.note = d.note; d.status = 'pause'; await this.duoSave(d); return 'ruht'; }
     if (phase === 'entscheid') return this.dauerDecide(s, d, job); if (phase === 'haengt') return this.dauerRepair(d, job);
     if (phase === 'arbeitet') { await this.dauerAnswer(s, d); return 'arbeitet'; } if (this.duoLoose(d) || this.duoNextDue(d)) return 'arbeitet';
-    if (s.take && phase === 'bereit' && this.duoTasks(d).some(t => t.status === 'freigabe')) { if (this.busy) return 'arbeitet'; await this.dauerTake(s, d); }
+    if (s.take && phase === 'bereit' && this.duoTasks(d).some(t => t.status === 'freigabe')) { if (this.busy) return 'arbeitet'; if (await this.dauerTake(s, d) === 'baut') return 'arbeitet'; }
     return 'frei';
   },
   dauerNote(s, project, text) { if (s.notes.at(-1)?.text !== text) s.notes.push({at: this.now().getTime(), project, text}); s.notes.splice(0, s.notes.length - 40); },
@@ -90,9 +100,20 @@ export const dauer = {
   },
   /** Nur wenn du es erlaubt hast: Fertiges kommt in das Projekt auf diesem Rechner, nie zu GitHub. Alle Sperren gelten weiter. Klappt es nicht, bleibt es für dich liegen und die Arbeit geht weiter. */
   async dauerTake(s, d) {
-    const ready = this.duoTasks(d).filter(t => t.status === 'freigabe'), red = ready.find(t => t.tested === false);
-    try { if (red) throw new Error(`Bei «${red.title}» sind Tests rot`); await this.duoHome(d.id, ready.map(t => ({id: t.id, commit: t.commit}))); this.log('done', ready.length === 1 ? '24/7: 1 Teil ist im Projekt' : `24/7: ${ready.length} Teile sind im Projekt`); }
-    catch (error) { this.dauerNote(s, d.project, `Noch nicht übernommen: ${error.message}`); }
+    if (this.dauerTakes?.has(d.id)) return null; (this.dauerTakes ??= new Set()).add(d.id); const ready = this.duoTasks(d).filter(t => t.status === 'freigabe'), red = ready.find(t => t.tested === false);
+    try { if (!ready.length) return null; if (red) throw new Error(`Bei «${red.title}» sind Tests rot`); if (await this.dauerJoin(d, ready)) return 'baut'; await this.duoHome(d.id, ready.map(t => ({id: t.id, commit: t.commit}))); s.taken = (s.taken ?? 0) + ready.length; s.tookAt = this.now().getTime(); await this.changed(); this.log('done', ready.length === 1 ? '24/7: 1 Teil ist im Projekt' : `24/7: ${ready.length} Teile sind im Projekt`); }
+    catch (error) { this.dauerNote(s, d.project, `Noch nicht übernommen: ${error.message}`); } finally { this.dauerTakes.delete(d.id); }
+    return null;
+  },
+  /** Passen zwei fertige Teile oder das Projekt nicht zusammen, führt eine KI sie zuerst in einer Kopie zusammen. Sonst bliebe alles für immer liegen. */
+  async dauerJoin(d, ready) {
+    const {path: cwd} = this.project(d.project), git = args => run('git', args, {cwd, timeout: 120_000}), inside = async (a, b) => (await git(['merge-base', '--is-ancestor', a, b])).code === 0, clash = async (a, b) => (await git(['merge-tree', '--write-tree', a, b])).code === 1;
+    const last = ready.at(-1), head = (await git(['rev-parse', 'HEAD'])).out.trim(); if (!/^[0-9a-f]{40}$/.test(head) || !last.commit || (ready[0].base && !await inside(ready[0].base, head))) return false;
+    const loose = []; for (const t of ready) if (t !== last && !await inside(t.commit, last.commit)) loose.push(t); const ends = []; for (const t of loose) { let more = false; for (const x of loose) if (x !== t && x.commit !== t.commit && await inside(t.commit, x.commit)) more = true; if (!more) ends.push(t); }
+    const others = [...ends.map(t => [t.id, t.commit]), ...(await inside(head, last.commit) ? [] : [[head, head]])]; let bad = false; for (const [, commit] of others) if (await clash(last.commit, commit)) bad = true; for (const [i, a] of ends.entries()) for (const b of ends.slice(i + 1)) if (!bad && await clash(a.commit, b.commit)) bad = true;
+    if (!bad) return false; const mark = [last.commit, ...others.map(x => x[1])].join(); if (d.joined === mark) throw new Error('Zwei Teile passen nicht zusammen'); d.joined = mark;
+    const me = d.seats.claude.engine, other = d.seats.codex.engine, task = await this.addTask({project: d.project, kind: 'build', after: last.id, text: 'Fertige Teile zusammenführen\n\nMehrere fertige Teile ändern dieselben Stellen. Führe beide Seiten sinnvoll zusammen, damit nichts verloren geht. Ändere sonst nichts.', engines: {planner: me, designer: me, developer: me, fixer: me, analyst: other, reviewer: other, guardian: other, uicheck: other}, extra: {duo: d.id, duoWho: 'claude', ...(d.deep ? {duoStep: d.step ?? 0} : {}), noSplit: true, lane: Math.max(0, ...this.duoTasks(d).map(t => t.lane ?? 0)) + 1, join: others.map(x => x[0])}});
+    d.tasks.push(task.id); this.log('info', '24/7: Zwei Teile passen nicht zusammen, eine KI führt sie zusammen', task); await this.duoSave(d); await this.changed(); this.tick(); return true;
   },
   /** Niemand ist da, der entscheidet. Sie entscheiden selbst, und die Frage steht für dich im Bericht. */
   async dauerDecide(s, d, job) {
@@ -139,10 +160,17 @@ export const dauer = {
     const target = path.join(task.worktree, p.file); await mkdir(path.dirname(target), {recursive: true}); await copyFile(source, target);
   },
 
+  /** Was genau jetzt passiert, in einem Satz: welcher Teil, welcher Schritt, welche KI und seit wann. */
+  dauerNow(d) {
+    const t = this.duoTasks(d).find(x => this.running.has(x.id)) ?? this.duoTasks(d).find(x => x.status === 'laeuft'), talk = this.duoRuns.get(d.id), open = this.duoTasks(d).filter(x => OPEN.includes(x.status)).length;
+    if (t) { const id = t.steps[t.step], role = STEPS[id]?.role, by = role && this.engines[this.engineFor(t, role)] ? ENGINES[this.engineFor(t, role)].label : null; return {title: t.title, step: STEPS[id]?.label ?? null, by, since: t.stepAt ?? t.updated, open}; }
+    return talk ? {title: null, step: null, by: null, since: talk.at ?? d.updated, open} : null;
+  },
+
   dauerView() {
     const s = this.state.dauer; if (!s) return null; const now = this.now().getTime(), main = mainOf(s), out = main.every(id => this.engines[id].ready === false || this.dauerSpent(id));
-    return {id: s.id, at: s.at, paused: s.paused, ended: s.ended, wish: s.wish, take: Boolean(s.take), painter: painter(s) && ENGINES[painter(s)].label, flow: s.flow, made: s.made.day === this.now().toDateString() ? s.made.n : 0, projects: s.projects, notes: s.notes.slice(-10), back: !s.ended && !s.paused && !this.dauerPick(s, 'codex') ? this.dauerBack(s) : null,
-      crew: s.crew.map(id => { const u = this.engines[id].usage, known = typeof u?.utilization === 'number' && !(u.resetsAt < now), until = this.dauerSpent(id); return {id, label: ENGINES[id].label, ready: this.engines[id].ready, used: known ? u.utilization : null, resetsAt: known ? u.resetsAt ?? null : null, long: u?.type?.startsWith('seven_day') ?? false, until, spare: !main.includes(id) && !out}; }),
-      jobs: s.projects.map(id => { const j = s.jobs[id], d = j?.duo && this.duoAll().get(j.duo); return {project: id, duo: d?.id ?? null, round: j?.round ?? 0, phase: d ? this.duoPhase(d) : null, note: j?.note ?? null, rest: j?.rest ?? null, ready: d ? this.duoTasks(d).filter(t => t.status === 'freigabe').length : 0, done: d ? this.duoTasks(d).filter(t => t.status === 'fertig').length : 0}; }), reserve: RESERVE};
+    return {id: s.id, at: s.at, paused: s.paused, ended: s.ended, wish: s.wish, take: Boolean(s.take), taken: s.taken ?? 0, tookAt: s.tookAt ?? null, painter: painter(s) && ENGINES[painter(s)].label, flow: s.flow, made: s.made.day === this.now().toDateString() ? s.made.n : 0, projects: s.projects, notes: s.notes.slice(-10), back: !s.ended && !s.paused && !this.dauerPick(s, 'codex') ? this.dauerBack(s) : null,
+      crew: s.crew.map(id => { const u = this.engines[id].usage, known = typeof u?.utilization === 'number' && !(u.resetsAt < now), until = this.dauerSpent(id); return {id, label: ENGINES[id].label, ready: this.engines[id].ready, used: known ? u.utilization : null, resetsAt: known ? u.resetsAt ?? null : null, long: u?.type?.startsWith('seven_day') ?? false, until, spare: !main.includes(id) && !out, quota: (this.engines[id].quota?.list ?? []).filter(w => !(w.resetsAt < now))}; }),
+      jobs: s.projects.map(id => { const j = s.jobs[id], d = j?.duo && this.duoAll().get(j.duo); return {project: id, duo: d?.id ?? null, round: j?.round ?? 0, phase: d ? this.duoPhase(d) : null, note: j?.note ?? null, rest: j?.rest ?? null, now: d ? this.dauerNow(d) : null, step: d?.deep && d.steps?.length ? Math.min((d.step ?? 0) + 1, d.steps.length) : 0, steps: d?.steps?.length ?? 0, ready: d ? this.duoTasks(d).filter(t => t.status === 'freigabe').length : 0, done: d ? this.duoTasks(d).filter(t => t.status === 'fertig').length : 0}; }), reserve: RESERVE};
   },
 };

@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {access, copyFile, mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {ENGINES, probe, runEngine} from './engines.mjs';
+import {ENGINES, claudeUsage, probe, runEngine} from './engines.mjs';
 import {KINDS, ROLES, STEPS, EMPTY} from './roles.mjs';
 import {desktop} from './desktop.mjs';
 import {wslCommand} from './wsl.mjs';
@@ -124,9 +124,9 @@ const PROMPTS = {
 };
 
 export class Hub extends EventEmitter {
-  constructor(store, {engine = runEngine, probeEngine = probe, now = () => new Date(), skillRoots} = {}) {
+  constructor(store, {engine = runEngine, probeEngine = probe, now = () => new Date(), skillRoots, askUsage = engine === runEngine ? claudeUsage : null} = {}) {
     super();
-    Object.assign(this, {store, config: store.config, state: store.state, runEngine: this.guardEngine(engine), probeEngine, now, skillRoots, probeNet: engine === runEngine ? online : async () => true, apps: {}, logs: [], engines: {}, audit: new Audit(store.home), running: new Map(), night: null, notify: async () => {}});
+    Object.assign(this, {store, config: store.config, state: store.state, runEngine: this.guardEngine(engine), probeEngine, now, skillRoots, askUsage, probeNet: engine === runEngine ? online : async () => true, apps: {}, logs: [], engines: {}, audit: new Audit(store.home), running: new Map(), night: null, notify: async () => {}});
     // Früher lagen iPhones mit Live-Anzeige und geprüfte Live-Seiten im selben Feld und überschrieben sich.
     if (Array.isArray(this.state.live)) { this.state.livePhones ??= this.state.live; this.state.live = {}; }
     for (const id of Object.keys(ENGINES)) this.engines[id] = {ready: null, note: 'Wird geprüft', usage: this.state.usage?.[id] ?? null, blockedUntil: null};
@@ -241,7 +241,7 @@ export class Hub extends EventEmitter {
       const entry = {task: next, abort: new AbortController(), role: null, engine: null}; this.running.set(next.id, entry); entry.done = this.work(next, entry);
     }
     this.roam();
-    keepAwake(this.running.size > 0 || (this.config.local.enabled && !this.state.paused && this.engines.ollama.ready === true) || (this.config.night.enabled && this.state.tasks.some(t => t.night && t.status === 'wartet')));
+    keepAwake(this.running.size > 0 || (this.state.dauer && !this.state.dauer.ended && !this.state.dauer.paused && !this.state.paused) || (this.config.local.enabled && !this.state.paused && this.engines.ollama.ready === true) || (this.config.night.enabled && this.state.tasks.some(t => t.night && t.status === 'wartet')));
   }
 
   get schedules() { return this.state.schedules ??= []; }

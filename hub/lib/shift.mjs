@@ -128,7 +128,8 @@ export const shift = {
   /** Bis wann eine KI geschont wird. `null` heisst: sie darf arbeiten. */
   shiftSpent(id) {
     const now = this.now().getTime(), {usage: u, blockedUntil} = this.engines[id]; if (blockedUntil > now) return blockedUntil;
-    if (typeof u?.utilization !== 'number' || u.utilization <= 1 - RESERVE) return null; const back = u.resetsAt ?? (u.at ?? 0) + HOUR / 2; return back > now ? back : null;
+    // Sitzung und Woche zählen beide. Es geht erst weiter, wenn überall wieder Platz ist.
+    const {quota} = this.engines[id], back = [u, ...(quota?.list ?? []).map(w => ({...w, at: quota.at}))].filter(w => typeof w?.utilization === 'number' && w.utilization >= 1 - RESERVE).map(w => w.resetsAt ?? (w.at ?? 0) + HOUR / 2).filter(t => t > now); return back.length ? Math.max(...back) : null;
   },
   /** Beim Verteilen darf eine KI nur so weit sein, wie die Zeit schon um ist. Sagt, wann sie wieder an der Reihe ist. */
   shiftAhead(id) {

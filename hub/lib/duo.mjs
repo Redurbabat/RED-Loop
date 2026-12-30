@@ -93,7 +93,7 @@ export const duo = {
   duoStopAll() { return Promise.all([...this.duoRuns?.keys() ?? [], ...this.duoTrials?.keys() ?? []].map(id => this.duoStop(id, true))); },
   async duoDrop(id) { const d = this.duo(id); await this.duoStop(id); if (this.busy === id) throw new Error('Einen Moment, es läuft noch etwas'); this.duos.delete(d.id); await this.duoChain?.catch(() => {}); await rm(path.join(this.duoDir(), `${d.id}.json`), {force: true}); await rm(this.duoFolder(d), {recursive: true, force: true}); await this.duoUnlook(d).catch(() => {}); this.emit('change'); },
   duoGo(d) {
-    if (this.duoRuns.has(d.id)) return; const live = {abort: new AbortController(), who: null, text: '', what: ''}; this.duoRuns.set(d.id, live); Object.assign(d, {status: 'redet', note: '', resumeAt: null});
+    if (this.duoRuns.has(d.id)) return; const live = {abort: new AbortController(), who: null, text: '', what: '', at: this.now().getTime()}; this.duoRuns.set(d.id, live); Object.assign(d, {status: 'redet', note: '', resumeAt: null});
     live.done = this.duoTalk(d, live).then(end => ({status: 'ruht', ...end}), error => live.abort.signal.aborted ? {status: 'pause'} : {status: 'fehler', note: error.message}).then(async end => {
       const rests = ['ruht', 'entscheid'].includes(end.status); if (rests) await this.duoUnlook(d).catch(() => {}); const checked = end.status === 'ruht' && d.checking; if (rests) d.checking = false; this.duoRuns.delete(d.id); Object.assign(d, end); await this.duoSave(d).catch(error => this.log('error', `Speichern fehlgeschlagen: ${error.message}`));
       // Hat der Besitzer während der letzten Antwort geschrieben, geht es gleich weiter.

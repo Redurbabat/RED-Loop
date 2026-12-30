@@ -81,10 +81,11 @@ export const gehirn = {
   },
   async duoUnlook(d) { if (!d.look) return; const folder = d.look; d.look = null; await repo.removeWorktree(this.project(d.project).path, folder, null).catch(error => this.log('warn', `Aufräumen: ${error.message}`)); },
   duoMark(d) { return this.duoTips(d).map(t => t.commit).sort().join(); },
-  duoNextDue(d) { return Boolean(d.deep && !this.dauerOf(d)?.paused && d.project && !d.talk && d.status === 'ruht' && d.started && !this.duoRuns.has(d.id) && !this.duoLoose(d) && this.duoPhase(d) === 'bereit' && d.nextMark !== this.duoMark(d) && ((d.step ?? 0) + 1 < (d.steps?.length ?? 0) || (d.checks ?? 0) < 2)); },
+  duoNextDue(d) { return Boolean(d.deep && !this.dauerOf(d)?.paused && d.project && !d.talk && d.status === 'ruht' && d.started && !this.duoRuns.has(d.id) && !this.duoLoose(d) && (this.duoPhase(d) === 'bereit' || (this.dauerOf(d)?.take && this.duoPhase(d) === 'fertig')) && d.nextMark !== this.duoMark(d) && ((d.step ?? 0) + 1 < (d.steps?.length ?? 0) || (d.checks ?? 0) < 2)); },
   /** Ein Schritt ist fertig. Beide schauen ihn an und einigen sich auf den nächsten. Nach dem letzten prüfen sie das Ganze gegen deinen Auftrag. */
   async duoNext(d) {
-    if (!this.duoNextDue(d)) return false; (this.duoSteps ??= new Set()).add(d.id); try { return await this.duoStepOn(d); } finally { this.duoSteps.delete(d.id); }
+    if (!this.duoNextDue(d) || this.dauerTakes?.has(d.id)) return false; const s = this.dauerOf(d); if (s?.take && await this.dauerTake(s, d) === 'baut') return true; if (this.dauerOf(d)?.paused || this.duoRuns.has(d.id)) return true;
+    (this.duoSteps ??= new Set()).add(d.id); try { return await this.duoStepOn(d); } finally { this.duoSteps.delete(d.id); }
   },
   async duoStepOn(d) {
     const tips = this.duoTips(d), last = d.steps?.[d.step ?? 0], more = (d.step ?? 0) + 1 < (d.steps?.length ?? 0); d.nextMark = this.duoMark(d); await this.duoLook(d, tips).catch(error => this.log('warn', `Zusammen: ${error.message}`));

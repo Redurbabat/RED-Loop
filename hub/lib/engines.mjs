@@ -27,6 +27,27 @@ export function engineEnv(id, config, source = process.env) {
   return env;
 }
 
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+/** «Dec 30, 3:30am» in der genannten Zeitzone. Fehlt das Jahr oder der Tag, ist die nächste solche Zeit gemeint. */
+function resetAt(text, zone, now) {
+  const m = /^(?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?,? (?:at )?)?(\d{1,2})(?::(\d\d))?(am|pm)$/.exec(text.trim()); if (!m) return null;
+  try {
+    const parts = t => Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'}).formatToParts(t).map(p => [p.type, Number(p.value)])), today = parts(now);
+    const at = (y, mo, d) => { const wall = Date.UTC(y, mo, d, Number(m[4]) % 12 + (m[6] === 'pm' ? 12 : 0), Number(m[5] ?? 0)); let t = wall; for (let i = 0; i < 2; i++) { const p = parts(t); t += wall - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute); } return t; };
+    if (!m[1]) { const t = at(today.year, today.month - 1, today.day); return t > now ? t : at(today.year, today.month - 1, today.day + 1); }
+    const month = MONTHS.indexOf(m[1]), t = at(Number(m[3] ?? today.year), month, Number(m[2])); return m[3] || t > now - 86_400_000 ? t : at(today.year + 1, month, Number(m[2]));
+  } catch { return null; }
+}
+/** Liest «/usage» von Claude Code: wie viel von der Sitzung und der Woche schon weg ist. */
+export function readUsage(text, now = Date.now()) {
+  return [...String(text).matchAll(/^Current (session|week \(all models\)):\s*(\d+)% used(?:\s*·\s*resets (.+?) \(([^)]+)\))?/gm)].map(m => ({type: m[1] === 'session' ? 'five_hour' : 'seven_day', utilization: Number(m[2]) / 100, resetsAt: m[3] ? resetAt(m[3], m[4], now) : null}));
+}
+/** Fragt Claude Code nach dem eigenen Verbrauch. Das kostet kein Kontingent, denn es geht an kein Modell. Klappt es nicht, bleibt der Stand unbekannt. */
+export async function claudeUsage(id, config, cwd) {
+  const r = await run('claude', ['-p', '/usage', '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json'], {cwd, env: engineEnv(id, config), input: '', timeout: 120_000}).catch(() => null);
+  try { const line = r.out.split('\n').findLast(l => l.trim().startsWith('{')), a = JSON.parse(line), list = a.is_error ? [] : readUsage(a.result); return list.length ? list : null; } catch { return null; }
+}
+
 const EMBED = /embed|bge|minilm/i;
 export const lmUrl = config => config.lmUrl || 'http://127.0.0.1:1234';
 /** Das grösste Modell, das bequem in den Speicher passt, zuerst. Was zu gross ist, kommt danach, reine Such-Modelle zuletzt. */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {pictureFile, readPictures} from '../hub/lib/dauer.mjs';
-import {claudeArgs} from '../hub/lib/engines.mjs';
+import {claudeArgs, readUsage} from '../hub/lib/engines.mjs';
 import {setup, sh, until} from './mac-hub-helfer.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -78,4 +78,18 @@ test('24/7: übernimmt Fertiges nur mit Erlaubnis selbst ins Projekt, nie bei ro
   const {hub, p, root} = await room(t); await hub.dauerStart({projects: [p.id]}); assert.equal(hub.dauerView().take, false); const head = sh(root, 'rev-parse', 'HEAD'); await round(hub, p, 2); assert.equal(sh(root, 'rev-parse', 'HEAD'), head, 'ohne Erlaubnis bleibt das Projekt, wie es ist');
   await hub.dauerSet({take: true}); await until(() => { hub.dauerStep().catch(() => {}); return sh(root, 'rev-parse', 'HEAD') !== head; }, 'im Projekt'); assert.match(sh(root, 'ls-files'), /teil1\.txt/); await round(hub, p, 4); assert.match(sh(root, 'ls-files'), /teil3\.txt/, 'auch die nächste Runde kommt an');
   await hub.dauerPause(); const s = hub.state.dauer, d = hub.duo(s.jobs[p.id].duo), now = sh(root, 'rev-parse', 'HEAD'), one = hub.duoTasks(d)[0]; Object.assign(one, {status: 'freigabe', tested: false}); await hub.dauerTake(s, d); assert.equal(sh(root, 'rev-parse', 'HEAD'), now); assert.match(s.notes.at(-1).text, /Tests rot/); one.status = 'fertig';
+});
+
+test('24/7: liest den Verbrauch von Claude und schont Sitzung und Woche', async t => {
+  const now = Date.UTC(2026, 11, 30, 1), list = readUsage('Current session: 15% used · resets Dec 30, 7:20am (Europe/Zurich)\nCurrent week (all models): 91% used · resets Jan 2, 2027, 8am (Europe/Zurich)\nCurrent week (Fable): 99% used · resets Jan 2, 2027, 8am (Europe/Zurich)', now);
+  assert.deepEqual(list, [{type: 'five_hour', utilization: .15, resetsAt: Date.UTC(2026, 11, 30, 6, 20)}, {type: 'seven_day', utilization: .91, resetsAt: Date.UTC(2027, 0, 2, 7)}]); assert.equal(readUsage('Current session: 5% used · resets 12am (Europe/Zurich)', now)[0].resetsAt, Date.UTC(2026, 11, 30, 23)); assert.deepEqual(readUsage('Unknown command'), []);
+  const {hub, p, calls} = await room(t), hour = 3_600_000, at = Date.now(); hub.askUsage = async id => id === 'claude-max' ? [{type: 'five_hour', utilization: .2, resetsAt: at + hour}, {type: 'seven_day', utilization: .93, resetsAt: at + 50 * hour}] : null; hub.engines.codex.ready = false;
+  hub.state.paused = false; hub.dauerQuota({crew: ['claude-max']}, at); await until(() => hub.engines['claude-max'].quota, 'Verbrauch'); await hub.dauerStart({projects: [p.id], crew: ['claude-max']}); assert.equal(hub.dauerSpent('claude-max'), at + 50 * hour, 'die volle Woche zählt, auch wenn die Sitzung frei ist'); assert.equal(calls.length, 0, 'am Limit beginnt nichts'); assert.equal(hub.dauerView().crew[0].quota.length, 2); assert.ok(hub.dauerView().back);
+});
+
+test('24/7: zwei Teile mit derselben Stelle werden zuerst zusammengeführt und kommen dann ins Projekt', async t => {
+  const {hub, p, root} = await room(t); await hub.dauerStart({projects: [p.id]}); await round(hub, p, 2); await hub.dauerPause(); await until(() => !hub.running.size && !hub.duoRuns.size, 'ruhig'); const s = hub.state.dauer, d = hub.duo(s.jobs[p.id].duo), ready = hub.duoTasks(d).filter(x => x.status === 'freigabe'), one = ready[0], base = one.base, git = (...a) => sh(root, ...a);
+  const make = (name, text) => { git('checkout', '-q', '-b', name, base); writeFileSync(path.join(root, 'notiz.md'), text); git('add', '-A'); git('commit', '-qm', name); const c = git('rev-parse', 'HEAD').trim(); git('checkout', '-q', 'main'); return c; }; const first = make('eins', 'eins\n'), last = make('zwei', 'zwei\n'), copy = {...one, id: 'bbbbbbbbbb', commit: last, after: one.id, worktree: null, branch: null}; one.commit = first; hub.state.tasks.push(copy); d.tasks = [one.id, copy.id];
+  const n = hub.state.tasks.length; assert.equal(await hub.dauerTake(s, d), 'baut'); assert.equal(hub.state.tasks.length, n + 1); const join = hub.state.tasks.at(-1); assert.match(join.text, /zusammenführen/); assert.equal(join.after, copy.id); assert.deepEqual(join.join, [one.id]); assert.equal(git('ls-files', 'notiz.md').trim(), '', 'das Projekt bleibt solange unberührt');
+  join.status = 'gestoppt'; d.tasks.pop(); assert.equal(await hub.dauerTake(s, d), null); assert.match(s.notes.at(-1).text, /passen nicht zusammen/, 'kein zweites Mal für denselben Stand');
 });
