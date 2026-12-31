@@ -3726,5 +3726,12 @@
  "Auftrag ansehen: {0}": "Voir la tâche : {0}",
  "Nächster Schritt: {0}": "Étape suivante : {0}",
  "Sprachfassungen herstellen": "Produire les versions linguistiques",
- "Unter Meine Apps planst du eine Dokumentation in mehreren Sprachen für RED Atlas Studio. Die Vorschau zeigt vorher, was lokal bleibt und was fehlt.": "Sous Mes apps, tu planifies un documentaire en plusieurs langues pour RED Atlas Studio. L'aperçu montre d'avance ce qui reste local et ce qui manque."
+ "Unter Meine Apps planst du eine Dokumentation in mehreren Sprachen für RED Atlas Studio. Die Vorschau zeigt vorher, was lokal bleibt und was fehlt.": "Sous Mes apps, tu planifies un documentaire en plusieurs langues pour RED Atlas Studio. L'aperçu montre d'avance ce qui reste local et ce qui manque.",
+ "Startzeit (freiwillig)": "Heure de début (facultatif)",
+ "Zur Startzeit": "À l'heure de début",
+ "Gab es diesen Auftrag schon, legt RED Loop keinen zweiten Film an. Ein abgebrochener Auftrag macht bei der offenen Sprache weiter.": "Si cette tâche existait déjà, RED Loop ne crée pas de deuxième film. Une tâche interrompue reprend à la langue ouverte.",
+ "Bitte zuerst eine Startzeit wählen": "Choisis d'abord une heure de début",
+ "Der frühere Auftrag macht bei der offenen Sprache weiter": "La tâche précédente reprend à la langue ouverte",
+ "Derselbe Film wie beim letzten Mal. Fertige Sprachen bleiben": "Le même film que la dernière fois. Les langues terminées restent",
+ "Die Dokumentation startet zur Startzeit": "Le documentaire démarre à l'heure de début"
 }

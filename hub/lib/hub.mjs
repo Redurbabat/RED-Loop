@@ -224,6 +224,7 @@ export class Hub extends EventEmitter {
     if (before && !['freigabe', 'fertig'].includes(before.status)) return OPEN.includes(before.status) ? `Nach «${shorten(before.title)}»` : `«${shorten(before.title)}» ist nicht fertig`;
     for (const id of task.join ?? []) { const t = this.state.tasks.find(x => x.id === id); if (t && !['freigabe', 'fertig'].includes(t.status)) return OPEN.includes(t.status) ? `Nach «${shorten(t.title)}»` : `«${shorten(t.title)}» ist nicht fertig`; }
     if (task.night && this.config.night.enabled && !inNight(this.config.night, this.now())) return `Startet um ${this.config.night.start}`;
+    if (task.startAt && this.now().getTime() < task.startAt) { const at = new Date(task.startAt); return `Startet am ${at.toLocaleDateString('de-CH', {day: 'numeric', month: 'long'})} um ${at.toLocaleTimeString('de-CH', {hour: '2-digit', minute: '2-digit'})}`; }
     return null;
   }
   /** Startet die nächsten Aufträge. Pro Projekt läuft immer nur einer. */

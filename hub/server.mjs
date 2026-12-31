@@ -377,7 +377,7 @@ export function createServer({hub, telegram, port, github = new GitHub(hub.confi
     'POST /api/familie/atlas': () => hub.atlasAllow(),
     'POST /api/familie/doku/erlauben': () => hub.dokuAllow(),
     'POST /api/familie/doku/plan': ({body}) => hub.dokuPlan(body),
-    'POST /api/familie/doku': ({body}) => hub.dokuStart(body, {night: body.night === true}),
+    'POST /api/familie/doku': ({body}) => hub.dokuStart(body, {night: body.night === true, start: body.start ?? null}),
     'GET /api/tasks/:id/spur': ({id}) => hub.trail(id),
     'POST /api/tasks/:id/harmlos': ({id, body}) => hub.trickFine(id, String(body.file)),
     'GET /api/projects/:id/koennen': ({id}) => hub.abilities(id),

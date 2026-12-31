@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {LOOK, channelsOf, contrast, fitArgs, lookCss, newFilms, pale, readCues, readDoku, readLook} from '../hub/lib/familie.mjs';
+import {LOOK, channelsOf, contrast, fitArgs, lookCss, newFilms, pale, readCues, readDoku, readLook, readStart} from '../hub/lib/familie.mjs';
 import {app, clear, good, setup, settle, tempDir, until} from './mac-hub-helfer.mjs';
 
 test('Gemeinsames Design: Farben werden geprüft, Blasses fällt auf, nur eingeschaltete Apps bekommen es', async t => {
@@ -137,6 +137,30 @@ test('Dokumentation erstellen: nur planen rechnet nichts, drei Sprachen, Abbruch
   assert.equal(atlas.stored, 3); assert.equal(Object.keys(atlas.films).length, 1); assert.ok(Object.values(second.out.doku.sprachen).every(x => x.schon)); assert.match(second.out.research, /war schon da/);
   // Ein anderer Auftrag mit offener Sprache bekommt keinen zweiten Lauf
   atlas.films.v1.sprachen.push('fr'); const other = await hub.dokuStart({...form, film: 'v1', weitere: ['en', 'es', 'fr']}); const third = await settle(hub, other.id, 'fertig', 'fehler'); assert.equal(third.status, 'fehler'); assert.match(third.error, /Kein zweiter Lauf/); assert.equal(atlas.stored, 3);
+});
+
+test('Dokumentation erstellen: dasselbe Formular ohne Film-ID gibt keinen zweiten Film, und die Startzeit wartet', async t => {
+  const {hub, p, dir} = await setup(t, async () => ({ok: true, text: 'x'})), medien = probe(dir), atlas = fakeAtlas();
+  hub.config.apps.push({id: 'cccc3333', name: 'RED Atlas Studio', type: 'command', command: 'gibt-es-nicht', list: atlas.list, reads: [], tools: []}); hub.openAtlas = async () => atlas.line; await hub.dokuAllow();
+  const form = {project: p.id, kanal: 'Geschichte', titel: 'Tunnel im Eis, Probe', laenge: 15, weitere: ['en', 'es'], medien}, sent = l => atlas.calls.filter(([n, x]) => n === 'sprachfassung_abgeben' && x.sprache === l).length;
+  // Abbruch in Englisch. Danach klickt jemand nochmals «Jetzt starten» statt «Nochmals versuchen».
+  atlas.failEn = true; const first = await hub.dokuStart(form); let task = await settle(hub, first.id, 'fertig', 'fehler'); assert.equal(task.status, 'fehler');
+  const again = await hub.dokuStart(form); assert.equal(again.id, first.id); assert.equal(again.weiter, true); task = await settle(hub, first.id, 'fertig', 'fehler'); assert.equal(task.status, 'fertig', task.error);
+  assert.equal(hub.state.tasks.filter(x => x.kind === 'doku').length, 1); assert.equal(Object.keys(atlas.films).length, 1); assert.equal(sent('de'), 1); assert.equal(sent('es'), 1);
+  // Der erste ist fertig. Ein zweiter gleicher Lauf nimmt denselben Film und dieselbe Auftrags-ID und legt nichts neu ab.
+  const third = await hub.dokuStart(form); assert.notEqual(third.id, first.id); assert.equal(third.film, 'v1'); const next = await settle(hub, third.id, 'fertig', 'fehler'); assert.equal(next.status, 'fertig', next.error);
+  assert.equal(next.doku.auftrag, `loop-${first.id}`); assert.equal(next.out.doku.film, 'v1'); assert.equal(Object.keys(atlas.films).length, 1); assert.equal(atlas.calls.filter(([n]) => n === 'doku_anlegen').length, 1); assert.equal(atlas.stored, 3);
+  assert.ok(Object.values(next.out.doku.sprachen).every(x => x.schon)); assert.match(next.out.research, /war schon da/);
+  // Eine Auftrags-ID aus dem Formular wird nie übernommen
+  assert.equal(readDoku({...form, auftrag: 'loop-fremd'}).auftrag, undefined);
+
+  // Freie Startzeit: in der Vergangenheit oder kaputt nicht, sonst wartet der Auftrag bis dahin.
+  const pad = n => String(n).padStart(2, '0'), local = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`, later = {...form, titel: 'Später'};
+  assert.equal(readStart('', 0), null); for (const bad of ['morgen', '2027-01-02 06:30', 42]) assert.throws(() => readStart(bad, 0), /Startzeit/);
+  await assert.rejects(hub.dokuStart(later, {start: '2000-01-01T10:00'}), /Vergangenheit/); await assert.rejects(hub.dokuStart(later, {start: local(new Date(Date.now() + 40 * 86_400_000))}), /31 Tage/);
+  const planned = await hub.dokuStart(later, {start: local(new Date(Date.now() + 2 * 3_600_000))}), wait = hub.state.tasks.find(x => x.id === planned.id);
+  assert.ok(wait.startAt > Date.now()); assert.match(hub.waitReason(wait), /^Startet am .+ um \d\d:\d\d$/); hub.tick(); assert.equal(wait.status, 'wartet'); assert.equal((await hub.family()).doku.jobs[0].start, wait.startAt);
+  wait.startAt = Date.now() - 1; hub.tick(); const done = await settle(hub, planned.id, 'fertig', 'fehler'); assert.equal(done.status, 'fertig', done.error); assert.equal(Object.keys(atlas.films).length, 2);
 });
 
 test('Dokumentation erstellen: eine alte Atlas-Version wird abgewiesen', async t => {

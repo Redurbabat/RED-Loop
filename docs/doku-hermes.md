@@ -10,7 +10,7 @@ Stand 31.12.2026. Auftrag RED-DOKU-PRO-311226.
 
 ## Die Auftrags-ID
 
-RED Loop schreibt jedem Doku-Auftrag die ID `loop-<Auftrag>` mit, zum Beispiel `loop-3f9a1c2b7d`. Sie geht an:
+RED Loop schreibt jedem Doku-Auftrag die ID `loop-<Auftrag>` mit, zum Beispiel `loop-3f9a1c2b7d`. Startet jemand dasselbe Formular nochmals, nachdem der erste Auftrag fertig ist, übernimmt der neue Auftrag Film und ID des ersten. Ist der erste abgebrochen, macht er selbst weiter. So entsteht nie ein zweiter Film. Die ID geht an:
 
 | Werkzeug | Feld | Wirkung im Studio |
 |---|---|---|

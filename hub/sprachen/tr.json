@@ -3726,5 +3726,12 @@
  "Auftrag ansehen: {0}": "Görevi gör: {0}",
  "Nächster Schritt: {0}": "Sonraki adım: {0}",
  "Sprachfassungen herstellen": "Dil sürümlerini üret",
- "Unter Meine Apps planst du eine Dokumentation in mehreren Sprachen für RED Atlas Studio. Die Vorschau zeigt vorher, was lokal bleibt und was fehlt.": "Uygulamalarım altında RED Atlas Studio için birden çok dilde bir belgesel planlarsın. Önizleme, neyin yerelde kaldığını ve neyin eksik olduğunu önceden gösterir."
+ "Unter Meine Apps planst du eine Dokumentation in mehreren Sprachen für RED Atlas Studio. Die Vorschau zeigt vorher, was lokal bleibt und was fehlt.": "Uygulamalarım altında RED Atlas Studio için birden çok dilde bir belgesel planlarsın. Önizleme, neyin yerelde kaldığını ve neyin eksik olduğunu önceden gösterir.",
+ "Startzeit (freiwillig)": "Başlangıç zamanı (isteğe bağlı)",
+ "Zur Startzeit": "Başlangıç zamanında",
+ "Gab es diesen Auftrag schon, legt RED Loop keinen zweiten Film an. Ein abgebrochener Auftrag macht bei der offenen Sprache weiter.": "Bu görev daha önce varsa RED Loop ikinci bir film oluşturmaz. Yarıda kalan görev açık dilden devam eder.",
+ "Bitte zuerst eine Startzeit wählen": "Lütfen önce bir başlangıç zamanı seç",
+ "Der frühere Auftrag macht bei der offenen Sprache weiter": "Önceki görev açık dilden devam ediyor",
+ "Derselbe Film wie beim letzten Mal. Fertige Sprachen bleiben": "Geçen seferki film. Biten diller kalır",
+ "Die Dokumentation startet zur Startzeit": "Belgesel başlangıç zamanında başlar"
 }

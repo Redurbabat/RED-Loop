@@ -4,7 +4,7 @@ const many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const SPR = {de: 'Deutsch', en: 'Englisch', es: 'Spanisch', fr: 'Französisch', it: 'Italienisch', pt: 'Portugiesisch', nl: 'Niederländisch', pl: 'Polnisch', tr: 'Türkisch', ar: 'Arabisch', hi: 'Hindi', id: 'Indonesisch', ja: 'Japanisch', ko: 'Koreanisch', ru: 'Russisch', da: 'Dänisch', sv: 'Schwedisch', no: 'Norwegisch'};
 const STAND = {fehlt: 'Fehlt noch', neu_machen: 'Neu machen', technik_fehler: 'Technische Fehler', abgegeben: 'Abgegeben', technisch_fertig: 'Technisch fertig', inhaltlich_geprueft: 'Inhaltlich geprüft', rechte_geklaert: 'Rechte geklärt', wartet_auf_red: 'Wartet auf dich', freigegeben: 'Von dir freigegeben'};
 const TONE = {fehlt: 'none', neu_machen: 'old', technik_fehler: 'bad', abgegeben: 'ok', technisch_fertig: 'ok', inhaltlich_geprueft: 'ok', rechte_geklaert: 'ok', wartet_auf_red: 'old', freigegeben: 'ok'};
-const JOB = {wartet: 'Wartet', nacht: 'Heute Nacht', laeuft: 'Läuft', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', pausiert: 'Pausiert', limit: 'Limit erreicht'};
+const JOB = {wartet: 'Wartet', nacht: 'Heute Nacht', zeit: 'Geplant', laeuft: 'Läuft', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', pausiert: 'Pausiert', limit: 'Limit erreicht'};
 const STIMME = [['dateien', 'Liegt in den Testdateien'], ['supertonic', 'Supertonic, lokal'], ['gemini-charon', 'Gemini TTS, Charon (Internet)']], PROFIL = [['standard', 'Wie in RED Loop eingestellt'], ['lokal', 'Nur lokal'], ['gemini', 'Gemini (Internet)']], WO = {lokal: 'Lokal', cloud: 'Internet'};
 const COLORS = [['grund', 'Hintergrund'], ['karte', 'Karten'], ['text', 'Text'], ['leise', 'Leiser Text'], ['farbe', 'Hauptfarbe'], ['aufFarbe', 'Text auf der Hauptfarbe']], MODES = [['hell', 'Hell'], ['dunkel', 'Dunkel']];
 
@@ -64,24 +64,28 @@ export function createFamily(box, {h, api, act, toast, ago, showTask, now, isFar
         h('label', {}, 'Hauptsprache', h('select', {name: 'doku-basis'}, opt(langs, v.basis))),
         h('label', {}, 'Stimme', h('select', {name: 'doku-stimme'}, opt(STIMME, v.stimme))),
         h('label', {}, 'Modellprofil', h('select', {name: 'doku-profil'}, opt(PROFIL, v.profil))),
-        h('label', {}, 'Budget in Franken (freiwillig)', h('input', {type: 'number', name: 'doku-budget', value: v.budget, min: 0, max: 10000, step: 1}))),
+        h('label', {}, 'Budget in Franken (freiwillig)', h('input', {type: 'number', name: 'doku-budget', value: v.budget, min: 0, max: 10000, step: 1})),
+        h('label', {}, 'Startzeit (freiwillig)', h('input', {type: 'datetime-local', name: 'doku-start', value: v.start ?? '', step: 60, 'data-key': 'doku-start'}))),
       h('datalist', {id: 'doku-kanaele'}, a.kanaele.map(k => h('option', {value: k}))),
       h('label', {}, 'Thema (freiwillig)', h('textarea', {name: 'doku-thema', rows: 2, maxLength: 400, value: v.thema, placeholder: 'Worum es geht und für wen'})),
       h('fieldset', {className: 'plain-set'}, h('legend', {}, 'Weitere Sprachen'), h('div', {className: 'doku-langs'}, langs.map(([k, name]) => h('label', {className: 'check'}, h('input', {type: 'checkbox', name: 'doku-weitere', value: k, checked: v.weitere.includes(k), 'data-key': `doku-l-${k}`}), h('span', {}, name))))),
       h('label', {}, 'Ordner mit Testdateien (freiwillig)', h('input', {name: 'doku-medien', value: v.medien, maxLength: 500, placeholder: 'Leer: Eine KI stellt die Fassungen her', spellcheck: false})),
       h('p', {className: 'hint'}, 'Mit Ordner: je Sprache eine MP4, ein Ton und Untertitel, zum Beispiel de.mp4, de.m4a und de.srt. Sie gelten als simuliert. Ohne Ordner stellt eine KI die Fassungen her.'),
-      h('div', {className: 'row'}, h('button', {type: 'button', 'data-key': 'doku-plan', onclick: send('plan')}, 'Nur planen'), h('button', {type: 'button', className: 'primary', 'data-key': 'doku-now', onclick: send('now')}, 'Jetzt starten'), h('button', {type: 'button', 'data-key': 'doku-night', onclick: send('night')}, 'Heute Nacht')));
+      h('div', {className: 'row'}, h('button', {type: 'button', 'data-key': 'doku-plan', onclick: send('plan')}, 'Nur planen'), h('button', {type: 'button', className: 'primary', 'data-key': 'doku-now', onclick: send('now')}, 'Jetzt starten'), h('button', {type: 'button', 'data-key': 'doku-night', onclick: send('night')}, 'Heute Nacht'), h('button', {type: 'button', 'data-key': 'doku-zeit', onclick: send('zeit')}, 'Zur Startzeit')),
+      h('p', {className: 'hint'}, 'Gab es diesen Auftrag schon, legt RED Loop keinen zweiten Film an. Ein abgebrochener Auftrag macht bei der offenen Sprache weiter.'));
     return part(form, preview && plan(preview), jobs(a.jobs));
   }
   function readDoku(f) {
     const x = n => f.elements[`doku-${n}`]?.value ?? '';
-    return {kanal: x('kanal'), film: x('film'), titel: x('titel'), thema: x('thema'), laenge: x('laenge'), format: x('format'), basis: x('basis'), weitere: [...f.querySelectorAll('[name=doku-weitere]:checked')].map(c => c.value), stimme: x('stimme'), profil: x('profil'), budget: x('budget'), medien: x('medien')};
+    return {kanal: x('kanal'), film: x('film'), titel: x('titel'), thema: x('thema'), laenge: x('laenge'), format: x('format'), basis: x('basis'), weitere: [...f.querySelectorAll('[name=doku-weitere]:checked')].map(c => c.value), stimme: x('stimme'), profil: x('profil'), budget: x('budget'), medien: x('medien'), start: x('start')};
   }
   function send(mode) {
     return act(async () => {
-      const f = box.querySelector('[data-k=doku-form]'), body = {...readDoku(f), project: now().state.projects[0]?.id}; draft = readDoku(f);
+      const f = box.querySelector('[data-k=doku-form]'), {start, ...body} = {...readDoku(f), project: now().state.projects[0]?.id}; draft = readDoku(f);
       if (mode === 'plan') { preview = await api('POST', 'familie/doku/plan', body); draw(true); box.querySelector('.doku-plan')?.focus(); return; }
-      const r = await api('POST', 'familie/doku', {...body, night: mode === 'night'}); toast(r.schon ? 'Dieser Auftrag ist schon da' : mode === 'night' ? 'Die Dokumentation entsteht heute Nacht' : 'Die Dokumentation entsteht jetzt'); draft = null; preview = null; await load(); if (mode === 'now') showTask(r.id);
+      if (mode === 'zeit' && !start) { f.elements['doku-start']?.focus(); throw new Error('Bitte zuerst eine Startzeit wählen'); }
+      const r = await api('POST', 'familie/doku', {...body, night: mode === 'night', ...(mode === 'zeit' ? {start} : {})});
+      toast(r.schon ? 'Dieser Auftrag ist schon da' : r.weiter ? 'Der frühere Auftrag macht bei der offenen Sprache weiter' : r.film ? 'Derselbe Film wie beim letzten Mal. Fertige Sprachen bleiben' : mode === 'night' ? 'Die Dokumentation entsteht heute Nacht' : mode === 'zeit' ? 'Die Dokumentation startet zur Startzeit' : 'Die Dokumentation entsteht jetzt'); draft = null; preview = null; await load(); if (mode === 'now') showTask(r.id);
     });
   }
   function plan(p) {
@@ -95,7 +99,7 @@ export function createFamily(box, {h, api, act, toast, ago, showTask, now, isFar
   }
   function jobs(list) {
     return list.length > 0 && h('div', {className: 'stack'}, h('h3', {}, 'Letzte Dokumentationen'), h('ul', {className: 'plain doku-jobs'}, list.map(j => h('li', {},
-      h('div', {className: 'row app-row'}, h('strong', {className: 'grow'}, j.title), j.simuliert && h('span', {className: 'doku-sim'}, 'Simuliert'), h('span', {className: 'lamp', 'data-t': j.status === 'fehler' ? 'bad' : j.status === 'fertig' ? 'ok' : j.status === 'laeuft' ? 'run' : 'none'}, JOB[j.status === 'wartet' && j.night ? 'nacht' : j.status] ?? j.status), h('button', {type: 'button', 'data-key': `doku-job-${j.id}`, 'aria-label': `Auftrag ansehen: ${j.title}`, onclick: () => showTask(j.id)}, 'Ansehen')),
+      h('div', {className: 'row app-row'}, h('strong', {className: 'grow'}, j.title), j.simuliert && h('span', {className: 'doku-sim'}, 'Simuliert'), h('span', {className: 'lamp', 'data-t': j.status === 'fehler' ? 'bad' : j.status === 'fertig' ? 'ok' : j.status === 'laeuft' ? 'run' : 'none'}, JOB[j.status === 'wartet' && j.start ? 'zeit' : j.status === 'wartet' && j.night ? 'nacht' : j.status] ?? j.status), h('button', {type: 'button', 'data-key': `doku-job-${j.id}`, 'aria-label': `Auftrag ansehen: ${j.title}`, onclick: () => showTask(j.id)}, 'Ansehen')),
       h('ul', {className: 'plain doku-state'}, j.sprachen.map(s => h('li', {className: 'lamp', 'data-t': TONE[s.status] ?? 'none'}, `${s.sprache.toUpperCase()}: ${STAND[s.status] ?? s.status}`))),
       j.error && h('p', {className: 'problem'}, j.error), j.naechster && h('p', {className: 'hint'}, `Nächster Schritt: ${j.naechster}`)))));
   }

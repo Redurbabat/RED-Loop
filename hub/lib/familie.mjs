@@ -69,7 +69,15 @@ export function readDoku(b = {}) {
   const medien = text(b.medien, 500); if (medien && !path.isAbsolute(medien)) throw new Error('Den Ordner mit den Testdateien bitte mit ganzem Pfad angeben');
   return {kanal, film, titel, thema, laenge: Math.round(laenge), format, basis, weitere, stimme, profil, budget, medien};
 }
-const dokuKey = d => createHash('sha256').update(JSON.stringify([d.kanal, d.film, d.titel, d.thema, d.basis, d.weitere, d.medien])).digest('hex').slice(0, 16);
+/** Freie Startzeit aus dem Formular, zum Beispiel «2027-01-02T06:30», in Ortszeit. Leer heisst: keine. */
+export function readStart(v, now) {
+  if (v == null || v === '') return null;
+  if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v)) throw new Error('Startzeit: Bitte Datum und Uhrzeit wählen');
+  const at = new Date(v).getTime(); if (!Number.isFinite(at)) throw new Error('Startzeit: Bitte Datum und Uhrzeit wählen');
+  if (at < now - 60_000) throw new Error('Die Startzeit liegt in der Vergangenheit'); if (at > now + 31 * DAY) throw new Error('Die Startzeit darf höchstens 31 Tage entfernt sein');
+  return at;
+}
+const dokuKey = d =>createHash('sha256').update(JSON.stringify([d.kanal, d.film, d.titel, d.thema, d.basis, d.weitere, d.medien])).digest('hex').slice(0, 16);
 /** Kanäle aus «kanaele_zeigen» oder, wenn es das nicht gibt, aus der Übersicht. */
 export function channelsOf(x) {
   const list = Array.isArray(x) ? x : Array.isArray(x?.kanaele) ? x.kanaele : null;
@@ -203,7 +211,7 @@ export const familie = {
   dokuInfo(app) {
     const has = t => app.list?.some(x => x.name === t), jobs = this.state.tasks.filter(t => t.kind === 'doku' && !t.archived).slice(-5).reverse();
     return {missing: DOKU_MUST.filter(t => !app.tools?.includes(t)), neu: DOKU.filter(t => has(t) && !app.tools?.includes(t)), alt: DOKU_MUST.filter(t => !has(t)), kanaele: this.dokuKanaele?.list ?? [], task: jobs.find(t => OPEN.includes(t.status))?.id ?? null,
-      jobs: jobs.map(t => ({id: t.id, title: t.title, status: t.status, error: t.error, night: t.night, kanal: t.doku?.kanal ?? '', film: t.out?.doku?.film ?? t.doku?.film ?? null, sprachen: [t.doku?.basis, ...(t.doku?.weitere ?? [])].filter(Boolean).map(l => ({sprache: l, ...(t.out?.doku?.sprachen?.[l] ?? {status: 'fehlt'})})), simuliert: Boolean(t.out?.doku?.simuliert ?? t.doku?.medien), naechster: t.out?.doku?.naechster ?? ''}))};
+      jobs: jobs.map(t => ({id: t.id, title: t.title, status: t.status, error: t.error, night: t.night, start: t.status === 'wartet' && t.startAt > this.now().getTime() ? t.startAt : null, kanal: t.doku?.kanal ?? '', film: t.out?.doku?.film ?? t.doku?.film ?? null, sprachen: [t.doku?.basis, ...(t.doku?.weitere ?? [])].filter(Boolean).map(l => ({sprache: l, ...(t.out?.doku?.sprachen?.[l] ?? {status: 'fehlt'})})), simuliert: Boolean(t.out?.doku?.simuliert ?? t.doku?.medien), naechster: t.out?.doku?.naechster ?? ''}))};
   },
   /** Erlaubt genau die Werkzeuge, die eine Dokumentation braucht. Freigeben und Prüfen gibt es im Studio gar nicht als Werkzeug. */
   async dokuAllow() { const a = this.atlasApp(); if (!a) throw new Error('Verbinde zuerst RED Atlas Studio unter «Verbindungen»'); await this.allowTools(a.id, [...new Set([...(a.tools ?? []), ...DOKU])]); return {id: a.id}; },
@@ -262,15 +270,21 @@ export const familie = {
     if (d.budget !== null && kosten === 'unbekannt') hinweise.push('Die Kosten sind unbekannt. Das Budget lässt sich vorher nicht prüfen. Kostenpflichtige Dienste bleiben aus');
     return {ok: !stop.length, auftrag: d, ziel: {kanal: d.kanal, film: d.film || null, titel: d.titel, thema: d.thema}, sprachen, modus: probe ? 'probe' : 'ki', simuliert: probe, zugriffe, stop, fehlt, hinweise, aufwand: `${sprachen.length} ${sprachen.length === 1 ? 'Sprache' : 'Sprachen'}, je Bild, Ton und Untertitel`, kosten, budget: d.budget};
   },
-  /** Jetzt oder heute Nacht. Zwei Klicks hintereinander ergeben einen einzigen Auftrag. */
-  async dokuStart(body, {night = false} = {}) {
-    const d = readDoku(body), key = dokuKey(d), wait = this.dokuStarting ??= new Map(); if (wait.has(key)) return wait.get(key);
+  /** Jetzt, heute Nacht oder zu einer Startzeit. Zwei Klicks hintereinander ergeben einen einzigen Auftrag.
+   *  Gab es denselben Auftrag schon (gleiches Formular), entsteht nie ein zweiter Film:
+   *  Ist er abgebrochen, macht er selbst weiter. Ist er fertig, nimmt der neue Auftrag denselben Film und dieselbe Auftrags-ID. */
+  async dokuStart(body, {night = false, start = null} = {}) {
+    const d = readDoku(body), key = dokuKey(d), startAt = readStart(start, this.now().getTime()), wait = this.dokuStarting ??= new Map(); if (wait.has(key)) return wait.get(key);
     const job = (async () => {
       const plan = await this.dokuPlan(body); if (!plan.ok) throw new Error(plan.stop[0]);
-      const old = this.state.tasks.find(t => t.kind === 'doku' && OPEN.includes(t.status) && (t.doku?.key === key || d.film && (t.doku?.film === d.film || t.out?.doku?.film === d.film))); if (old) return {id: old.id, schon: true};
+      const docs = this.state.tasks.filter(t => t.kind === 'doku');
+      const old = docs.find(t => OPEN.includes(t.status) && (t.doku?.key === key || d.film && (t.doku?.film === d.film || t.out?.doku?.film === d.film))); if (old) return {id: old.id, schon: true};
+      const done = docs.findLast(t => t.doku?.key === key);
+      if (done && !done.archived && ['fehler', 'gestoppt'].includes(done.status)) { Object.assign(done, {night, startAt}); await this.resume(done.id); return {id: done.id, schon: false, weiter: true}; }
+      const film = d.film || done?.out?.doku?.film || done?.doku?.film || '', auftrag = done ? done.out?.doku?.auftrag ?? done.doku?.auftrag ?? `loop-${done.id}` : null;
       const project = typeof body.project === 'string' && this.state.projects.some(p => p.id === body.project) ? body.project : this.state.projects[0]?.id; if (!project) throw new Error('Lege zuerst ein Projekt an');
-      const name = d.titel || `Film ${d.film}`, t = await this.addTask({project, kind: 'doku', night, text: `Dokumentation: ${name}\n\nKanal: ${d.kanal}\nSprachen: ${plan.sprachen.join(', ')}\nLänge: ${d.laenge} Sekunden, ${d.format}${d.thema ? `\nThema: ${d.thema}` : ''}${d.medien ? '\nTestdateien, simuliert' : ''}`, engines: !d.medien && d.profil === 'gemini' ? {research: 'gemini'} : null, extra: {doku: {...d, key}}});
-      return {id: t.id, schon: false};
+      const name = d.titel || `Film ${d.film}`, t = await this.addTask({project, kind: 'doku', night, text: `Dokumentation: ${name}\n\nKanal: ${d.kanal}\nSprachen: ${plan.sprachen.join(', ')}\nLänge: ${d.laenge} Sekunden, ${d.format}${d.thema ? `\nThema: ${d.thema}` : ''}${d.medien ? '\nTestdateien, simuliert' : ''}${done ? `\nWeiter mit ${film ? `Film ${film}` : 'demselben Film'} aus dem früheren Auftrag` : ''}`, engines: !d.medien && d.profil === 'gemini' ? {research: 'gemini'} : null, extra: {doku: {...d, film, key, ...(auftrag ? {auftrag, vorher: done.id} : {})}, ...(startAt ? {startAt} : {})}});
+      return {id: t.id, schon: false, ...(done ? {film: film || null} : {})};
     })().finally(() => wait.delete(key));
     wait.set(key, job); return job;
   },
@@ -280,7 +294,8 @@ export const familie = {
     const d = task.doku; if (!d) throw new Error('Dokumentationen legst du unter «Meine Apps» an');
     const missing = DOKU_MUST.filter(t => !app.tools?.includes(t)); if (missing.length) throw new Error(`Erlaube zuerst die Werkzeuge für Dokumentationen, unter «Meine Apps». Es fehlt: ${missing.join(', ')}`);
     if (!task.apps.includes(app.id)) task.apps = [...task.apps, app.id];
-    const auftrag = `loop-${task.id}`, sprachen = [d.basis, ...d.weitere], out = task.out.doku ??= {auftrag, film: d.film || null, simuliert: Boolean(d.medien), sprachen: {}, naechster: ''}, save = () => { task.updated = Date.now(); return this.changed(); };
+    // Ein Folgeauftrag zum selben Formular arbeitet mit der Auftrags-ID des früheren weiter. So bleibt es ein Film und ein Lauf.
+    const auftrag = d.auftrag || `loop-${task.id}`, sprachen = [d.basis, ...d.weitere], out = task.out.doku ??= {auftrag, film: d.film || null, simuliert: Boolean(d.medien), sprachen: {}, naechster: ''}, save = () => { task.updated = Date.now(); return this.changed(); };
     const open = () => sprachen.filter(l => LEER.includes(out.sprachen[l]?.status ?? 'fehlt'));
     let line = await this.atlasLine(app, 30 * 60_000), wer = 'RED Loop';
     try {

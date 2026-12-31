@@ -3726,5 +3726,12 @@
  "Auftrag ansehen: {0}": "View task: {0}",
  "Nächster Schritt: {0}": "Next step: {0}",
  "Sprachfassungen herstellen": "Produce language versions",
- "Unter Meine Apps planst du eine Dokumentation in mehreren Sprachen für RED Atlas Studio. Die Vorschau zeigt vorher, was lokal bleibt und was fehlt.": "Under My apps you plan a documentary in several languages for RED Atlas Studio. The preview shows beforehand what stays local and what is missing."
+ "Unter Meine Apps planst du eine Dokumentation in mehreren Sprachen für RED Atlas Studio. Die Vorschau zeigt vorher, was lokal bleibt und was fehlt.": "Under My apps you plan a documentary in several languages for RED Atlas Studio. The preview shows beforehand what stays local and what is missing.",
+ "Startzeit (freiwillig)": "Start time (optional)",
+ "Zur Startzeit": "At start time",
+ "Gab es diesen Auftrag schon, legt RED Loop keinen zweiten Film an. Ein abgebrochener Auftrag macht bei der offenen Sprache weiter.": "If this task existed before, RED Loop does not create a second film. A cancelled task continues with the open language.",
+ "Bitte zuerst eine Startzeit wählen": "Please choose a start time first",
+ "Der frühere Auftrag macht bei der offenen Sprache weiter": "The earlier task continues with the open language",
+ "Derselbe Film wie beim letzten Mal. Fertige Sprachen bleiben": "The same film as last time. Finished languages stay",
+ "Die Dokumentation startet zur Startzeit": "The documentary starts at the start time"
 }
