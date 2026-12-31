@@ -1,6 +1,9 @@
 /** Alle Apps auf einen Blick: Stand und Starten, gemeinsames Design, die drei wichtigsten Aufgaben der Woche und Videos im RED Atlas Studio. */
-import {stat} from 'node:fs/promises';
+import {readFile, readdir, stat} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
 import {openApp} from './apps.mjs';
+import {ENGINES} from './engines.mjs';
 import * as repo from './git.mjs';
 import {staticFolder} from './walk.mjs';
 
@@ -37,6 +40,80 @@ export function newFilms(before, after) {
   return (after?.alle_videos ?? []).filter(v => v.status !== old.get(v.id) && v.status === 'freigabe' && !busy.has(v.id));
 }
 
+// ---- Dokumentation erstellen: RED Loop plant und steuert, RED Atlas Studio hält Film, Szenen, Fassungen und Prüfungen.
+// Die Felder der Werkzeuge liest RED Loop beim Verbinden aus dem Schema. Was das Studio nicht kennt, geht nicht mit.
+export const SPRACHEN = ['de', 'en', 'es', 'fr', 'it', 'pt', 'nl', 'pl', 'tr', 'ar', 'hi', 'id', 'ja', 'ko', 'ru', 'da', 'sv', 'no'];
+export const FORMATE = ['16:9', '9:16', '1:1'];
+export const STIMMEN = {dateien: {wo: 'lokal'}, supertonic: {wo: 'lokal'}, 'gemini-charon': {wo: 'cloud', google: true}};
+export const PROFILE = {standard: {}, lokal: {}, gemini: {google: true}};
+const DOKU_MUST = ['uebersicht', 'auftrag_nehmen', 'arbeit_melden', 'doku_anlegen', 'szenen_setzen', 'sprachfassung_abgeben', 'doku_stand'];
+const DOKU = [...DOKU_MUST, 'kanaele_zeigen', 'beleg_dazu', 'nachricht_schreiben'];
+/** Diese Sprachen sind noch zu machen. Alles andere ist abgegeben und bleibt, wie es ist. */
+const LEER = ['fehlt', 'neu_machen'];
+const STATUS = {fehlt: 'fehlt noch', neu_machen: 'neu machen', technik_fehler: 'technische Fehler', technisch_fertig: 'technisch fertig', inhaltlich_geprueft: 'inhaltlich geprüft', rechte_geklaert: 'Rechte geklärt', wartet_auf_red: 'wartet auf RED', freigegeben: 'von RED freigegeben', abgegeben: 'abgegeben'};
+
+/** Prüft das Formular. Wirft bei allem, was nicht passt. */
+export function readDoku(b = {}) {
+  const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+  const kanal = text(b.kanal, 80); if (!kanal) throw new Error('Bitte einen Kanal wählen');
+  const film = text(b.film, 40); if (film && !/^[A-Za-z0-9]{1,40}$/.test(film)) throw new Error('Die Film-ID hat nur Buchstaben und Ziffern');
+  const titel = text(b.titel, 90), thema = text(b.thema, 400); if (!film && !titel) throw new Error('Bitte einen Titel oder einen vorhandenen Film angeben');
+  const laenge = Number(b.laenge ?? 60); if (!Number.isFinite(laenge) || laenge < 5 || laenge > 7200) throw new Error('Die Länge muss zwischen 5 Sekunden und 2 Stunden liegen');
+  const format = b.format ?? '16:9'; if (!FORMATE.includes(format)) throw new Error('Format: 16:9, 9:16 oder 1:1');
+  const basis = b.basis ?? 'de'; if (!SPRACHEN.includes(basis)) throw new Error('Diese Hauptsprache gibt es nicht');
+  const list = Array.isArray(b.weitere) ? b.weitere : []; if (list.some(l => !SPRACHEN.includes(l))) throw new Error('Eine der weiteren Sprachen gibt es nicht');
+  const weitere = SPRACHEN.filter(l => l !== basis && list.includes(l));
+  const stimme = b.stimme ?? 'dateien'; if (!Object.hasOwn(STIMMEN, stimme)) throw new Error('Diese Stimme gibt es nicht');
+  const profil = b.profil ?? 'standard'; if (!Object.hasOwn(PROFILE, profil)) throw new Error('Dieses Modellprofil gibt es nicht');
+  const budget = b.budget === '' || b.budget == null ? null : Number(b.budget); if (budget !== null && (!Number.isFinite(budget) || budget < 0 || budget > 10_000)) throw new Error('Budget: 0 bis 10 000 Franken');
+  const medien = text(b.medien, 500); if (medien && !path.isAbsolute(medien)) throw new Error('Den Ordner mit den Testdateien bitte mit ganzem Pfad angeben');
+  return {kanal, film, titel, thema, laenge: Math.round(laenge), format, basis, weitere, stimme, profil, budget, medien};
+}
+const dokuKey = d => createHash('sha256').update(JSON.stringify([d.kanal, d.film, d.titel, d.thema, d.basis, d.weitere, d.medien])).digest('hex').slice(0, 16);
+/** Kanäle aus «kanaele_zeigen» oder, wenn es das nicht gibt, aus der Übersicht. */
+export function channelsOf(x) {
+  const list = Array.isArray(x) ? x : Array.isArray(x?.kanaele) ? x.kanaele : null;
+  if (list) return [...new Set(list.flatMap(k => typeof k === 'string' ? [k] : [k?.id, k?.name, k?.kanal]).filter(k => typeof k === 'string' && k))];
+  const seen = Array.isArray(x?.alle_videos) ? [...new Set(x.alle_videos.map(v => v?.kanal).filter(k => typeof k === 'string' && k))] : []; return seen.length ? seen : null;
+}
+/** Nur Felder, die das Werkzeug laut Schema kennt. Verlangt es etwas Unbekanntes, passen die Versionen nicht. */
+export function fitArgs(tool, args) {
+  const props = tool?.inputSchema?.properties; if (!props || typeof props !== 'object') return args;
+  const out = Object.fromEntries(Object.entries(args).filter(([k, v]) => Object.hasOwn(props, k) && v !== undefined && v !== null && v !== ''));
+  const lack = (tool.inputSchema.required ?? []).filter(k => !Object.hasOwn(out, k)); if (lack.length) throw new Error(`Das Werkzeug ${tool.name} verlangt ${lack.join(', ')}. Diese Version von RED Atlas Studio passt nicht zu RED Loop`);
+  return out;
+}
+async function callTool(line, name, args) {
+  const tool = line.tools?.find(t => t.name === name); if (!tool) throw new Error(`RED Atlas Studio hat das Werkzeug ${name} nicht. Diese Version ist zu alt`);
+  const r = await line.ask('tools/call', {name, arguments: fitArgs(tool, args)}), text = (r.content ?? []).map(x => x.text ?? '').join('');
+  if (r.isError) throw new Error(`RED Atlas Studio: ${text.slice(0, 300) || 'Fehler'}`);
+  try { return JSON.parse(text); } catch { return {text}; }
+}
+/** Name, unter dem RED Loop im Studio arbeitet. Kennt das Studio nur feste Namen, nimmt RED Loop den passendsten. */
+const who = (line, name) => { const e = line.tools?.find(t => t.name === name)?.inputSchema?.properties?.wer?.enum; return Array.isArray(e) && e.length ? e.find(x => /loop/i.test(x)) ?? e.find(x => /claude/i.test(x)) ?? e[0] : 'RED Loop'; };
+const filmOf = r => r?.id ?? r?.video?.id ?? (typeof r?.video === 'string' ? r.video : null);
+const secs = s => { const m = /(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})/.exec(s ?? ''); return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000 : NaN; };
+/** Liest SRT oder VTT, gerade genug für Testszenen. Genau prüft das Studio. */
+export function readCues(text) {
+  const out = []; for (const block of String(text).replace(/\r/g, '').replaceAll(String.fromCharCode(0xfeff), '').split(/\n\s*\n/)) {
+    const lines = block.split('\n'), i = lines.findIndex(l => l.includes('-->')); if (i < 0) continue; const [a, b] = lines[i].split('-->').map(secs);
+    if (b > a) out.push({a, b, t: lines.slice(i + 1).join(' ').trim()});
+  } return out;
+}
+/** Testdateien je Sprache: de.mp4, de.m4a oder de.wav, de.srt oder de.vtt. Auch de-probe.mp4 geht. */
+export async function findMedia(folder, langs) {
+  const names = await readdir(folder).catch(() => null); if (!names) return null;
+  const pick = (l, ext) => { const n = names.filter(x => new RegExp(`^${l}(?:[-_. ][^\\\\/]*)?\\.(?:${ext})$`, 'i').test(x)).sort()[0]; return n ? path.join(folder, n) : null; };
+  return Object.fromEntries(langs.map(l => [l, {bild: pick(l, 'mp4'), ton: pick(l, 'm4a|wav'), untertitel: pick(l, 'srt|vtt')}]));
+}
+/** Szenen aus den Untertiteln der Hauptsprache, mit dem Text jeder Sprache. Deutlich als simuliert markiert. */
+async function testScenes(m, sprachen, d) {
+  const cues = {}; for (const l of sprachen) cues[l] = m[l]?.untertitel ? readCues(await readFile(m[l].untertitel, 'utf8').catch(() => '')) : [];
+  const hinweis = 'Simuliert: Testszene aus den Probedateien, kein echtes Ergebnis', base = cues[d.basis];
+  if (!base.length) return [{id: 's1', start: 0, ende: d.laenge, herkunft: 'illustration', hinweis, text: Object.fromEntries(sprachen.map(l => [l, `Simulierte Testszene (${l})`]))}];
+  return base.slice(0, 400).map((c, i) => ({id: `s${i + 1}`, start: c.a, ende: c.b, herkunft: 'illustration', hinweis, text: Object.fromEntries(sprachen.map(l => [l, cues[l][i]?.t ?? '']))}));
+}
+
 export const familie = {
   // ---- 47
   /** Startet die App aus deinem eigenen Ordner, so wie du es selbst tun würdest. */
@@ -56,7 +133,7 @@ export const familie = {
       const seen = mine.filter(t => t.photos?.length && ['walk', 'build', 'design', 'local', 'copy'].includes(t.kind) && ['fertig', 'freigabe'].includes(t.status)).sort((a, b) => b.updated - a.updated)[0], at = there ? await repo.lastCommit(p.path).catch(() => null) : null;
       return {id: p.id, there, look: p.look === 'an', web: there && Boolean(p.serve || await staticFolder(p.path)), may: p.rights?.run !== false, run: run ? run.url ?? '' : null, live: p.liveUrl ? {url: p.liveUrl, ok: live ? live.down ? false : live.ok || live.fails < 2 : null} : null, waits: count('freigabe', 'frage'), busy: count(...OPEN), shot: seen ? {task: seen.id} : null, at};
     }));
-    const app = this.atlasApp(); return {apps, top: await this.weekTop(), testing: Boolean(this.state.weekRun), look: this.config.look ?? LOOK, pale: pale(this.config.look ?? LOOK), css: lookCss(this.config.look ?? LOOK), atlas: app && {id: app.id, missing: MUST.filter(t => !app.tools?.includes(t)), task: tasks.findLast(t => t.kind === 'atlas' && OPEN.includes(t.status))?.id ?? null}};
+    const app = this.atlasApp(); return {apps, top: await this.weekTop(), testing: Boolean(this.state.weekRun), look: this.config.look ?? LOOK, pale: pale(this.config.look ?? LOOK), css: lookCss(this.config.look ?? LOOK), atlas: app && {id: app.id, missing: MUST.filter(t => !app.tools?.includes(t)), task: tasks.findLast(t => t.kind === 'atlas' && OPEN.includes(t.status))?.id ?? null}, doku: app && this.dokuInfo(app)};
   },
 
   // ---- 48
@@ -118,5 +195,126 @@ export const familie = {
     if (a.end) return a.end; if (a.skipped) throw new Error('Dafür braucht es eine KI, die verbundene Apps benutzen kann'); task.out.research = a.text;
     const after = await this.atlasLook(app), made = newFilms({alle_videos: Object.entries(task.films).map(([id, status]) => ({id, status}))}, after); if (!made.length) return {status: 'fehler', error: 'Im Studio liegt kein neues fertiges Video. Der Bericht sagt, wie weit es kam'};
     task.out.research = `Fertig im Studio: ${made.map(v => `«${v.titel}»`).join(', ')}. Ansehen, freigeben und posten kannst nur du, im RED Atlas Studio.\n\n${a.text}`; return null;
+  },
+
+  // ---- Dokumentation erstellen
+  atlasLine(app, timeout) { return (this.openAtlas ?? openApp)(app, {timeout}); },
+  /** Für «Meine Apps»: was fehlt, was neu erlaubt würde und die letzten Doku-Aufträge mit dem Stand je Sprache. */
+  dokuInfo(app) {
+    const has = t => app.list?.some(x => x.name === t), jobs = this.state.tasks.filter(t => t.kind === 'doku' && !t.archived).slice(-5).reverse();
+    return {missing: DOKU_MUST.filter(t => !app.tools?.includes(t)), neu: DOKU.filter(t => has(t) && !app.tools?.includes(t)), alt: DOKU_MUST.filter(t => !has(t)), kanaele: this.dokuKanaele?.list ?? [], task: jobs.find(t => OPEN.includes(t.status))?.id ?? null,
+      jobs: jobs.map(t => ({id: t.id, title: t.title, status: t.status, error: t.error, night: t.night, kanal: t.doku?.kanal ?? '', film: t.out?.doku?.film ?? t.doku?.film ?? null, sprachen: [t.doku?.basis, ...(t.doku?.weitere ?? [])].filter(Boolean).map(l => ({sprache: l, ...(t.out?.doku?.sprachen?.[l] ?? {status: 'fehlt'})})), simuliert: Boolean(t.out?.doku?.simuliert ?? t.doku?.medien), naechster: t.out?.doku?.naechster ?? ''}))};
+  },
+  /** Erlaubt genau die Werkzeuge, die eine Dokumentation braucht. Freigeben und Prüfen gibt es im Studio gar nicht als Werkzeug. */
+  async dokuAllow() { const a = this.atlasApp(); if (!a) throw new Error('Verbinde zuerst RED Atlas Studio unter «Verbindungen»'); await this.allowTools(a.id, [...new Set([...(a.tools ?? []), ...DOKU])]); return {id: a.id}; },
+  async dokuCall(line, app, name, args) { if (!app.tools?.includes(name)) throw new Error(`Das Werkzeug ${name} ist nicht erlaubt. Erlaube es unter «Meine Apps»`); return callTool(line, name, args); },
+  async dokuChannels(line, app) {
+    const use = ['kanaele_zeigen', 'uebersicht'].find(n => app.tools?.includes(n) && line.tools?.some(t => t.name === n)); if (!use) return null;
+    const list = channelsOf(await callTool(line, use, {})); if (list) this.dokuKanaele = {at: Date.now(), list}; return list;
+  },
+  /** Die Schemas kommen beim Verbinden frisch. Eine alte Version ohne Auftrags-ID oder Sprache wird abgewiesen. */
+  dokuSchema(line) {
+    const tool = n => line.tools?.find(x => x.name === n), off = DOKU_MUST.filter(n => !tool(n)); if (off.length) throw new Error(`Diese Version von RED Atlas Studio ist zu alt. Es fehlt: ${off.join(', ')}`);
+    const knows = (n, k) => { const p = tool(n).inputSchema?.properties; return !p || Object.hasOwn(p, k); };
+    if (!knows('doku_anlegen', 'auftrag') || !knows('sprachfassung_abgeben', 'sprache')) throw new Error('Diese Version von RED Atlas Studio ist zu alt: Ihre Werkzeuge kennen keine Auftrags-ID oder keine Sprache');
+  },
+  /** Liest den Stand im Studio und schreibt ihn je Sprache in den Auftrag. */
+  async dokuRead(line, app, out) {
+    const s = await this.dokuCall(line, app, 'doku_stand', {id: out.film, video: out.film}); if (!Array.isArray(s.fassungen)) throw new Error('doku_stand liefert keine Sprachfassungen. Passt die Version von RED Atlas Studio?');
+    for (const f of s.fassungen) if (typeof f?.sprache === 'string') out.sprachen[f.sprache] = {...out.sprachen[f.sprache], status: String(f.status ?? 'fehlt'), text: String(f.text ?? '').slice(0, 300), simuliert: f.simuliert === true};
+    out.rev = s.video?.rev ?? s.rev ?? out.rev ?? null; out.naechster = String(s.naechster_schritt ?? '').slice(0, 400); out.gesamt = String(s.gesamt ?? '');
+    return {kanal: s.video?.kanal ?? null, szenen: Array.isArray(s.szenen) ? s.szenen.length : Number(s.szenen) || 0};
+  },
+  /** Fortschritt mit der neuesten Version. Lehnt das Studio ab, liest RED Loop neu und versucht es einmal. Melden hält den Auftrag nie auf. */
+  async dokuMelden(task, line, app, out, auftrag, wer, text) {
+    for (let i = 0; i < 2; i++) {
+      try { await this.dokuRead(line, app, out); await this.dokuCall(line, app, 'arbeit_melden', {id: out.film, video: out.film, auftrag, version: out.rev, text, schritt: text, wer}); return true; }
+      catch (error) { if (i || !/veraltet|version|rev/i.test(error.message)) { const note = `Fortschritt nicht gemeldet: ${error.message.slice(0, 200)}`; if (!task.notes.includes(note)) task.notes.push(note); return false; } }
+    } return false;
+  },
+  /** Die Vorschau. Sie rechnet nichts und legt nichts an, sie liest höchstens die Kanäle im Studio. */
+  async dokuPlan(body) {
+    const d = readDoku(body), app = this.atlasApp(), stop = [], fehlt = [], hinweise = [], zugriffe = [], probe = Boolean(d.medien), sprachen = [d.basis, ...d.weitere];
+    if (!app) stop.push('Verbinde zuerst RED Atlas Studio unter «Verbindungen»');
+    else {
+      const off = DOKU_MUST.filter(t => !app.list?.some(x => x.name === t)), no = DOKU_MUST.filter(t => !off.includes(t) && !app.tools?.includes(t));
+      if (off.length) stop.push(`Diese Version von RED Atlas Studio ist zu alt. Es fehlt: ${off.join(', ')}`);
+      if (no.length) stop.push(`Erlaube zuerst die Werkzeuge für Dokumentationen. Neu dazu: ${no.join(', ')}`);
+      let list = this.dokuKanaele && Date.now() - this.dokuKanaele.at < 120_000 ? this.dokuKanaele.list : null;
+      if (!list && !off.length) try { const line = await this.atlasLine(app, 60_000); try { list = await this.dokuChannels(line, app); } finally { await line.end(); } } catch (error) { fehlt.push(`RED Atlas Studio antwortet nicht: ${error.message}`); }
+      if (list && !list.includes(d.kanal)) stop.push(`Den Kanal «${d.kanal}» gibt es im Studio nicht. Da sind: ${list.join(', ') || 'keine'}`); else if (!list) hinweise.push('Die Kanäle liessen sich nicht lesen. Das Studio prüft den Kanal beim Start');
+      zugriffe.push({was: 'RED Atlas Studio', wo: 'lokal', text: probe ? 'Film anlegen, Szenen setzen, Sprachfassungen ablegen' : 'Film anlegen. Die KI setzt Szenen und legt Fassungen ab'});
+    }
+    if (probe) {
+      const m = await findMedia(d.medien, sprachen); if (!m) stop.push(`Den Ordner gibt es nicht: ${d.medien}`);
+      else for (const l of sprachen) { const lack = [['bild', 'MP4'], ['ton', 'Ton (M4A oder WAV)'], ['untertitel', 'SRT oder VTT']].filter(([k]) => !m[l][k]).map(([, n]) => n); if (lack.length) fehlt.push(`${l}: ${lack.join(', ')} fehlt im Ordner. Diese Sprache bleibt offen`); }
+      zugriffe.push({was: 'Testdateien aus deinem Ordner', wo: 'lokal', text: 'Werden ins Studio kopiert und als simuliert markiert. Nichts verlässt den PC'});
+      if (d.stimme !== 'dateien') hinweise.push('Mit Testdateien entsteht keine Stimme. Der Ton kommt aus den Dateien');
+    } else {
+      if (d.profil === 'lokal') stop.push('Die KI auf deinem Rechner ist für Dokumentationen noch nicht getestet. Nimm Testdateien oder ein anderes Modellprofil');
+      else if (d.profil === 'gemini') { if (!this.engines.gemini?.ready) stop.push('Gemini CLI: Einrichtung nötig. Unter Agenten siehst du, was fehlt'); zugriffe.push({was: 'Gemini CLI', wo: 'cloud', text: 'Thema, Titel und Szenentexte gehen zu Google'}); }
+      else { const e = ENGINES[this.config.roles.research]; zugriffe.push({was: e?.label ?? 'KI für Recherche', wo: e?.readOnly ? 'lokal' : 'cloud', text: 'Szenen und Texte schreiben. Thema, Titel und Szenentexte verlassen den PC'}); }
+      if (STIMMEN[d.stimme].google) { stop.push('Gemini TTS: Einrichtung nötig. Eine Ersatzstimme gibt es nicht'); zugriffe.push({was: 'Gemini TTS', wo: 'cloud', text: 'Sprechertext geht zu Google'}); }
+      else if (d.stimme === 'supertonic') zugriffe.push({was: 'Supertonic in der Werkstatt', wo: 'lokal', text: 'Sprechertext je Sprache'});
+      else hinweise.push('Ohne Stimme braucht die KI fertige Tondateien. Fehlen sie, bleibt die Sprache offen');
+    }
+    const kosten = probe ? 'keine, alles lokal' : 'unbekannt';
+    if (d.budget !== null && kosten === 'unbekannt') hinweise.push('Die Kosten sind unbekannt. Das Budget lässt sich vorher nicht prüfen. Kostenpflichtige Dienste bleiben aus');
+    return {ok: !stop.length, auftrag: d, ziel: {kanal: d.kanal, film: d.film || null, titel: d.titel, thema: d.thema}, sprachen, modus: probe ? 'probe' : 'ki', simuliert: probe, zugriffe, stop, fehlt, hinweise, aufwand: `${sprachen.length} ${sprachen.length === 1 ? 'Sprache' : 'Sprachen'}, je Bild, Ton und Untertitel`, kosten, budget: d.budget};
+  },
+  /** Jetzt oder heute Nacht. Zwei Klicks hintereinander ergeben einen einzigen Auftrag. */
+  async dokuStart(body, {night = false} = {}) {
+    const d = readDoku(body), key = dokuKey(d), wait = this.dokuStarting ??= new Map(); if (wait.has(key)) return wait.get(key);
+    const job = (async () => {
+      const plan = await this.dokuPlan(body); if (!plan.ok) throw new Error(plan.stop[0]);
+      const old = this.state.tasks.find(t => t.kind === 'doku' && OPEN.includes(t.status) && (t.doku?.key === key || d.film && (t.doku?.film === d.film || t.out?.doku?.film === d.film))); if (old) return {id: old.id, schon: true};
+      const project = typeof body.project === 'string' && this.state.projects.some(p => p.id === body.project) ? body.project : this.state.projects[0]?.id; if (!project) throw new Error('Lege zuerst ein Projekt an');
+      const name = d.titel || `Film ${d.film}`, t = await this.addTask({project, kind: 'doku', night, text: `Dokumentation: ${name}\n\nKanal: ${d.kanal}\nSprachen: ${plan.sprachen.join(', ')}\nLänge: ${d.laenge} Sekunden, ${d.format}${d.thema ? `\nThema: ${d.thema}` : ''}${d.medien ? '\nTestdateien, simuliert' : ''}`, engines: !d.medien && d.profil === 'gemini' ? {research: 'gemini'} : null, extra: {doku: {...d, key}}});
+      return {id: t.id, schon: false};
+    })().finally(() => wait.delete(key));
+    wait.set(key, job); return job;
+  },
+  /** Ein Auftrag, ein Film, ein Lauf. Nach einem Abbruch geht es bei der offenen Sprache weiter, fertige Sprachen bleiben. */
+  async do_doku(task, project, signal) {
+    const app = this.atlasApp(); if (!app) throw new Error('Verbinde zuerst RED Atlas Studio unter «Verbindungen»');
+    const d = task.doku; if (!d) throw new Error('Dokumentationen legst du unter «Meine Apps» an');
+    const missing = DOKU_MUST.filter(t => !app.tools?.includes(t)); if (missing.length) throw new Error(`Erlaube zuerst die Werkzeuge für Dokumentationen, unter «Meine Apps». Es fehlt: ${missing.join(', ')}`);
+    if (!task.apps.includes(app.id)) task.apps = [...task.apps, app.id];
+    const auftrag = `loop-${task.id}`, sprachen = [d.basis, ...d.weitere], out = task.out.doku ??= {auftrag, film: d.film || null, simuliert: Boolean(d.medien), sprachen: {}, naechster: ''}, save = () => { task.updated = Date.now(); return this.changed(); };
+    const open = () => sprachen.filter(l => LEER.includes(out.sprachen[l]?.status ?? 'fehlt'));
+    let line = await this.atlasLine(app, 30 * 60_000), wer = 'RED Loop';
+    try {
+      this.dokuSchema(line); wer = who(line, 'auftrag_nehmen');
+      const list = await this.dokuChannels(line, app); if (list && !list.includes(d.kanal)) throw new Error(`Den Kanal «${d.kanal}» gibt es im Studio nicht`);
+      // Mit derselben Auftrags-ID gibt das Studio denselben Film zurück, auch wenn RED Loop mittendrin neu startet.
+      if (!out.film) { const r = await this.dokuCall(line, app, 'doku_anlegen', {kanal: d.kanal, titel: d.titel, thema: d.thema || d.titel, laenge: d.laenge, format: d.format, basissprache: d.basis, sprachen: d.weitere, auftrag, wer: who(line, 'doku_anlegen')}); out.film = filmOf(r); if (!out.film) throw new Error('RED Atlas Studio hat keine Film-ID zurückgegeben'); await save(); }
+      let seen = await this.dokuRead(line, app, out); if (seen.kanal && seen.kanal !== d.kanal) throw new Error(`Der Film ${out.film} gehört zum Kanal «${seen.kanal}», nicht zu «${d.kanal}»`); await save();
+      if (signal.aborted) return {status: 'gestoppt'};
+      if (!open().length) { for (const l of sprachen) out.sprachen[l] = {...out.sprachen[l], schon: true}; }
+      else if (d.medien) {
+        const m = await findMedia(d.medien, sprachen); if (!m) throw new Error(`Den Ordner mit den Testdateien gibt es nicht mehr: ${d.medien}`);
+        // Läuft schon ein anderer Auftrag oder arbeitet Hermes schon daran, sagt das Studio nein. Dann gibt es keinen zweiten Lauf.
+        await this.dokuCall(line, app, 'auftrag_nehmen', {id: out.film, video: out.film, auftrag, wer});
+        if (!seen.szenen) { await this.dokuCall(line, app, 'szenen_setzen', {id: out.film, video: out.film, szenen: await testScenes(m, sprachen, d), wer}); seen = await this.dokuRead(line, app, out); }
+        for (const l of open()) {
+          if (signal.aborted) return {status: 'gestoppt'};
+          const f = m[l]; if (!f.bild || !f.ton || !f.untertitel) { out.sprachen[l] = {...out.sprachen[l], status: 'fehlt', text: 'Keine Testdateien für diese Sprache im Ordner'}; await save(); continue; }
+          const r = await this.dokuCall(line, app, 'sprachfassung_abgeben', {id: out.film, video: out.film, sprache: l, bild: f.bild, ton: f.ton, untertitel: f.untertitel, simuliert: true, stimme: 'aus den Testdateien', modell: 'keins, Testdateien', wer, auftrag, version: out.rev});
+          out.sprachen[l] = {status: String(r.zustand?.status ?? 'abgegeben'), text: String(r.zustand?.text ?? '').slice(0, 300), simuliert: true, schon: r.schon_da === true}; await save();
+          await this.dokuMelden(task, line, app, out, auftrag, wer, `Sprachfassung ${l} abgegeben (simuliert, Testdateien)`);
+        }
+      } else {
+        await line.end(); line = null;
+        const a = await this.ask(task, 'research', `Stelle im RED Atlas Studio eine Dokumentation fertig, ganz ohne Rückfragen. Am Projekt in diesem Ordner änderst du nichts.\n\nFILM: ${out.film} im Kanal «${d.kanal}»\nTitel: ${d.titel || '-'}\nThema: ${d.thema || '-'}\nLänge: ${d.laenge} Sekunden, Format ${d.format}\nSprachen: ${sprachen.join(', ')}, Hauptsprache ${d.basis}\nStimme: ${d.stimme}\nAUFTRAGS-ID: ${auftrag}. Gib sie bei auftrag_nehmen und arbeit_melden immer mit, bei arbeit_melden mit der neuesten rev aus doku_stand als version.\nOFFEN: ${open().join(', ')}. Fertige Sprachen lässt du, wie sie sind.\n\nSo gehst du vor:\n1. Lies doku_stand.\n2. Nimm den Auftrag mit auftrag_nehmen. Sagt das Studio, dass schon jemand daran arbeitet, hörst du sofort auf.\n3. Fehlen Szenen, setze sie mit szenen_setzen: Text je Sprache und die Herkunft jedes Bildes. Ein erzeugtes Bild ist nie «historisch».\n4. Belege Aussagen mit beleg_dazu. Erfundene Personen und Sätze sind «fiktiv».\n5. Gib je offene Sprache sprachfassung_abgeben mit Bild, Sprecherton und Untertitel ab. Sind es Testdaten, setze simuliert.\n6. Melde jeden Schritt mit arbeit_melden.\n\nPrüfen, freigeben, posten und kostenpflichtige Dienste darfst du nie. Fehlt die Stimme für eine Sprache, bleibt sie offen. Keine Ersatzstimme in einer anderen Sprache.\n\nSag am Schluss in höchstens sechs kurzen Sätzen, welche Sprachen fertig sind und was fehlt.\n\nAUFTRAG:\n${task.text}`, signal);
+        if (a.end) return a.end; if (a.skipped) throw new Error('Dafür braucht es eine KI, die verbundene Apps benutzen kann'); task.out.ai = a.text;
+        line = await this.atlasLine(app, 120_000);
+      }
+      await this.dokuRead(line, app, out); await save();
+    } finally { await line?.end(); }
+    const rest = open(), bad = sprachen.filter(l => out.sprachen[l]?.status === 'technik_fehler'), say = l => { const s = out.sprachen[l] ?? {status: 'fehlt'}; return `${l.toUpperCase()}: ${STATUS[s.status] ?? s.status}${s.schon ? ', war schon da' : ''}${s.simuliert ? ', simuliert' : ''}`; };
+    task.out.research = `${out.simuliert ? 'SIMULIERT: Testdaten, kein echtes Ergebnis. ' : ''}Film ${out.film} im Kanal «${d.kanal}», Auftrag ${auftrag}.\n${sprachen.map(say).join('\n')}${out.naechster ? `\n\nNächster Schritt: ${out.naechster}` : ''}\nPrüfen und freigeben kannst nur du, im RED Atlas Studio.${task.out.ai ? `\n\n${task.out.ai}` : ''}`;
+    if (rest.length) return {status: 'fehler', error: `Noch offen: ${rest.join(', ')}. «Nochmals versuchen» macht dort weiter`};
+    if (bad.length) return {status: 'fehler', error: `Technische Fehler in: ${bad.join(', ')}. Die Dateien im Studio ansehen`};
+    return null;
   },
 };

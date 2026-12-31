@@ -385,6 +385,15 @@ Unter Projekte, «Meine Apps». Alles an einem Ort:
 - **Starten:** startet Web-Apps aus deinem eigenen Ordner, ohne Sandbox, so wie du es selbst tun würdest. Höchstens sechs gleichzeitig. Beendest du RED Loop, enden sie auch.
 - **Gemeinsames Design:** Farben für hell und dunkel, Ecken, Abstände und Schrift für alle Apps. Zu blasse Farben meldet RED Loop. Es gilt nur für Apps mit Häkchen. «Angleichen» baut eine App einmal darauf um, du gibst es frei.
 - **Video über Nacht:** erscheint, wenn RED Atlas Studio verbunden ist. «Erlauben» schaltet genau die Werkzeuge frei, die ein Video braucht. Eine KI baut das nächste offene Video fertig. Als fertig gilt der Auftrag erst, wenn das Video im Studio auf deine Freigabe wartet. Freigeben und posten kannst nur du. Mit einem Zeitplan und der Art «Video im RED Atlas Studio» geht es auch regelmässig.
+- **Dokumentation erstellen:** ein Film in mehreren Sprachen im RED Atlas Studio. Braucht die neue Atlas-Version mit `doku_anlegen`, `szenen_setzen`, `sprachfassung_abgeben` und `doku_stand`. Ist sie älter, steht da «zu alt».
+  1. «Erlauben» zeigt zuerst, welche Werkzeuge neu dazukommen. Prüfen und freigeben gibt es im Studio nicht als Werkzeug.
+  2. Felder: Kanal, vorhandener Film oder neuer Titel, Länge, Format, Hauptsprache, weitere Sprachen, Stimme, Modellprofil, Budget und ein Ordner mit Testdateien.
+  3. **Nur planen** zeigt die Vorschau: Zielkanal, was lokal bleibt und was ins Internet geht, was fehlt («Einrichtung nötig»), Aufwand und Kosten. Unbekannte Kosten heissen «unbekannt». Dabei wird nichts gerechnet und im Studio nichts angelegt.
+  4. **Jetzt starten** oder **Heute Nacht** legt einen Auftrag an. Ein zweiter Klick ergibt keinen zweiten Auftrag.
+  5. **Mit Testdateien** (zum Beispiel `de.mp4`, `de.m4a`, `de.srt`, dasselbe für `en` und `es`): RED Loop legt den Film an, macht aus den Untertiteln der Hauptsprache Testszenen und gibt jede Sprache ab. Alles ist als «simuliert» markiert. Ohne Ordner stellt eine KI die Fassungen her.
+  6. Bricht es ab, macht «Nochmals versuchen» bei der offenen Sprache weiter. Fertige Sprachen bleiben, wie sie sind. Derselbe Auftrag gibt immer denselben Film. Ein zweiter Lauf mit demselben Film meldet «war schon da».
+  7. Fertig heisst: technisch fertig, wartet auf dich. Prüfen, Rechte klären und freigeben machst nur du im Studio.
+  Noch nicht da: die lokale KI (noch nicht getestet), Gemini TTS und alle Google-Dienste («Einrichtung nötig»). Hermes ist ein Beispiel in `docs/doku-hermes.md`.
 
 ## Apps durchklicken
 

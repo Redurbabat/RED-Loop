@@ -1,10 +1,15 @@
-/** «Meine Apps»: jede App mit Stand und Starten, die drei wichtigsten Aufgaben, ein gemeinsames Design und Videos über Nacht. */
+/** «Meine Apps»: jede App mit Stand und Starten, die drei wichtigsten Aufgaben, ein gemeinsames Design, Videos über Nacht und Dokumentationen. */
 import {badge} from './today.js';
 const many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+const SPR = {de: 'Deutsch', en: 'Englisch', es: 'Spanisch', fr: 'Französisch', it: 'Italienisch', pt: 'Portugiesisch', nl: 'Niederländisch', pl: 'Polnisch', tr: 'Türkisch', ar: 'Arabisch', hi: 'Hindi', id: 'Indonesisch', ja: 'Japanisch', ko: 'Koreanisch', ru: 'Russisch', da: 'Dänisch', sv: 'Schwedisch', no: 'Norwegisch'};
+const STAND = {fehlt: 'Fehlt noch', neu_machen: 'Neu machen', technik_fehler: 'Technische Fehler', abgegeben: 'Abgegeben', technisch_fertig: 'Technisch fertig', inhaltlich_geprueft: 'Inhaltlich geprüft', rechte_geklaert: 'Rechte geklärt', wartet_auf_red: 'Wartet auf dich', freigegeben: 'Von dir freigegeben'};
+const TONE = {fehlt: 'none', neu_machen: 'old', technik_fehler: 'bad', abgegeben: 'ok', technisch_fertig: 'ok', inhaltlich_geprueft: 'ok', rechte_geklaert: 'ok', wartet_auf_red: 'old', freigegeben: 'ok'};
+const JOB = {wartet: 'Wartet', nacht: 'Heute Nacht', laeuft: 'Läuft', fertig: 'Fertig', fehler: 'Fehler', gestoppt: 'Gestoppt', pausiert: 'Pausiert', limit: 'Limit erreicht'};
+const STIMME = [['dateien', 'Liegt in den Testdateien'], ['supertonic', 'Supertonic, lokal'], ['gemini-charon', 'Gemini TTS, Charon (Internet)']], PROFIL = [['standard', 'Wie in RED Loop eingestellt'], ['lokal', 'Nur lokal'], ['gemini', 'Gemini (Internet)']], WO = {lokal: 'Lokal', cloud: 'Internet'};
 const COLORS = [['grund', 'Hintergrund'], ['karte', 'Karten'], ['text', 'Text'], ['leise', 'Leiser Text'], ['farbe', 'Hauptfarbe'], ['aufFarbe', 'Text auf der Hauptfarbe']], MODES = [['hell', 'Hell'], ['dunkel', 'Dunkel']];
 
 export function createFamily(box, {h, api, act, toast, ago, showTask, now, isFar, light, openProject}) {
-  let data = null, seen = '', timer = null, open = false, dirty = false, asked = false; const busy = new Map();
+  let data = null, seen = '', timer = null, open = false, dirty = false, asked = false, draft = null, preview = null; const busy = new Map();
   const load = async () => { if (asked) return; asked = true; try { data = await api('GET', 'familie'); } finally { asked = false; } draw(); };
   const project = id => now().state.projects.find(p => p.id === id) ?? {id, name: '?'};
   const start = p => act(async () => { busy.set(p.id, 'Startet'); draw(true); try { await api('POST', 'familie/start', {id: p.id}); toast(`${p.name} läuft`); } finally { busy.delete(p.id); await load().catch(() => {}); draw(true); } });
@@ -40,6 +45,60 @@ export function createFamily(box, {h, api, act, toast, ago, showTask, now, isFar
       : a.task ? h('div', {className: 'row app-row'}, h('p', {className: 'grow'}, 'Ein Video ist schon in Arbeit oder eingeplant.'), h('button', {type: 'button', 'data-key': 'film-task', onclick: () => showTask(a.task)}, 'Ansehen'))
       : h('div', {className: 'stack'}, h('label', {}, 'Wunsch oder neue Idee (freiwillig)', h('textarea', {name: 'film', rows: 2, maxLength: 2000, placeholder: 'Leer: das nächste offene Video im Studio'})), h('p', {className: 'hint'}, 'Eine neue Idee kommt auf die Ideenliste. Ein Video daraus gibt es erst, wenn du den Text im Studio freigegeben hast.'), h('div', {className: 'row'}, h('button', {type: 'button', className: 'primary', 'data-key': 'film-night', onclick: go(true)}, 'Heute Nacht bauen'), h('button', {type: 'button', 'data-key': 'film-now', onclick: go(false)}, 'Jetzt bauen'))));
   }
+  /** Dokumentation erstellen: Formular, Vorschau ohne Rechnen, dann jetzt oder heute Nacht. Der Entwurf bleibt beim Neuzeichnen. */
+  function doku() {
+    const a = data.doku; if (!a) return null;
+    const head = h('div', {}, h('h2', {}, 'Dokumentation erstellen'), h('p', {className: 'hint'}, 'Ein Film in mehreren Sprachen im RED Atlas Studio. RED Loop plant und steuert, das Studio hält Szenen, Quellen und Fassungen. Prüfen und freigeben kannst nur du.'));
+    const part = (...x) => h('section', {className: 'stack block', 'data-k': 'doku'}, head, ...x);
+    if (a.alt.length) return part(h('p', {className: 'problem'}, `Diese Version von RED Atlas Studio ist zu alt. Es fehlt: ${a.alt.join(', ')}`), jobs(a.jobs));
+    if (a.missing.length) return part(h('p', {className: 'hint'}, 'Dafür darf RED Loop im Studio diese Werkzeuge neu benutzen:'), h('ul', {className: 'doku-tools'}, a.neu.map(t => h('li', {}, h('code', {}, t)))), h('div', {className: 'row'}, h('button', {type: 'button', className: 'primary', 'data-key': 'doku-allow', onclick: act(async () => { await api('POST', 'familie/doku/erlauben'); toast('Erlaubt'); await load(); })}, 'Erlauben')), jobs(a.jobs));
+    const v = draft ?? {kanal: a.kanaele[0] ?? '', film: '', titel: '', thema: '', laenge: '60', format: '16:9', basis: 'de', weitere: ['en', 'es'], stimme: 'dateien', profil: 'standard', budget: '', medien: ''};
+    const opt = (list, value) => list.map(([k, label]) => h('option', {value: k, selected: k === value}, label)), langs = Object.entries(SPR);
+    const form = h('form', {className: 'stack', 'data-k': 'doku-form', oninput: e => { draft = readDoku(e.currentTarget); if (preview) { preview = null; e.currentTarget.parentNode.querySelector('.doku-plan')?.remove(); } }, onsubmit: e => e.preventDefault()},
+      h('div', {className: 'doku-grid'},
+        h('label', {}, 'Kanal im Studio', h('input', {name: 'doku-kanal', value: v.kanal, maxLength: 80, required: true, list: 'doku-kanaele', autocomplete: 'off', spellcheck: false})),
+        h('label', {}, 'Vorhandener Film (freiwillig)', h('input', {name: 'doku-film', value: v.film, maxLength: 40, placeholder: 'Film-ID aus dem Studio', spellcheck: false})),
+        h('label', {}, 'Titel', h('input', {name: 'doku-titel', value: v.titel, maxLength: 90, placeholder: 'Zum Beispiel: Tunnel im Eis, Teil 1'})),
+        h('label', {}, 'Länge in Sekunden', h('input', {type: 'number', name: 'doku-laenge', value: v.laenge, min: 5, max: 7200, step: 1, required: true})),
+        h('label', {}, 'Format', h('select', {name: 'doku-format'}, opt([['16:9', 'Quer 16:9'], ['9:16', 'Hoch 9:16'], ['1:1', 'Quadrat 1:1']], v.format))),
+        h('label', {}, 'Hauptsprache', h('select', {name: 'doku-basis'}, opt(langs, v.basis))),
+        h('label', {}, 'Stimme', h('select', {name: 'doku-stimme'}, opt(STIMME, v.stimme))),
+        h('label', {}, 'Modellprofil', h('select', {name: 'doku-profil'}, opt(PROFIL, v.profil))),
+        h('label', {}, 'Budget in Franken (freiwillig)', h('input', {type: 'number', name: 'doku-budget', value: v.budget, min: 0, max: 10000, step: 1}))),
+      h('datalist', {id: 'doku-kanaele'}, a.kanaele.map(k => h('option', {value: k}))),
+      h('label', {}, 'Thema (freiwillig)', h('textarea', {name: 'doku-thema', rows: 2, maxLength: 400, value: v.thema, placeholder: 'Worum es geht und für wen'})),
+      h('fieldset', {className: 'plain-set'}, h('legend', {}, 'Weitere Sprachen'), h('div', {className: 'doku-langs'}, langs.map(([k, name]) => h('label', {className: 'check'}, h('input', {type: 'checkbox', name: 'doku-weitere', value: k, checked: v.weitere.includes(k), 'data-key': `doku-l-${k}`}), h('span', {}, name))))),
+      h('label', {}, 'Ordner mit Testdateien (freiwillig)', h('input', {name: 'doku-medien', value: v.medien, maxLength: 500, placeholder: 'Leer: Eine KI stellt die Fassungen her', spellcheck: false})),
+      h('p', {className: 'hint'}, 'Mit Ordner: je Sprache eine MP4, ein Ton und Untertitel, zum Beispiel de.mp4, de.m4a und de.srt. Sie gelten als simuliert. Ohne Ordner stellt eine KI die Fassungen her.'),
+      h('div', {className: 'row'}, h('button', {type: 'button', 'data-key': 'doku-plan', onclick: send('plan')}, 'Nur planen'), h('button', {type: 'button', className: 'primary', 'data-key': 'doku-now', onclick: send('now')}, 'Jetzt starten'), h('button', {type: 'button', 'data-key': 'doku-night', onclick: send('night')}, 'Heute Nacht')));
+    return part(form, preview && plan(preview), jobs(a.jobs));
+  }
+  function readDoku(f) {
+    const x = n => f.elements[`doku-${n}`]?.value ?? '';
+    return {kanal: x('kanal'), film: x('film'), titel: x('titel'), thema: x('thema'), laenge: x('laenge'), format: x('format'), basis: x('basis'), weitere: [...f.querySelectorAll('[name=doku-weitere]:checked')].map(c => c.value), stimme: x('stimme'), profil: x('profil'), budget: x('budget'), medien: x('medien')};
+  }
+  function send(mode) {
+    return act(async () => {
+      const f = box.querySelector('[data-k=doku-form]'), body = {...readDoku(f), project: now().state.projects[0]?.id}; draft = readDoku(f);
+      if (mode === 'plan') { preview = await api('POST', 'familie/doku/plan', body); draw(true); box.querySelector('.doku-plan')?.focus(); return; }
+      const r = await api('POST', 'familie/doku', {...body, night: mode === 'night'}); toast(r.schon ? 'Dieser Auftrag ist schon da' : mode === 'night' ? 'Die Dokumentation entsteht heute Nacht' : 'Die Dokumentation entsteht jetzt'); draft = null; preview = null; await load(); if (mode === 'now') showTask(r.id);
+    });
+  }
+  function plan(p) {
+    const row = (k, val) => h('li', {}, h('strong', {}, k), ' ', val), list = (title, items) => items.length > 0 && h('div', {className: 'stack'}, h('h3', {}, title), h('ul', {}, items.map(t => h('li', {}, t))));
+    return h('div', {className: 'doku-plan', tabIndex: -1, 'aria-live': 'polite'}, h('h3', {}, 'Vorschau'),
+      p.simuliert && h('p', {className: 'doku-sim'}, 'Simuliert: Testdateien, kein echtes Ergebnis'),
+      h('ul', {className: 'plain doku-facts'}, row('Kanal', p.ziel.kanal), row('Film', p.ziel.film ?? (p.ziel.titel || '–')), row('Sprachen', p.sprachen.map(l => l.toUpperCase()).join(', ')), row('Aufwand', p.aufwand), row('Kosten', p.kosten), p.budget !== null && row('Budget', `${p.budget} Franken`)),
+      p.stop.length > 0 && h('div', {className: 'warnbox'}, h('strong', {}, 'Vor dem Start fehlt noch'), h('ul', {}, p.stop.map(t => h('li', {}, t)))),
+      list('Zugriffe', p.zugriffe.map(z => `${WO[z.wo] ?? z.wo}: ${z.was}. ${z.text}`)), list('Fehlt', p.fehlt), list('Hinweise', p.hinweise),
+      p.ok && h('p', {className: 'hint'}, 'Das war nur die Vorschau. Gerechnet wird erst mit «Jetzt starten» oder «Heute Nacht».'));
+  }
+  function jobs(list) {
+    return list.length > 0 && h('div', {className: 'stack'}, h('h3', {}, 'Letzte Dokumentationen'), h('ul', {className: 'plain doku-jobs'}, list.map(j => h('li', {},
+      h('div', {className: 'row app-row'}, h('strong', {className: 'grow'}, j.title), j.simuliert && h('span', {className: 'doku-sim'}, 'Simuliert'), h('span', {className: 'lamp', 'data-t': j.status === 'fehler' ? 'bad' : j.status === 'fertig' ? 'ok' : j.status === 'laeuft' ? 'run' : 'none'}, JOB[j.status === 'wartet' && j.night ? 'nacht' : j.status] ?? j.status), h('button', {type: 'button', 'data-key': `doku-job-${j.id}`, 'aria-label': `Auftrag ansehen: ${j.title}`, onclick: () => showTask(j.id)}, 'Ansehen')),
+      h('ul', {className: 'plain doku-state'}, j.sprachen.map(s => h('li', {className: 'lamp', 'data-t': TONE[s.status] ?? 'none'}, `${s.sprache.toUpperCase()}: ${STAND[s.status] ?? s.status}`))),
+      j.error && h('p', {className: 'problem'}, j.error), j.naechster && h('p', {className: 'hint'}, `Nächster Schritt: ${j.naechster}`)))));
+  }
   function design() {
     const look = data.look, set = (el, o) => { for (const [k, v] of Object.entries(o)) el.style.setProperty(k, v); return el; };
     const read = f => ({...Object.fromEntries(MODES.map(([m]) => [m, Object.fromEntries(COLORS.map(([k]) => [k, f.elements[`${m}-${k}`].value]))])), ecken: Number(f.elements.ecken.value), abstand: Number(f.elements.abstand.value), schrift: f.elements.schrift.value, regeln: f.elements.regeln.value});
@@ -61,7 +120,7 @@ export function createFamily(box, {h, api, act, toast, ago, showTask, now, isFar
     const at = box.contains(document.activeElement) ? document.activeElement : null; if (dirty || at?.tagName === 'TEXTAREA' || at?.tagName === 'INPUT' && at.type !== 'checkbox') return; seen = key;
     const focus = at?.dataset.key, text = box.querySelector('[name=film]')?.value;
     box.replaceChildren(...[h('div', {className: 'head'}, h('h1', {}, 'Meine Apps'), h('a', {className: 'button', href: '#projekte'}, 'Projekte')),
-      ...(data.apps.length ? [top(), h('ul', {className: 'app-tiles'}, data.apps.map(tile)), film(), design()] : [h('p', {className: 'hint'}, 'Noch keine App eingetragen.'), h('a', {className: 'button primary', href: '#projekte'}, 'Projekt hinzufügen')])].filter(Boolean));
+      ...(data.apps.length ? [top(), h('ul', {className: 'app-tiles'}, data.apps.map(tile)), film(), doku(), design()] : [h('p', {className: 'hint'}, 'Noch keine App eingetragen.'), h('a', {className: 'button primary', href: '#projekte'}, 'Projekt hinzufügen')])].filter(Boolean));
     if (text) box.querySelector('[name=film]') && (box.querySelector('[name=film]').value = text); if (focus) box.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
   }
   return {show(on) { open = on; clearInterval(timer); if (!on) { dirty = false; seen = ''; return; } load().catch(e => box.replaceChildren(h('h1', {}, 'Meine Apps'), h('p', {className: 'problem'}, e.message))); timer = setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 6000); }, draw: () => draw()};

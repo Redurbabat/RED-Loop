@@ -95,7 +95,7 @@ const IOS_SHOT = fileURLToPath(new URL('../ios-shot.sh', import.meta.url));
 const SKILLED = ['planner', 'designer', 'developer', 'fixer', 'uicheck', 'research', 'boss', 'artist'], APPS = {planner: true, designer: true, boss: true, developer: false, research: false, artist: true}, INFORMED = ['planner', 'designer', 'developer', 'research', 'boss'];
 const MEDIA = /\.(mp4|m4v|webm|mov|mp3|m4a|wav|png|jpg|jpeg|gif|srt|vtt|pdf)$/i;
 /** Diese Arten ändern kein Projekt und warten darum nicht auf eine Freigabe. */
-export const READS = ['research', 'debate', 'council', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script', 'extra', 'phone', 'paint', 'clip', 'site', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'issues', 'web', 'mail', 'ja', 'zusammen', 'deck', 'social', 'subs', 'voice', 'press', 'logo', 'letter', 'guide', 'help', 'replies', 'mock', 'atlas'];
+export const READS = ['research', 'debate', 'council', 'learn', 'check', 'walk', 'image', 'store', 'release', 'style', 'bisect', 'script', 'extra', 'phone', 'paint', 'clip', 'site', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'issues', 'web', 'mail', 'ja', 'zusammen', 'deck', 'social', 'subs', 'voice', 'press', 'logo', 'letter', 'guide', 'help', 'replies', 'mock', 'atlas', 'doku'];
 /** Diese Arten schlagen Aufträge vor. */
 export const PLANS = ['goal', 'reviews', 'crashes'];
 const REDO = {goal: 'split', local: 'brief', reviews: 'reviews', crashes: 'crashes'};
@@ -188,7 +188,7 @@ export class Hub extends EventEmitter {
     if (typeof text !== 'string' || !text.trim() || text.length > 20_000) throw new Error('Bitte einen Auftrag mit höchstens 20 000 Zeichen eingeben');
     if (!Array.isArray(images) || images.length > 5) throw new Error('Höchstens 5 Anhänge pro Auftrag');
     for (const name of images) await this.upload(name);
-    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'council', 'walk', 'release', 'style', 'bisect', 'script', 'extra', 'reviews', 'crashes', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'subs', 'voice', 'logo', 'guide', 'replies', 'issues', 'merge', 'web', 'mail', 'ja', 'zusammen', 'mock', 'atlas'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
+    skills ??= this.config.autoSkills && !['check', 'goal', 'update', 'learn', 'undo', 'debate', 'council', 'walk', 'release', 'style', 'bisect', 'script', 'extra', 'reviews', 'crashes', 'news', 'measure', 'dbtest', 'leak', 'tough', 'links', 'record', 'flows', 'subs', 'voice', 'logo', 'guide', 'replies', 'issues', 'merge', 'web', 'mail', 'ja', 'zusammen', 'mock', 'atlas', 'doku'].includes(kind) ? pickSkills(await this.skillList(), {text, kind, project: this.project(project), marks: this.skillMarks()}) : [];
     const make = extra => {
       const id = randomBytes(5).toString('hex'), clean = text.trim();
       const task = {id, title: shorten(clean.split('\n')[0]), text: clean, project, kind, night: Boolean(night), high: Boolean(high), source, images: [...images], ...(images.length ? {fileNames: this.namesOf(images)} : {}), after, schedule, skills, apps: [...apps], inputs: [...inputs], ...(engines ? {engines} : {}), status: 'wartet', step: 0, steps: [...this.ownSteps(kind, KINDS[kind].steps)],
@@ -610,8 +610,8 @@ export class Hub extends EventEmitter {
         const before = task.after && this.state.tasks.find(t => t.id === task.after);
         Object.assign(task, await repo.addWorktree(project.path, folder, branch, before?.commit ?? task.start ?? 'HEAD'), {worktree: folder}); if (task.partnerRef) { await run('git', ['update-ref', '-d', task.partnerRef], {cwd: project.path}); delete task.partnerRef; } if (task.join?.length) await this.joinLanes(task); await this.changed();
       }
-      if (project.setup && this.may(task, 'run') && !['research', 'debate', 'council', 'learn', 'goal', 'image', 'mock', 'atlas'].includes(task.kind) && await this.takePackages(task, project)) { /* Pakete liegen schon da */ }
-      else if (project.setup && this.may(task, 'run') && !['research', 'debate', 'council', 'learn', 'goal', 'image', 'mock', 'atlas'].includes(task.kind)) {
+      if (project.setup && this.may(task, 'run') && !['research', 'debate', 'council', 'learn', 'goal', 'image', 'mock', 'atlas', 'doku'].includes(task.kind) && await this.takePackages(task, project)) { /* Pakete liegen schon da */ }
+      else if (project.setup && this.may(task, 'run') && !['research', 'debate', 'council', 'learn', 'goal', 'image', 'mock', 'atlas', 'doku'].includes(task.kind)) {
         const result = await this.shell(project.setup, task, signal);
         if (result.code !== 0 && !signal.aborted) throw new Error(`Einrichten fehlgeschlagen: ${result.out.trim().slice(-300)}`);
         if (result.code === 0) await this.keepPackages(task, project);
